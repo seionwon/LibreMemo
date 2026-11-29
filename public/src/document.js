@@ -4,8 +4,8 @@ import {validateYouTube} from './youtube.js';
 import {videoNotes,videoNotesHTML,VIDEO_NOTES_CSS} from './youtube-notes.js';
 import {t} from './i18n.js';
 
-export const LAYER_ID = 'htmlmemo-annotation-layer';
-export const DATA_ID = 'htmlmemo-data';
+export const LAYER_ID = 'librememo-annotation-layer';
+export const DATA_ID = 'librememo-data';
 // Sanitization admits only recursively cleaned srcdoc frames. Permit their
 // inherited origin, not live external websites; keep each frame sandboxed.
 export const LOCAL_CSP = "default-src 'none'; frame-src 'self'; img-src data: blob:; style-src 'unsafe-inline' data:; font-src data:; media-src data:; script-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'";
@@ -26,7 +26,7 @@ export function inspectBookDocument(doc) {
   const complete = BOOK_FORMATS.includes(manifest?.format) &&
     Array.isArray(manifest.volumes) && manifest.volumes.length > 0 &&
     manifest.volumes.every((volume, index) => Array.isArray(volume?.sections) && volume.sections.length > 0 &&
-      doc.getElementById('book-volume-' + index)?.textContent.trim()) && (executable || doc.documentElement.hasAttribute('data-htmlmemo-isolated-runtime'));
+      doc.getElementById('book-volume-' + index)?.textContent.trim()) && (executable || doc.documentElement.hasAttribute('data-librememo-isolated-runtime'));
   return {complete: !!complete, message: complete ? '' : BOOK_DATA_MISSING};
 }
 
@@ -67,21 +67,21 @@ export async function serializeBookSource(source, metadata) {
   return new Blob(parts, {type:'text/html;charset=utf-8'});
 }
 export function cleanAnnotations(doc) {
-  doc.querySelectorAll('[data-htmlmemo-video-notes],#htmlmemo-video-notes-style').forEach(node=>node.remove());
+  doc.querySelectorAll('[data-librememo-video-notes],#librememo-video-notes-style').forEach(node=>node.remove());
   doc.getElementById(LAYER_ID)?.remove();
   doc.getElementById(DATA_ID)?.remove();
-  doc.getElementById('htmlmemo-annotation-style')?.remove();
+  doc.getElementById('librememo-annotation-style')?.remove();
   // The YouTube pane's cue marker and its style live only in the open reader.
-  doc.getElementById('htmlmemo-youtube-style')?.remove();
-  doc.querySelectorAll('[data-htmlmemo-yt-now]').forEach(element => element.removeAttribute('data-htmlmemo-yt-now'));
+  doc.getElementById('librememo-youtube-style')?.remove();
+  doc.querySelectorAll('[data-librememo-yt-now]').forEach(element => element.removeAttribute('data-librememo-yt-now'));
   // Older LibreMemo builds temporarily added a control and a collapsed-state
   // attribute to the document's own table of contents.  Those editor-only
   // artifacts must never hide the source document's sidebar after reopening.
-  doc.getElementById('htmlmemo-toc-toggle-style')?.remove();
-  doc.querySelectorAll('[data-htmlmemo-toc-toggle]').forEach(element => element.remove());
-  doc.querySelectorAll('[data-htmlmemo-toc-collapsed]').forEach(element => element.removeAttribute('data-htmlmemo-toc-collapsed'));
+  doc.getElementById('librememo-toc-toggle-style')?.remove();
+  doc.querySelectorAll('[data-librememo-toc-toggle]').forEach(element => element.remove());
+  doc.querySelectorAll('[data-librememo-toc-collapsed]').forEach(element => element.removeAttribute('data-librememo-toc-collapsed'));
   let unwrapped = false;
-  for (const selector of ['[data-htmlmemo-mark]', '[data-htmlmemo-search]']) {
+  for (const selector of ['[data-librememo-mark]', '[data-librememo-search]']) {
     for (const mark of [...doc.querySelectorAll(selector)].reverse()) { mark.replaceWith(...mark.childNodes); unwrapped = true; }
   }
   // Normalization walks the entire tree. It is needed only after unwrapping
@@ -91,7 +91,7 @@ export function cleanAnnotations(doc) {
 // Move the original buttons between their two slots, preserving handlers and intervening content.
 export function orderSourceFontButtons(bar, first, last) {
   if (!first || !last || first.contains(last) || last.contains(first)) return false;
-  if (bar.querySelector('[data-htmlmemo-font-larger],[data-htmlmemo-font-smaller]') !== last) return false;
+  if (bar.querySelector('[data-librememo-font-larger],[data-librememo-font-smaller]') !== last) return false;
   const slot = last.ownerDocument.createComment('');
   last.replaceWith(slot);
   first.replaceWith(last);
@@ -99,66 +99,66 @@ export function orderSourceFontButtons(bar, first, last) {
   return true;
 }
 export function restoreSourceReadingControls(root) {
-  for (const orig of root.querySelectorAll('[data-htmlmemo-font-original]')) {
+  for (const orig of root.querySelectorAll('[data-librememo-font-original]')) {
     const button = orig.parentElement;
     if (button) button.replaceChildren(...orig.childNodes);
   }
-  for (const node of root.querySelectorAll('[data-htmlmemo-reading-controls],[data-htmlmemo-reading-font],[data-htmlmemo-font-reset],[data-htmlmemo-font-glyph]')) node.remove();
-  for (const bar of root.querySelectorAll('[data-htmlmemo-font-swapped]')) {
-    const larger = bar.querySelector('[data-htmlmemo-font-larger]'), smaller = bar.querySelector('[data-htmlmemo-font-smaller]');
+  for (const node of root.querySelectorAll('[data-librememo-reading-controls],[data-librememo-reading-font],[data-librememo-font-reset],[data-librememo-font-glyph]')) node.remove();
+  for (const bar of root.querySelectorAll('[data-librememo-font-swapped]')) {
+    const larger = bar.querySelector('[data-librememo-font-larger]'), smaller = bar.querySelector('[data-librememo-font-smaller]');
     orderSourceFontButtons(bar, smaller, larger);
-    bar.removeAttribute('data-htmlmemo-font-swapped');
+    bar.removeAttribute('data-librememo-font-swapped');
   }
 }
 function clearReaderArtifacts(root) {
   // The reader inserts controls and layout overrides alongside the source.
   // Remove its UI only when opening or exporting, so it survives annotation redraws.
   restoreSourceReadingControls(root);
-  for(const node of root.querySelectorAll?.('#htmlmemo-ui-font-style,#htmlmemo-toc-toggle-style,#htmlmemo-sidebar-style,#htmlmemo-toc-resize-style,#htmlmemo-doc-sidebar-style,#htmlmemo-reading-controls-style,#htmlmemo-reading-font-style,#htmlmemo-source-font-style,#htmlmemo-reading-theme-style,[data-htmlmemo-tts-paint],[data-htmlmemo-ui="video-notes"]')||[])node.remove();
-  for(const button of root.querySelectorAll?.('[data-htmlmemo-source-max],[data-htmlmemo-source-min],[data-htmlmemo-font-smaller],[data-htmlmemo-font-larger]')||[]){
-    if(button.hasAttribute('data-htmlmemo-source-max'))button.toggleAttribute('disabled',button.getAttribute('data-htmlmemo-source-max')==='true');
-    if(button.hasAttribute('data-htmlmemo-source-min'))button.toggleAttribute('disabled',button.getAttribute('data-htmlmemo-source-min')==='true');
-    button.removeAttribute('data-htmlmemo-source-max');
-    button.removeAttribute('data-htmlmemo-source-min');
-    button.removeAttribute('data-htmlmemo-font-smaller');
-    button.removeAttribute('data-htmlmemo-font-larger');
+  for(const node of root.querySelectorAll?.('#librememo-ui-font-style,#librememo-toc-toggle-style,#librememo-sidebar-style,#librememo-toc-resize-style,#librememo-doc-sidebar-style,#librememo-reading-controls-style,#librememo-reading-font-style,#librememo-source-font-style,#librememo-reading-theme-style,[data-librememo-tts-paint],[data-librememo-ui="video-notes"]')||[])node.remove();
+  for(const button of root.querySelectorAll?.('[data-librememo-source-max],[data-librememo-source-min],[data-librememo-font-smaller],[data-librememo-font-larger]')||[]){
+    if(button.hasAttribute('data-librememo-source-max'))button.toggleAttribute('disabled',button.getAttribute('data-librememo-source-max')==='true');
+    if(button.hasAttribute('data-librememo-source-min'))button.toggleAttribute('disabled',button.getAttribute('data-librememo-source-min')==='true');
+    button.removeAttribute('data-librememo-source-max');
+    button.removeAttribute('data-librememo-source-min');
+    button.removeAttribute('data-librememo-font-smaller');
+    button.removeAttribute('data-librememo-font-larger');
   }
-  for(const group of root.querySelectorAll?.('[data-htmlmemo-reading-controls-group]')||[]){
-    group.removeAttribute('data-htmlmemo-reading-controls-group');group.style?.removeProperty('--htmlmemo-controls-shift');
+  for(const group of root.querySelectorAll?.('[data-librememo-reading-controls-group]')||[]){
+    group.removeAttribute('data-librememo-reading-controls-group');group.style?.removeProperty('--librememo-controls-shift');
     if(group.hasAttribute('style')&&!group.getAttribute('style')?.trim())group.removeAttribute('style');
   }
   // Restore relocated native search controls before removing the editor panel.
-  for(const part of root.querySelectorAll?.('[data-htmlmemo-book-search-part]')||[]){
-    const key=part.getAttribute('data-htmlmemo-book-search-part'),slot=[...root.querySelectorAll('[data-htmlmemo-book-search-slot]')].find(node=>node.getAttribute('data-htmlmemo-book-search-slot')===key);
-    if(slot)slot.replaceWith(part);else part.closest('[data-htmlmemo-native-sidebar]')?.append(part);
-    part.removeAttribute('data-htmlmemo-book-search-part');
+  for(const part of root.querySelectorAll?.('[data-librememo-book-search-part]')||[]){
+    const key=part.getAttribute('data-librememo-book-search-part'),slot=[...root.querySelectorAll('[data-librememo-book-search-slot]')].find(node=>node.getAttribute('data-librememo-book-search-slot')===key);
+    if(slot)slot.replaceWith(part);else part.closest('[data-librememo-native-sidebar]')?.append(part);
+    part.removeAttribute('data-librememo-book-search-part');
   }
-  for(const node of root.querySelectorAll?.('[data-htmlmemo-book-search-slot],[data-htmlmemo-doc-sidebar-ui],[data-htmlmemo-toc-toggle],[data-htmlmemo-toc-resizer],[data-htmlmemo-toc-edit],[data-outline-edit-input]')||[])node.remove();
-  for(const orig of root.querySelectorAll?.('[data-htmlmemo-toc-original]')||[]){
+  for(const node of root.querySelectorAll?.('[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui],[data-librememo-toc-toggle],[data-librememo-toc-resizer],[data-librememo-toc-edit],[data-outline-edit-input]')||[])node.remove();
+  for(const orig of root.querySelectorAll?.('[data-librememo-toc-original]')||[]){
     const target=orig.previousElementSibling;
-    if(target?.hasAttribute?.('data-htmlmemo-toc-edited'))target.replaceChildren(...orig.childNodes);
+    if(target?.hasAttribute?.('data-librememo-toc-edited'))target.replaceChildren(...orig.childNodes);
     orig.remove();
   }
-  for(const edited of root.querySelectorAll?.('[data-htmlmemo-toc-edited]')||[])edited.removeAttribute('data-htmlmemo-toc-edited');
-  for(const group of root.querySelectorAll?.('[data-htmlmemo-book-search-open]')||[]){group.toggleAttribute('open',group.getAttribute('data-htmlmemo-book-search-open')==='true');group.removeAttribute('data-htmlmemo-book-search-open');}
-  for(const title of root.querySelectorAll?.('[data-htmlmemo-redundant-toc-title]')||[])title.removeAttribute('data-htmlmemo-redundant-toc-title');
-  for(const warning of root.querySelectorAll?.('[data-htmlmemo-security-warning]')||[])warning.removeAttribute('data-htmlmemo-security-warning');
-  for(const sidebar of root.querySelectorAll?.('[data-htmlmemo-native-sidebar],[data-htmlmemo-sidebar-view]')||[]){sidebar.removeAttribute('data-htmlmemo-native-sidebar');sidebar.removeAttribute('data-htmlmemo-sidebar-view');}
-  const nodes = [root, ...(root.querySelectorAll?.('[data-htmlmemo-toc-active],[data-htmlmemo-toc-main],[data-htmlmemo-toc-collapsed],[data-htmlmemo-sidebar-folded],[data-htmlmemo-sidebar-grid],[data-htmlmemo-sidebar-grid-item],[data-htmlmemo-sidebar-flex],[data-htmlmemo-toc-sidebar],[data-htmlmemo-toc-item],[data-htmlmemo-toc-strip],[data-htmlmemo-toc-item-strip],[data-htmlmemo-toc-resizer-bound],[data-htmlmemo-toc-resizer-bound-left],[data-htmlmemo-toc-resizing],[data-htmlmemo-topbar-active],[data-htmlmemo-doc-topbar],[data-htmlmemo-doc-topbar-item],[data-htmlmemo-topbar-grid],[data-htmlmemo-topbar-pad],[data-htmlmemo-topbar-offset],[data-htmlmemo-theme],[data-htmlmemo-scroll-host],[style*="--htmlmemo-toc-grid-columns"],[style*="--htmlmemo-toc-width"],[style*="--htmlmemo-topbar-grid-rows"]') || [])];
+  for(const edited of root.querySelectorAll?.('[data-librememo-toc-edited]')||[])edited.removeAttribute('data-librememo-toc-edited');
+  for(const group of root.querySelectorAll?.('[data-librememo-book-search-open]')||[]){group.toggleAttribute('open',group.getAttribute('data-librememo-book-search-open')==='true');group.removeAttribute('data-librememo-book-search-open');}
+  for(const title of root.querySelectorAll?.('[data-librememo-redundant-toc-title]')||[])title.removeAttribute('data-librememo-redundant-toc-title');
+  for(const warning of root.querySelectorAll?.('[data-librememo-security-warning]')||[])warning.removeAttribute('data-librememo-security-warning');
+  for(const sidebar of root.querySelectorAll?.('[data-librememo-native-sidebar],[data-librememo-sidebar-view]')||[]){sidebar.removeAttribute('data-librememo-native-sidebar');sidebar.removeAttribute('data-librememo-sidebar-view');}
+  const nodes = [root, ...(root.querySelectorAll?.('[data-librememo-toc-active],[data-librememo-toc-main],[data-librememo-toc-collapsed],[data-librememo-sidebar-folded],[data-librememo-sidebar-grid],[data-librememo-sidebar-grid-item],[data-librememo-sidebar-flex],[data-librememo-toc-sidebar],[data-librememo-toc-item],[data-librememo-toc-strip],[data-librememo-toc-item-strip],[data-librememo-toc-resizer-bound],[data-librememo-toc-resizer-bound-left],[data-librememo-toc-resizing],[data-librememo-topbar-active],[data-librememo-doc-topbar],[data-librememo-doc-topbar-item],[data-librememo-topbar-grid],[data-librememo-topbar-pad],[data-librememo-topbar-offset],[data-librememo-theme],[data-librememo-scroll-host],[style*="--librememo-toc-grid-columns"],[style*="--librememo-toc-width"],[style*="--librememo-topbar-grid-rows"]') || [])];
   for (const element of nodes) {
     if (!element?.removeAttribute) continue;
-    element.removeAttribute('data-htmlmemo-compact-ui');element.removeAttribute('data-htmlmemo-sidebar-open');for(const name of ['--htmlmemo-reader-ui-scale','--htmlmemo-reader-ui-width','--htmlmemo-reader-ui-left','--htmlmemo-reader-sidebar-left'])element.style?.removeProperty(name);
-    if (element.hasAttribute?.('data-htmlmemo-toc-resizer-bound-left')) {
-      const prevLeft = element.getAttribute('data-htmlmemo-toc-resizer-bound-left');
+    element.removeAttribute('data-librememo-compact-ui');element.removeAttribute('data-librememo-sidebar-open');for(const name of ['--librememo-reader-ui-scale','--librememo-reader-ui-width','--librememo-reader-ui-left','--librememo-reader-sidebar-left'])element.style?.removeProperty(name);
+    if (element.hasAttribute?.('data-librememo-toc-resizer-bound-left')) {
+      const prevLeft = element.getAttribute('data-librememo-toc-resizer-bound-left');
       if (prevLeft) element.style?.setProperty('left', prevLeft);
       else element.style?.removeProperty('left');
     }
-    for (const attr of ['data-htmlmemo-toc-active','data-htmlmemo-toc-main','data-htmlmemo-toc-collapsed','data-htmlmemo-sidebar-folded','data-htmlmemo-sidebar-grid','data-htmlmemo-sidebar-grid-item','data-htmlmemo-sidebar-flex','data-htmlmemo-toc-sidebar','data-htmlmemo-toc-item','data-htmlmemo-toc-strip','data-htmlmemo-toc-item-strip','data-htmlmemo-toc-resizer-bound','data-htmlmemo-toc-resizer-bound-left','data-htmlmemo-toc-resizing','data-htmlmemo-topbar-active','data-htmlmemo-doc-topbar','data-htmlmemo-doc-topbar-item','data-htmlmemo-topbar-grid','data-htmlmemo-topbar-pad','data-htmlmemo-topbar-offset','data-htmlmemo-theme','data-htmlmemo-scroll-host']) element.removeAttribute(attr);
+    for (const attr of ['data-librememo-toc-active','data-librememo-toc-main','data-librememo-toc-collapsed','data-librememo-sidebar-folded','data-librememo-sidebar-grid','data-librememo-sidebar-grid-item','data-librememo-sidebar-flex','data-librememo-toc-sidebar','data-librememo-toc-item','data-librememo-toc-strip','data-librememo-toc-item-strip','data-librememo-toc-resizer-bound','data-librememo-toc-resizer-bound-left','data-librememo-toc-resizing','data-librememo-topbar-active','data-librememo-doc-topbar','data-librememo-doc-topbar-item','data-librememo-topbar-grid','data-librememo-topbar-pad','data-librememo-topbar-offset','data-librememo-theme','data-librememo-scroll-host']) element.removeAttribute(attr);
     const inline = element.getAttribute('style') || '';
-    if (/--htmlmemo-(?:toc-(?:grid-columns|width)|topbar-grid-rows)\s*:/i.test(inline)) {
-      element.style?.removeProperty('--htmlmemo-toc-grid-columns');
-      element.style?.removeProperty('--htmlmemo-toc-width');
-      element.style?.removeProperty('--htmlmemo-topbar-grid-rows');
+    if (/--librememo-(?:toc-(?:grid-columns|width)|topbar-grid-rows)\s*:/i.test(inline)) {
+      element.style?.removeProperty('--librememo-toc-grid-columns');
+      element.style?.removeProperty('--librememo-toc-width');
+      element.style?.removeProperty('--librememo-topbar-grid-rows');
     }
     if (element.hasAttribute?.('style') && !element.getAttribute('style')?.trim()) element.removeAttribute('style');
   }
@@ -173,7 +173,7 @@ export function savedMainFrame(doc) {
   while(stack.length){const node=stack.pop();if(++count>2048)return null;
     if(node===frame||node.nodeType!==1&&node.nodeType!==3)continue;
     if(node.nodeType===3){if(node.textContent.trim())return null;continue;}
-    if(hidden(node)||node.hasAttribute('data-htmlmemo-ui')||['script','style','noscript','template','meta','link'].includes(node.localName))continue;
+    if(hidden(node)||node.hasAttribute('data-librememo-ui')||['script','style','noscript','template','meta','link'].includes(node.localName))continue;
     if(['iframe','img','svg','canvas','video','audio','object','embed','input','textarea','select'].includes(node.localName))return null;
     stack.push(...node.childNodes);
   }
@@ -216,7 +216,7 @@ function* sanitizeTree(root, source, depth = 0, allowScripts = false, preserveDa
 export function sanitizeRuntimeHTML(html) {
   const doc=new DOMParser().parseFromString(html,'text/html'),work=sanitizeTree(doc,'',0,false,true);
   while(!work.next().done){}
-  doc.querySelectorAll('#htmlmemo-data').forEach(node=>node.remove());
+  doc.querySelectorAll('#librememo-data').forEach(node=>node.remove());
   // Scriptless sandbox + form-action CSP already prohibit submission. The
   // display controls must remain focusable so input can reach the opaque book.
   doc.querySelectorAll('form').forEach(node=>node.removeAttribute('inert'));
@@ -258,7 +258,7 @@ function* prepareHTML(html, defaults, {includeMetadata = false, document: loaded
   allowScripts = (allowScripts ?? defaults.execution?.allowScripts ?? embedded.execution?.allowScripts ?? false) === true;
   const book = inspectBookDocument(doc);
   if (book?.complete && !allowScripts) throw new Error(t('이 책은 화면 캡처로 보관하면 본문과 목차가 사라집니다. 완전한 원본 HTML 파일을 가져와 주세요.'));
-  const mayHaveArtifacts = typeof html !== 'string' || html.includes('htmlmemo-');
+  const mayHaveArtifacts = typeof html !== 'string' || html.includes('librememo-');
   if (mayHaveArtifacts) {
     clearReaderArtifacts(doc);
     cleanAnnotations(doc);
@@ -273,31 +273,31 @@ function* prepareHTML(html, defaults, {includeMetadata = false, document: loaded
   // Exported files can already contain targets created by the document's
   // scripts. Renumbering them disconnects their saved relative coordinates.
   const reservedAnchors = new Set();
-  if (mayHaveArtifacts && doc.body.querySelector('[data-htmlmemo-anchor]')) {
-    for (const element of doc.body.querySelectorAll('[data-htmlmemo-anchor]')) {
+  if (mayHaveArtifacts && doc.body.querySelector('[data-librememo-anchor]')) {
+    for (const element of doc.body.querySelectorAll('[data-librememo-anchor]')) {
       yield;
-      const key = element.getAttribute('data-htmlmemo-anchor');
+      const key = element.getAttribute('data-librememo-anchor');
       if (/^(?:n|js)\d+$/.test(key)) reservedAnchors.add(key);
     }
   }
-  doc.body.setAttribute('data-htmlmemo-anchor', 'body');
+  doc.body.setAttribute('data-librememo-anchor', 'body');
   if (reservedAnchors.size === 0) {
     for (const element of doc.body.querySelectorAll('*')) {
       yield;
       if (anchorSkipTags.has(element.localName)) continue;
-      element.setAttribute('data-htmlmemo-anchor', 'n' + n++);
+      element.setAttribute('data-librememo-anchor', 'n' + n++);
     }
   } else {
     const assignedAnchors = new Set(['body']);
     for (const element of doc.body.querySelectorAll('*')) {
       yield;
       if (anchorSkipTags.has(element.localName)) continue;
-      const key = element.getAttribute('data-htmlmemo-anchor');
+      const key = element.getAttribute('data-librememo-anchor');
       if (reservedAnchors.has(key) && !assignedAnchors.has(key)) assignedAnchors.add(key);
       else {
         while (reservedAnchors.has('n' + n)) n++;
         const next = 'n' + n++;
-        element.setAttribute('data-htmlmemo-anchor', next);assignedAnchors.add(next);
+        element.setAttribute('data-librememo-anchor', next);assignedAnchors.add(next);
       }
     }
   }
@@ -350,19 +350,19 @@ export function serializeHTML(doc, metadata) {
   if (book && !book.complete) throw new Error(BOOK_DATA_MISSING);
   const clone = doc.documentElement.cloneNode(true);
   clone.querySelector('#' + DATA_ID)?.remove();
-  for (const mark of [...clone.querySelectorAll('[data-htmlmemo-search]')].reverse()) mark.replaceWith(...mark.childNodes);
-  clone.querySelectorAll('[data-htmlmemo-preview], [data-htmlmemo-selected], [data-htmlmemo-hit]').forEach(element => element.remove());
-  clone.removeAttribute('data-htmlmemo-paged');clone.querySelector('#htmlmemo-page-top')?.remove();clone.querySelector('#htmlmemo-page-bottom')?.remove();
-  clone.removeAttribute('data-htmlmemo-picking');clone.removeAttribute('data-htmlmemo-moving');clone.removeAttribute('data-htmlmemo-text-marking');clone.querySelectorAll('[data-htmlmemo-drag-source]').forEach(node=>node.removeAttribute('data-htmlmemo-drag-source'));clone.querySelector('#'+LAYER_ID)?.style.removeProperty('--htmlmemo-hit-padding');
+  for (const mark of [...clone.querySelectorAll('[data-librememo-search]')].reverse()) mark.replaceWith(...mark.childNodes);
+  clone.querySelectorAll('[data-librememo-preview], [data-librememo-selected], [data-librememo-hit]').forEach(element => element.remove());
+  clone.removeAttribute('data-librememo-paged');clone.querySelector('#librememo-page-top')?.remove();clone.querySelector('#librememo-page-bottom')?.remove();
+  clone.removeAttribute('data-librememo-picking');clone.removeAttribute('data-librememo-moving');clone.removeAttribute('data-librememo-text-marking');clone.querySelectorAll('[data-librememo-drag-source]').forEach(node=>node.removeAttribute('data-librememo-drag-source'));clone.querySelector('#'+LAYER_ID)?.style.removeProperty('--librememo-hit-padding');
   // Reader-only sidebar controls and their grid/flex overrides must never
   // alter the source document's own TOC after it is saved and reopened.
   clearReaderArtifacts(clone);
   // Interactive editor-only styles should never change the standalone file.
-  clone.querySelector('#htmlmemo-editor-style')?.remove();
+  clone.querySelector('#librememo-editor-style')?.remove();
   clone.querySelector('head').append(metadataElement(doc, metadata));
-  clone.querySelectorAll('[data-htmlmemo-video-notes],#htmlmemo-video-notes-style').forEach(node=>node.remove());
+  clone.querySelectorAll('[data-librememo-video-notes],#librememo-video-notes-style').forEach(node=>node.remove());
   if(videoNotes(metadata).length){
-    const style=doc.createElement('style');style.id='htmlmemo-video-notes-style';style.textContent=VIDEO_NOTES_CSS;clone.querySelector('head').append(style);
+    const style=doc.createElement('style');style.id='librememo-video-notes-style';style.textContent=VIDEO_NOTES_CSS;clone.querySelector('head').append(style);
     const holder=doc.createElement('div');holder.innerHTML=videoNotesHTML(metadata);clone.querySelector('body').append(holder.firstElementChild);
   }
   return '<!doctype html>\n' + clone.outerHTML;
@@ -373,18 +373,18 @@ export function serializeCleanHTML(doc) {
   const cleanDoc = new DOMParser().parseFromString('<html><head></head><body></body></html>', 'text/html');
   cleanDoc.replaceChild(cleanDoc.importNode(doc.documentElement, true), cleanDoc.documentElement);
   const root = cleanDoc.documentElement;
-  root.removeAttribute('data-htmlmemo-paged');
-  root.removeAttribute('data-htmlmemo-picking');
-  root.removeAttribute('data-htmlmemo-moving');
-  root.removeAttribute('data-htmlmemo-text-marking');
-  cleanDoc.getElementById('htmlmemo-page-top')?.remove();
-  cleanDoc.getElementById('htmlmemo-page-bottom')?.remove();
-  cleanDoc.getElementById('htmlmemo-editor-style')?.remove();
-  cleanDoc.querySelectorAll('[data-htmlmemo-preview], [data-htmlmemo-selected], [data-htmlmemo-hit]').forEach(element => element.remove());
-  cleanDoc.querySelectorAll('[data-htmlmemo-drag-source]').forEach(node => node.removeAttribute('data-htmlmemo-drag-source'));
+  root.removeAttribute('data-librememo-paged');
+  root.removeAttribute('data-librememo-picking');
+  root.removeAttribute('data-librememo-moving');
+  root.removeAttribute('data-librememo-text-marking');
+  cleanDoc.getElementById('librememo-page-top')?.remove();
+  cleanDoc.getElementById('librememo-page-bottom')?.remove();
+  cleanDoc.getElementById('librememo-editor-style')?.remove();
+  cleanDoc.querySelectorAll('[data-librememo-preview], [data-librememo-selected], [data-librememo-hit]').forEach(element => element.remove());
+  cleanDoc.querySelectorAll('[data-librememo-drag-source]').forEach(node => node.removeAttribute('data-librememo-drag-source'));
   clearReaderArtifacts(root);
   cleanAnnotations(cleanDoc);
-  cleanDoc.querySelectorAll('[data-htmlmemo-anchor]').forEach(node => node.removeAttribute('data-htmlmemo-anchor'));
+  cleanDoc.querySelectorAll('[data-librememo-anchor]').forEach(node => node.removeAttribute('data-librememo-anchor'));
   return '<!doctype html>\n' + root.outerHTML;
 }
 function textWalker(doc,root) {
@@ -397,7 +397,7 @@ function textWalker(doc,root) {
       if (!parent) return NodeFilter.FILTER_REJECT;
       if (parent === lastParent) return lastAccepted ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       lastParent = parent;
-      lastAccepted = !parent.closest('script,style,noscript,textarea,template,[data-htmlmemo-ui]') && (!hasSvg || !parent.closest('svg') || !!parent.closest('foreignObject [data-office-text]'));
+      lastAccepted = !parent.closest('script,style,noscript,textarea,template,[data-librememo-ui]') && (!hasSvg || !parent.closest('svg') || !!parent.closest('foreignObject [data-office-text]'));
       return lastAccepted ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
     },
   });
@@ -470,7 +470,7 @@ export function drawingTargetQuote(doc, element) {
   const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   let text = '', count = 0;
   while (count++ < 1000 && text.length < 320 && walker.nextNode()) {
-    if (!walker.currentNode.parentElement?.closest('script,style,svg,template,[data-htmlmemo-ui]')) text += walker.currentNode.textContent.slice(0, 320 - text.length);
+    if (!walker.currentNode.parentElement?.closest('script,style,svg,template,[data-librememo-ui]')) text += walker.currentNode.textContent.slice(0, 320 - text.length);
   }
   return text.replace(/\s+/g, ' ').trim().slice(0, 160);
 }
@@ -498,7 +498,7 @@ export function captureBookmarkAnchors(doc, marks, origin) {
   const section=currentSection(doc),root=doc.getElementById('reader-content')||doc.body;
   const needs=mark=>!bookmarkAnchorTarget(mark)&&(mark.section||'')===section;
   if(!marks.some(needs))return structuredClone(marks);
-  const blocks=[...root.querySelectorAll(BOOKMARK_BLOCKS)].filter(node=>!node.closest('nav,header,footer,[data-htmlmemo-ui]')&&!node.querySelector(BOOKMARK_BLOCKS))
+  const blocks=[...root.querySelectorAll(BOOKMARK_BLOCKS)].filter(node=>!node.closest('nav,header,footer,[data-librememo-ui]')&&!node.querySelector(BOOKMARK_BLOCKS))
     .map(node=>({node,rect:node.getBoundingClientRect?.()})).filter(({rect})=>rect?.height>0&&rect?.width>0&&Number.isFinite(rect.top))
     .map(({node,rect})=>({node,top:rect.top-origin.top,height:rect.height})).sort((a,b)=>a.top-b.top||b.height-a.height);
   return marks.map(mark=>{

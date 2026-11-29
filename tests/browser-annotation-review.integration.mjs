@@ -11,7 +11,7 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
   await prepareAssets();
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const url = process.env.HTMLMEMO_SIDEBAR_TEST_URL || 'http://127.0.0.1:' + server.address().port + '/';
+  const url = process.env.LIBREMEMO_SIDEBAR_TEST_URL || 'http://127.0.0.1:' + server.address().port + '/';
   const directory = join(root, 'test-results');
   await mkdir(directory, {recursive:true});
   let browser;
@@ -42,7 +42,7 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
     await page.click('#sidebar [data-annotation=review-underline]');
     await page.waitFor(`(() => {
       const frame = document.querySelector('.document-host:not([hidden]) iframe.document-frame');
-      const mark = frame.contentDocument.querySelector('[data-htmlmemo-mark][data-htmlmemo-id=review-underline]');
+      const mark = frame.contentDocument.querySelector('[data-librememo-mark][data-librememo-id=review-underline]');
       if (!mark) return false;
       const iframeRect = frame.getBoundingClientRect(), rect = mark.getBoundingClientRect();
       const viewport = frame.closest('.reader-viewport').getBoundingClientRect();

@@ -56,7 +56,7 @@ test('repeated selections in a long document reuse the search index without whol
 test('selection lookup stays correct after overlapping marks split previously indexed text nodes',()=>{
   const f=selectionFixture('<p>0123456789</p><p>가나다라마바사</p>'),index=textIndex(f.doc);
   f.choose(index.nodes[0].node,1,index.nodes[1].node,3);assert.equal(selectionAnchor(f.doc,f.doc.getSelection().getRangeAt(0),index).quote,'123456789가나다');
-  for(const [start,end]of [[2,12],[0,5],[4,15]])wrapOffsets(f.doc,start,end,{'data-htmlmemo-mark':''},'',index);
+  for(const [start,end]of [[2,12],[0,5],[4,15]])wrapOffsets(f.doc,start,end,{'data-librememo-mark':''},'',index);
   for(const [start,end]of [[0,2],[2,4],[3,13],[5,17]])assert.deepEqual(selectionAnchor(f.doc,rangeFromOffsets(f.doc,start,end,index),index),{start,end,quote:index.text.slice(start,end),prefix:index.text.slice(Math.max(0,start-40),start),suffix:index.text.slice(end,end+40)});
 });
 test('element and excluded boundaries retain the range-intersection fallback',()=>{

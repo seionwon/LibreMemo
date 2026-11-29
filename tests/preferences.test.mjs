@@ -12,7 +12,7 @@ test('pen and highlighter colors stay independent through storage and portable s
   for(const highlightColor of [null,42,{},[],true,'red','#abc','#12345678','url(x)'])assert.throws(()=>normalizePreferences({annotation:{highlightColor}}),/주석 색상/);
 });
 test('all portable preferences round trip through a local settings file',async()=>{const preferences=normalizePreferences({theme:'dark',librarySort:'title',librarySortDirection:'desc',libraryView:'list',annotation:{color:'#123456',width:9,opacity:.7,penTTL:10},toolbarPosition:{x:.2,y:.8}});const json=serializeSettings(preferences,'My HTML');const result=await readSettingsFile(new File([json],'settings.json'));assert.deepEqual(result,{preferences,folderName:'My HTML'});assert.equal(JSON.parse(json).storage,'local');});
-test('preferences stay in local storage and migrate the existing theme',()=>{const local=storage();local.setItem('htmlmemo-theme','dark');assert.equal(loadPreferences(local).theme,'dark');const expected=storePreferences({theme:'system',librarySort:'created'},local);assert.deepEqual(loadPreferences(local),expected);assert.ok(local.values.has(PREFERENCES_KEY));});
+test('preferences stay in local storage and migrate the existing theme',()=>{const local=storage();local.setItem('librememo-theme','dark');assert.equal(loadPreferences(local).theme,'dark');const expected=storePreferences({theme:'system',librarySort:'created'},local);assert.deepEqual(loadPreferences(local),expected);assert.ok(local.values.has(PREFERENCES_KEY));});
 test('a backup contains no document data, file handles or arbitrary properties',()=>{const text=serializeSettings({theme:'light',documents:['PRIVATE-DOCUMENT'],fileHandle:{name:'PRIVATE-PATH'},annotation:{color:'#123456',secret:'PRIVATE-TOKEN'}},'folder');assert.ok(!text.includes('PRIVATE'));assert.deepEqual(Object.keys(JSON.parse(text).preferences),['readingLayout','aiSearch','viewerPresets','viewerDefaults','theme','designTheme','uiFontSizes','librarySort','librarySortDirection','libraryView','annotation','toolbarPosition','sidebarWidth']);});
 test('sidebar width migrates old settings, round-trips with portable preferences and rejects invalid values',()=>{
   const local=storage();assert.equal(loadPreferences(local).sidebarWidth,300);assert.equal(normalizePreferences({}).sidebarWidth,300);
@@ -56,7 +56,7 @@ test('sort directions preserve legacy ordering and round-trip through preference
       assert.deepEqual(parseSettings(serializeSettings(expected)).preferences,expected);
     }
   }
-  const legacy={format:'HTMLMemo.settings',version:1,storage:'local',preferences:{librarySort:'title'}};
+  const legacy={format:'LibreMemo.settings',version:1,storage:'local',preferences:{librarySort:'title'}};
   assert.equal(parseSettings(JSON.stringify(legacy)).preferences.librarySortDirection,'asc');
   for(const librarySortDirection of ['sideways','ASC',12,false])assert.throws(()=>normalizePreferences({librarySortDirection}));
 });

@@ -21,7 +21,7 @@ export function normalizeReadingLayout(value,defaults=DEFAULT_READING_LAYOUT){
 }
 const BOOK='article[data-ebook]:not([data-ebook-layout="fixed"])',TEXT=BOOK+' .ebook-section:not(.ebook-comic-page)';
 export function readingLayoutCss(layout){
-  let css='html[data-htmlmemo-paged]{overflow:hidden!important;scrollbar-width:none}html[data-htmlmemo-paged]::-webkit-scrollbar{display:none}html[data-htmlmemo-paged] '+BOOK+'{padding-block-end:100vh!important}#htmlmemo-page-top,#htmlmemo-page-bottom{position:fixed;left:0;right:0;z-index:2147483000;pointer-events:none;background:var(--htmlmemo-reader-paper,#fff)}';
+  let css='html[data-librememo-paged]{overflow:hidden!important;scrollbar-width:none}html[data-librememo-paged]::-webkit-scrollbar{display:none}html[data-librememo-paged] '+BOOK+'{padding-block-end:100vh!important}#librememo-page-top,#librememo-page-bottom{position:fixed;left:0;right:0;z-index:2147483000;pointer-events:none;background:var(--librememo-reader-paper,#fff)}';
   if(!layout.enabled)return css;
   // min() keeps a usable text column on phones whatever margin was chosen.
   css+=BOOK+'{box-sizing:border-box!important;max-width:'+(layout.width+layout.margin*2)+'px!important;margin-inline:auto!important;padding-inline:min('+layout.margin+'px,8vw)!important}'+TEXT+'{max-width:none!important;margin-inline:0!important}';
@@ -63,10 +63,10 @@ export class ReadingPager {
   contentBottom(){return this.doc.querySelector('article[data-ebook]>.ebook-section:last-of-type')?.getBoundingClientRect().bottom??this.article()?.getBoundingClientRect().bottom??0;}
   mask(id){
     let node=this.doc.getElementById(id);
-    if(!node){node=this.doc.createElement('div');node.id=id;node.setAttribute('data-htmlmemo-ui','');node.setAttribute('aria-hidden','true');this.doc.body.append(node);}
+    if(!node){node=this.doc.createElement('div');node.id=id;node.setAttribute('data-librememo-ui','');node.setAttribute('aria-hidden','true');this.doc.body.append(node);}
     return node;
   }
-  clear(){this.stopAuto();cancelAnimationFrame(this.frame);this.frame=0;this.history=[];for(const id of ['htmlmemo-page-top','htmlmemo-page-bottom'])this.doc?.getElementById(id)?.remove();this.doc?.documentElement?.removeAttribute('data-htmlmemo-paged');}
+  clear(){this.stopAuto();cancelAnimationFrame(this.frame);this.frame=0;this.history=[];for(const id of ['librememo-page-top','librememo-page-bottom'])this.doc?.getElementById(id)?.remove();this.doc?.documentElement?.removeAttribute('data-librememo-paged');}
   /** The text line, picture or row crossing a viewport y, if any. */
   crossing(y){
     const box=this.article()?.getBoundingClientRect();if(!box)return null;
@@ -92,12 +92,12 @@ export class ReadingPager {
   render({snap=false}={}){
     this.frame=0;
     if(!this.active||this.reader.host?.hidden||this.reader.disposed||!this.doc?.body)return;
-    this.doc.documentElement.setAttribute('data-htmlmemo-paged','');
+    this.doc.documentElement.setAttribute('data-librememo-paged','');
     const height=this.win.innerHeight;
     if(snap&&this.top>0){const cut=this.crossing(PAGE_TOP);if(cut&&Math.abs(cut.top-PAGE_TOP)>=1){this.turning=true;this.win.scrollBy(0,cut.top-PAGE_TOP);}}
     const limit=height-PAGE_BOTTOM,end=pageBreak({height,cut:this.crossing(limit),sectionTop:this.nextSectionTop(limit)});
     this.end=end;
-    const top=this.mask('htmlmemo-page-top'),bottom=this.mask('htmlmemo-page-bottom');
+    const top=this.mask('librememo-page-top'),bottom=this.mask('librememo-page-bottom');
     top.style.cssText='top:0;height:'+(this.top>0?PAGE_TOP:0)+'px';
     bottom.style.cssText='top:'+end+'px;bottom:0';
     this.reader.updateReadingControls?.();
@@ -140,7 +140,7 @@ export class ReadingPager {
     this.pauseAuto();
     if(!this.active||event.defaultPrevented||!this.free())return;
     const target=event.target?.nodeType===1?event.target:event.target?.parentElement;
-    if(target?.closest?.('a[href],button,summary,[data-htmlmemo-mark],[data-htmlmemo-id],[data-htmlmemo-ui]'))return;
+    if(target?.closest?.('a[href],button,summary,[data-librememo-mark],[data-librememo-id],[data-librememo-ui]'))return;
     const width=this.win.innerWidth;
     if(event.clientX<width*.25)this.previous();else if(event.clientX>width*.75)this.next();
   }

@@ -11,48 +11,48 @@ test('import disables scripts, event handlers, active embeds and executable link
   const doc=documentFor(parsed.html);assert.equal(doc.querySelectorAll('script,object,embed,[onerror],[autofocus],meta[http-equiv="refresh"]').length,0);assert.equal(doc.querySelector('a').hasAttribute('href'),false);assert.equal(doc.querySelector('form').hasAttribute('action'),false);assert.equal(doc.querySelector('form').hasAttribute('inert'),true);assert.match(parsed.html,/script-src 'none'/);
 });
 test('embedded annotations, source and viewport round trip in one HTML file',()=>{
-  const parsed=parseHTML('<html><head><title>Test</title></head><body><p>Hello world</p></body></html>',{source:'https://example.test/article',viewport:{width:960,height:800}});const doc=documentFor(parsed.html);parsed.metadata.annotations=[annotation];wrapOffsets(doc,0,5,{'data-htmlmemo-mark':'','data-htmlmemo-id':'a-1'},'background:#edcf6780');
+  const parsed=parseHTML('<html><head><title>Test</title></head><body><p>Hello world</p></body></html>',{source:'https://example.test/article',viewport:{width:960,height:800}});const doc=documentFor(parsed.html);parsed.metadata.annotations=[annotation];wrapOffsets(doc,0,5,{'data-librememo-mark':'','data-librememo-id':'a-1'},'background:#edcf6780');
   parsed.metadata.bookmarks=[{id:'shared-bookmark',title:'보낼 북마크',top:10,left:0}];
-  const html=serializeHTML(doc,parsed.metadata);assert.match(html,/data-htmlmemo-mark/);assert.match(html,/id="htmlmemo-data"/);const reopened=parseHTML(html);assert.deepEqual(reopened.metadata.annotations,[annotation]);assert.deepEqual(reopened.metadata.bookmarks,parsed.metadata.bookmarks);assert.equal(reopened.metadata.source,'https://example.test/article');assert.equal(reopened.metadata.viewport.width,960);assert.equal(documentFor(reopened.html).body.textContent,'Hello world');assert.equal(documentFor(reopened.html).querySelector('[data-htmlmemo-mark]'),null);
+  const html=serializeHTML(doc,parsed.metadata);assert.match(html,/data-librememo-mark/);assert.match(html,/id="librememo-data"/);const reopened=parseHTML(html);assert.deepEqual(reopened.metadata.annotations,[annotation]);assert.deepEqual(reopened.metadata.bookmarks,parsed.metadata.bookmarks);assert.equal(reopened.metadata.source,'https://example.test/article');assert.equal(reopened.metadata.viewport.width,960);assert.equal(documentFor(reopened.html).body.textContent,'Hello world');assert.equal(documentFor(reopened.html).querySelector('[data-librememo-mark]'),null);
 });
 test('preparing an annotated export preserves existing drawing targets and allocates unique anchors',async()=>{
-  const doc=documentFor('<html><head></head><body><p id="new">New unanchored content</p><section data-htmlmemo-anchor="n0"><p id="saved" data-htmlmemo-anchor="js0">Saved drawing target</p></section><p data-htmlmemo-anchor="n0">Duplicate</p></body></html>');
+  const doc=documentFor('<html><head></head><body><p id="new">New unanchored content</p><section data-librememo-anchor="n0"><p id="saved" data-librememo-anchor="js0">Saved drawing target</p></section><p data-librememo-anchor="n0">Duplicate</p></body></html>');
   const stroke={id:'saved-stroke',type:'pen',anchor:'js0',points:[{x:.2,y:.1},{x:.8,y:.9}],color:'#ef4444',width:3,opacity:1};
   const exported=serializeHTML(doc,{version:1,annotations:[stroke]});
   for(const prepared of [parseHTML(exported),await prepareLoadedHTML(documentFor(exported))]){
-    const reopened=documentFor(prepared.html),keys=[...reopened.querySelectorAll('[data-htmlmemo-anchor]')].map(node=>node.getAttribute('data-htmlmemo-anchor'));
-    assert.equal(reopened.querySelector('#saved').getAttribute('data-htmlmemo-anchor'),'js0');
-    assert.equal(reopened.querySelector('section').getAttribute('data-htmlmemo-anchor'),'n0');
-    assert.notEqual(reopened.querySelector('#new').getAttribute('data-htmlmemo-anchor'),'n0');
+    const reopened=documentFor(prepared.html),keys=[...reopened.querySelectorAll('[data-librememo-anchor]')].map(node=>node.getAttribute('data-librememo-anchor'));
+    assert.equal(reopened.querySelector('#saved').getAttribute('data-librememo-anchor'),'js0');
+    assert.equal(reopened.querySelector('section').getAttribute('data-librememo-anchor'),'n0');
+    assert.notEqual(reopened.querySelector('#new').getAttribute('data-librememo-anchor'),'n0');
     assert.equal(new Set(keys).size,keys.length);assert.deepEqual(prepared.metadata.annotations,[stroke]);
   }
 });
 test('a missing drawing target is retained in metadata without substituting full-page coordinates',()=>{
-  const doc=documentFor('<html><head></head><body data-htmlmemo-anchor="body"><main></main></body></html>');
+  const doc=documentFor('<html><head></head><body data-librememo-anchor="body"><main></main></body></html>');
   doc.body.getBoundingClientRect=()=>({left:0,top:0,width:1100,height:8000});
   const r=Object.create(Reader.prototype);r.doc=doc;r.naturalWidth=1100;r.naturalHeight=8000;
   const stroke={id:'delayed-stroke',type:'pen',anchor:'js0',points:[{x:.2,y:.1},{x:.8,y:.9}],color:'#ef4444',width:3,opacity:1};
   r.metadata={annotations:[stroke]};r.renderDrawingLayer();
-  assert.deepEqual(r.absolutePoints(stroke),[]);assert.equal(r.layer.querySelector('[data-htmlmemo-id]'),null);
+  assert.deepEqual(r.absolutePoints(stroke),[]);assert.equal(r.layer.querySelector('[data-librememo-id]'),null);
   assert.deepEqual(r.metadata.annotations,[stroke]);
-  const target=doc.createElement('p');target.setAttribute('data-htmlmemo-anchor','js0');target.getBoundingClientRect=()=>({left:40,top:60,width:400,height:120});doc.querySelector('main').append(target);
+  const target=doc.createElement('p');target.setAttribute('data-librememo-anchor','js0');target.getBoundingClientRect=()=>({left:40,top:60,width:400,height:120});doc.querySelector('main').append(target);
   r.renderDrawingLayer();assert.deepEqual(r.absolutePoints(stroke),[{x:120,y:72},{x:360,y:168}]);
-  assert.equal(r.layer.querySelector('[data-htmlmemo-id]').getAttribute('d'),'M120.00,72.00 L360.00,168.00');
-  target.remove();r.renderDrawingLayer();assert.equal(r.layer.querySelector('[data-htmlmemo-id]'),null);
+  assert.equal(r.layer.querySelector('[data-librememo-id]').getAttribute('d'),'M120.00,72.00 L360.00,168.00');
+  target.remove();r.renderDrawingLayer();assert.equal(r.layer.querySelector('[data-librememo-id]'),null);
   assert.deepEqual(r.metadata.annotations,[stroke]);
   assert.deepEqual(r.absolutePoints({...stroke,anchor:'body'}),[{x:220,y:800},{x:880,y:7200}]);
 });
 test('drawing targets recover renumbered paragraphs by content and stay within their saved book section',()=>{
-  const doc=documentFor('<html><head></head><body data-htmlmemo-anchor="body"><main><article id="reader-content" data-section="v0:first"><p data-htmlmemo-anchor="n5">The saved paragraph.</p><p>Other content.</p></article></main></body></html>');
+  const doc=documentFor('<html><head></head><body data-librememo-anchor="body"><main><article id="reader-content" data-section="v0:first"><p data-librememo-anchor="n5">The saved paragraph.</p><p>Other content.</p></article></main></body></html>');
   const r=Object.create(Reader.prototype);r.doc=doc;
   const p=doc.querySelector('p'),target=r.describeDrawingTarget(p);
   const stroke={id:'persistent-target',type:'pen',anchor:'n5',anchorTarget:target,points:[{x:.1,y:.2},{x:.8,y:.9}],color:'#ef4444',width:3,opacity:1};
   assert.equal(r.resolveDrawingTarget(stroke),p);
-  p.setAttribute('data-htmlmemo-anchor','n99');
-  const inserted=doc.createElement('p');inserted.textContent='Inserted before the saved paragraph';inserted.setAttribute('data-htmlmemo-anchor','n5');p.before(inserted);
+  p.setAttribute('data-librememo-anchor','n99');
+  const inserted=doc.createElement('p');inserted.textContent='Inserted before the saved paragraph';inserted.setAttribute('data-librememo-anchor','n5');p.before(inserted);
   assert.equal(r.resolveDrawingTarget(stroke),p);
   r.resolvedDrawingTargets=null;assert.equal(r.resolveDrawingTarget(stroke),p);
-  p.innerHTML='<span data-htmlmemo-mark>The saved</span> paragraph.';
+  p.innerHTML='<span data-librememo-mark>The saved</span> paragraph.';
   assert.equal(r.resolveDrawingTarget(stroke),p,'text marks do not change the paragraph identity');
   const saved=parseHTML(serializeHTML(doc,{version:1,annotations:[stroke]}));
   assert.deepEqual(saved.metadata.annotations[0].anchorTarget,target);
@@ -60,7 +60,7 @@ test('drawing targets recover renumbered paragraphs by content and stay within t
   doc.getElementById('reader-content').dataset.section='v0:first';p.remove();assert.equal(r.resolveDrawingTarget(stroke),null);
 });
 test('pen geometry scales uniformly with text, not the reflowed paragraph box or app zoom',()=>{
-  const doc=documentFor('<html><head></head><body><p data-htmlmemo-anchor="n0">A reflowing paragraph.</p></body></html>');
+  const doc=documentFor('<html><head></head><body><p data-librememo-anchor="n0">A reflowing paragraph.</p></body></html>');
   const r=Object.create(Reader.prototype);r.doc=doc;r.naturalWidth=960;r.metadata={annotations:[]};
   let fontSize=18,height=120;r.drawingFontSize=()=>fontSize;
   doc.querySelector('p').getBoundingClientRect=()=>({left:40,top:60,width:400,height});
@@ -81,7 +81,7 @@ test('pen geometry scales uniformly with text, not the reflowed paragraph box or
   doc.querySelector('p').remove();assert.deepEqual(r.absolutePoints(pen),[]);
 });
 test('image pens retain pixel-relative positions when a scrollbar or font zoom changes image size',()=>{
-  const doc=documentFor('<html><head></head><body><article data-librememo-image><img data-htmlmemo-anchor="n0"></article></body></html>'),image=doc.querySelector('img'),r=Object.create(Reader.prototype);
+  const doc=documentFor('<html><head></head><body><article data-librememo-image><img data-librememo-anchor="n0"></article></body></html>'),image=doc.querySelector('img'),r=Object.create(Reader.prototype);
   Object.assign(r,{doc,naturalWidth:1600,metadata:{annotations:[]}});let width=1600;
   image.getBoundingClientRect=()=>({left:0,top:0,width,height:width*1000/1600});
   const pen={id:'image-pen',type:'pen',anchor:'n0',penBasis:{width:1600,height:1000,fontSize:18},points:[{x:.15,y:.35},{x:.7,y:.35}],color:'#edcf67',width:3,opacity:1};
@@ -89,7 +89,7 @@ test('image pens retain pixel-relative positions when a scrollbar or font zoom c
   assert.equal(r.drawingFontSize(image),null);
 });
 test('legacy pens keep their first visible appearance and persist the baseline only after a font change',()=>{
-  const doc=documentFor('<html><head></head><body><p data-htmlmemo-anchor="n0">Legacy paragraph.</p></body></html>');
+  const doc=documentFor('<html><head></head><body><p data-librememo-anchor="n0">Legacy paragraph.</p></body></html>');
   const r=Object.create(Reader.prototype);r.doc=doc;r.naturalWidth=960;r.naturalHeight=800;
   let fontSize=18,height=120,changes=0;r.drawingFontSize=()=>fontSize;r.callbacks={onChange:()=>changes++};
   doc.querySelector('p').getBoundingClientRect=()=>({left:40,top:60,width:400,height});
@@ -117,7 +117,7 @@ test('a newly drawn pen saves its drawing-time dimensions and font size',async()
   assert.deepEqual(r.metadata.annotations[0].points,[{x:.2,y:.1},{x:.8,y:.9}]);
 });
 test('pen glyph pins follow padding, fixed line height, text wrapping and nested marks without distorting the stroke',async()=>{
-  const doc=documentFor('<html><head></head><body><p data-htmlmemo-anchor="n0">First <b>target phrase</b> end.</p></body></html>'),p=doc.querySelector('p');
+  const doc=documentFor('<html><head></head><body><p data-librememo-anchor="n0">First <b>target phrase</b> end.</p></body></html>'),p=doc.querySelector('p');
   let fontSize=18,width=200;
   const r=Object.create(Reader.prototype);Object.assign(r,{doc,width:3,color:'#ef4444',opacity:1,penTTL:0,metadata:{annotations:[]}});
   r.drawingFontSize=()=>fontSize;r.layerOrigin=()=>({left:0,top:0});
@@ -135,14 +135,14 @@ test('pen glyph pins follow padding, fixed line height, text wrapping and nested
   const pen=r.metadata.annotations[0];assert.equal(pen.penBasis.textAnchor.start,14);
   const aligned=()=>{const c=center(),geometry=r.drawingGeometry(pen);for(let i=0;i<points.length;i++){assert.ok(Math.abs(geometry.points[i].x-c.x-deltas[i].x*fontSize/18)<1e-8);assert.ok(Math.abs(geometry.points[i].y-c.y-deltas[i].y*fontSize/18)<1e-8);}assert.equal(geometry.scale,fontSize/18);};
   aligned();for(const size of [36,27,18,36,18]){fontSize=size;aligned();}
-  width=140;aligned();p.innerHTML='First <b><span data-htmlmemo-mark>target</span> phrase</b> end.';aligned();
+  width=140;aligned();p.innerHTML='First <b><span data-librememo-mark>target</span> phrase</b> end.';aligned();
   const saved=parseHTML(serializeHTML(doc,{version:1,annotations:[pen]}));assert.deepEqual(saved.metadata.annotations[0].penBasis,pen.penBasis);
   r.metadata.annotations=saved.metadata.annotations;aligned();
   const index=r.penTextIndex(p),pin=pen.penBasis.textAnchor;
   assert.equal(r.resolvePenTextAnchor({...index,text:index.text.replace('First','Other')},pin),null,'an unrelated repeated character is not a valid pin');
 });
 test('old font-scaled pens acquire a glyph reference without a first-open jump or silent edit',()=>{
-  const doc=documentFor('<html><body><p data-htmlmemo-anchor="n0">Saved paragraph</p></body></html>'),p=doc.querySelector('p');
+  const doc=documentFor('<html><body><p data-librememo-anchor="n0">Saved paragraph</p></body></html>'),p=doc.querySelector('p');
   const r=Object.create(Reader.prototype);r.doc=doc;r.naturalWidth=960;r.layerOrigin=()=>({left:0,top:0});
   let fontSize=36,glyph={x:170,y:130,fontSize:36},changes=0,captures=0;r.drawingFontSize=()=>fontSize;
   p.getBoundingClientRect=()=>({left:40,top:60,width:400,height:120});
@@ -160,7 +160,7 @@ test('old font-scaled pens acquire a glyph reference without a first-open jump o
   r.renderDrawingLayer();assert.equal(changes,1);
 });
 test('font style changes in fixed-size readers coalesce and ignore the annotation overlay',()=>{
-  const r=Object.create(Reader.prototype),doc=documentFor('<html><body><p>Text</p><svg id="htmlmemo-annotation-layer"><path/></svg></body></html>');
+  const r=Object.create(Reader.prototype),doc=documentFor('<html><body><p>Text</p><svg id="librememo-annotation-layer"><path/></svg></body></html>');
   let observe,callback,frame,renders=0,measures=0;
   r.doc={documentElement:doc.documentElement,defaultView:{MutationObserver:class{constructor(fn){callback=fn;}observe(...args){observe=args;}},requestAnimationFrame:fn=>{frame=fn;return 1;}}};
   r.metadata={annotations:[{type:'pen'}]};r.measure=()=>measures++;r.renderDrawingLayer=()=>renders++;
@@ -174,13 +174,13 @@ test('JSON metadata cannot close its script element',()=>{
   const parsed=parseHTML('<html><head></head><body><p>body</p></body></html>');parsed.metadata.annotations=[{id:'n-1',type:'note',color:'#edcf67',width:3,opacity:1,points:[{x:1,y:1}],text:'</script><img src=x onerror=steal()>'}];const html=serializeHTML(documentFor(parsed.html),parsed.metadata);assert.ok(html.includes('\\u003c/script>'));const reopened=parseHTML(html);assert.equal(reopened.metadata.annotations[0].text,'</script><img src=x onerror=steal()>');assert.equal(documentFor(html).querySelectorAll('img').length,0);
 });
 test('damaged or newer annotations are rejected before opening or overwriting the file',()=>{
-  for(const data of ['{bad','{"version":2,"annotations":[]}','{"version":1,"annotations":[{"type":"unknown"}]}'])assert.throws(()=>parseHTML(`<html><head><script id="htmlmemo-data" type="application/json">${data}</script></head><body>original</body></html>`));
+  for(const data of ['{bad','{"version":2,"annotations":[]}','{"version":1,"annotations":[{"type":"unknown"}]}'])assert.throws(()=>parseHTML(`<html><head><script id="librememo-data" type="application/json">${data}</script></head><body>original</body></html>`));
 });
 test('metadata from an imported file cannot introduce an executable source URL',()=>{
-  const parsed=parseHTML('<html><head><script id="htmlmemo-data" type="application/json">{"version":1,"annotations":[],"source":"javascript:alert(1)","bookmarks":{}}</script></head><body>text</body></html>');assert.equal(parsed.metadata.source,'');assert.deepEqual(parsed.metadata.bookmarks,[]);
+  const parsed=parseHTML('<html><head><script id="librememo-data" type="application/json">{"version":1,"annotations":[],"source":"javascript:alert(1)","bookmarks":{}}</script></head><body>text</body></html>');assert.equal(parsed.metadata.source,'');assert.deepEqual(parsed.metadata.bookmarks,[]);
 });
 test('text offsets remain stable across nested and overlapping highlights',()=>{
-  const doc=documentFor('<html><head><style>ignored</style></head><body><p>Hello <b>world</b> again</p><svg><text>ignored</text></svg></body></html>');assert.equal(textIndex(doc).text,'Hello world again');wrapOffsets(doc,3,9,{'data-htmlmemo-mark':'','data-htmlmemo-id':'a'});wrapOffsets(doc,6,11,{'data-htmlmemo-mark':'','data-htmlmemo-id':'b'});assert.equal(textIndex(doc).text,'Hello world again');assert.equal(doc.querySelectorAll('[data-htmlmemo-id="a"]').length,2);cleanAnnotations(doc);assert.equal(doc.querySelectorAll('[data-htmlmemo-mark]').length,0);assert.equal(textIndex(doc).text,'Hello world again');
+  const doc=documentFor('<html><head><style>ignored</style></head><body><p>Hello <b>world</b> again</p><svg><text>ignored</text></svg></body></html>');assert.equal(textIndex(doc).text,'Hello world again');wrapOffsets(doc,3,9,{'data-librememo-mark':'','data-librememo-id':'a'});wrapOffsets(doc,6,11,{'data-librememo-mark':'','data-librememo-id':'b'});assert.equal(textIndex(doc).text,'Hello world again');assert.equal(doc.querySelectorAll('[data-librememo-id="a"]').length,2);cleanAnnotations(doc);assert.equal(doc.querySelectorAll('[data-librememo-mark]').length,0);assert.equal(textIndex(doc).text,'Hello world again');
 });
 test('quote anchors recover shifted content and disambiguate repeated sentences',()=>{
   const index={text:'new prefix Hello world Hello elsewhere'};assert.deepEqual(resolveTextAnchor(index,{start:0,end:5,quote:'Hello',prefix:'prefix ',suffix:' world'}),{start:11,end:16});assert.equal(resolveTextAnchor(index,{start:0,end:7,quote:'missing'}),null);
@@ -188,66 +188,66 @@ test('quote anchors recover shifted content and disambiguate repeated sentences'
 test('SVG pen, shapes and notes remain visible in exported HTML without running JavaScript',()=>{
   const doc=documentFor('<html><head></head><body><p>Article</p></body></html>');const r=Object.create(Reader.prototype);r.doc=doc;r.naturalWidth=960;r.naturalHeight=800;r.metadata={annotations:[]};
   for(const type of ['pen','rect','ellipse','arrow','area','area-underline','note','text'])r.metadata.annotations.push({id:type,type,color:'#276254',width:3,opacity:1,points:[{x:20,y:30},{x:100,y:80}],text:'A note <script> does not run'});
-  r.renderDrawingLayer();const html=serializeHTML(doc,{version:1,annotations:r.metadata.annotations});assert.match(html,/htmlmemo-annotation-layer/);assert.equal(doc.querySelectorAll('[data-htmlmemo-id]').length,8);assert.equal(doc.querySelector('g[data-htmlmemo-id="note"] text').textContent,'A note <script> does not run');assert.match(html,/&lt;script&gt;/);const reopened=parseHTML(html);assert.equal(reopened.metadata.annotations.length,8);assert.equal(documentFor(reopened.html).querySelector('#htmlmemo-annotation-layer'),null);
+  r.renderDrawingLayer();const html=serializeHTML(doc,{version:1,annotations:r.metadata.annotations});assert.match(html,/librememo-annotation-layer/);assert.equal(doc.querySelectorAll('[data-librememo-id]').length,8);assert.equal(doc.querySelector('g[data-librememo-id="note"] text').textContent,'A note <script> does not run');assert.match(html,/&lt;script&gt;/);const reopened=parseHTML(html);assert.equal(reopened.metadata.annotations.length,8);assert.equal(documentFor(reopened.html).querySelector('#librememo-annotation-layer'),null);
 });
 test('search and temporary ink are excluded from the standalone saved file',()=>{
-  const doc=documentFor('<html><head><style id="htmlmemo-editor-style">editor</style></head><body><p><span data-htmlmemo-search>Article</span></p><svg id="htmlmemo-annotation-layer"><path data-htmlmemo-preview d="M0 0L1 1"/></svg></body></html>');const html=serializeHTML(doc,{version:1,annotations:[]});assert.ok(!html.includes('data-htmlmemo-search'));assert.ok(!html.includes('data-htmlmemo-preview'));assert.ok(!html.includes('htmlmemo-editor-style'));assert.equal(documentFor(html).querySelector('p').textContent,'Article');
+  const doc=documentFor('<html><head><style id="librememo-editor-style">editor</style></head><body><p><span data-librememo-search>Article</span></p><svg id="librememo-annotation-layer"><path data-librememo-preview d="M0 0L1 1"/></svg></body></html>');const html=serializeHTML(doc,{version:1,annotations:[]});assert.ok(!html.includes('data-librememo-search'));assert.ok(!html.includes('data-librememo-preview'));assert.ok(!html.includes('librememo-editor-style'));assert.equal(documentFor(html).querySelector('p').textContent,'Article');
 });
 test('capture embeds nested styles, image URLs, canvas and input state into one HTML',async()=>{
   await import('../public/shared/capture.js');const html=await readFile(new URL('./fixtures/capture.html',import.meta.url),'utf8');const doc=documentFor(html);doc.querySelector('#text-input').value='edited value';doc.querySelector('textarea').value='edited text';let fetched=0;
-  const snapshot=await HTMLMemoCapture.captureDocument(doc,{fetchResource:async url=>{fetched++;const name=new URL(url).pathname.split('/').at(-1);const bytes=await readFile(new URL('./fixtures/'+name,import.meta.url));return {bytes,type:name.endsWith('.svg')?'image/svg+xml':'text/css'};}});
+  const snapshot=await LibreMemoCapture.captureDocument(doc,{fetchResource:async url=>{fetched++;const name=new URL(url).pathname.split('/').at(-1);const bytes=await readFile(new URL('./fixtures/'+name,import.meta.url));return {bytes,type:name.endsWith('.svg')?'image/svg+xml':'text/css'};}});
   const saved=documentFor(snapshot.html);assert.equal(saved.querySelectorAll('script,link[rel="stylesheet"]').length,0);assert.match(snapshot.html,/data:image\/svg\+xml;base64,/);assert.match(snapshot.html,/data:image\/png;base64,/);assert.equal(saved.querySelector('#text-input').getAttribute('value'),'edited value');assert.equal(saved.querySelector('textarea').textContent,'edited text');assert.equal(saved.querySelector('[type="password"]').getAttribute('value'),'');assert.equal(snapshot.warnings.length,0);assert.ok(fetched>=3);assert.ok(!snapshot.html.includes('@import'));
 });
 test('capture reports resource failures without silently keeping network dependencies',async()=>{
-  await import('../public/shared/capture.js');const doc=documentFor('<html><head><title>Failure</title><style>p{background:url(missing.svg)}</style></head><body><img src="missing.svg"><p>original text</p></body></html>');const snapshot=await HTMLMemoCapture.captureDocument(doc,{fetchResource:async()=>{throw new Error('blocked');}});assert.equal(snapshot.warnings.length,2);assert.equal(documentFor(snapshot.html).querySelector('img').hasAttribute('src'),false);assert.ok(!snapshot.html.includes('url(missing.svg)'));assert.ok(snapshot.html.includes('original text'));
+  await import('../public/shared/capture.js');const doc=documentFor('<html><head><title>Failure</title><style>p{background:url(missing.svg)}</style></head><body><img src="missing.svg"><p>original text</p></body></html>');const snapshot=await LibreMemoCapture.captureDocument(doc,{fetchResource:async()=>{throw new Error('blocked');}});assert.equal(snapshot.warnings.length,2);assert.equal(documentFor(snapshot.html).querySelector('img').hasAttribute('src'),false);assert.ok(!snapshot.html.includes('url(missing.svg)'));assert.ok(snapshot.html.includes('original text'));
 });
 test('fetched capture resolves assets and links against an explicit source base under a locked app base URI',async()=>{
   await import('../public/shared/capture.js');
   const doc=documentFor('<html><head><title>Remote capture</title><link rel="stylesheet" href="styles/main.css"><style>p{background:url(inline.svg)}</style></head><body><img src="picture.svg"><a href="chapter">Next</a></body></html>','https://app.invalid/LibreMemo/'),fetched=[];
-  const snapshot=await HTMLMemoCapture.captureDocument(doc,{url:'https://source.example/book/page',baseURL:'https://source.example/assets/',fetchResource:async url=>{fetched.push(url);return {bytes:new TextEncoder().encode(url.endsWith('.css')?'p{background:url(../nested.svg)}':'<svg/>'),type:url.endsWith('.css')?'text/css':'image/svg+xml'};}});
+  const snapshot=await LibreMemoCapture.captureDocument(doc,{url:'https://source.example/book/page',baseURL:'https://source.example/assets/',fetchResource:async url=>{fetched.push(url);return {bytes:new TextEncoder().encode(url.endsWith('.css')?'p{background:url(../nested.svg)}':'<svg/>'),type:url.endsWith('.css')?'text/css':'image/svg+xml'};}});
   assert.deepEqual(fetched.sort(),['inline.svg','nested.svg','picture.svg','styles/main.css'].map(path=>'https://source.example/assets/'+path).sort());assert.match(documentFor(snapshot.html).querySelector('img').getAttribute('src'),/^data:image\/svg\+xml;base64,/);assert.equal(documentFor(snapshot.html).querySelector('a').getAttribute('href'),'https://source.example/assets/chapter');assert.equal(snapshot.warnings.length,0);
 });
 
 test('local JavaScript mode preserves scripts, handlers and executable links through annotation export and reopen',()=>{
   const source='<html><head><title>Script book</title></head><body><div id="book">불러오는 중…</div><button onclick="renderBook()">Open</button><a href="javascript:renderBook()">Read</a><script>function renderBook(){document.getElementById("book").textContent="Ready";}renderBook();</script></body></html>';
   const parsed=parseHTML(source,{}, {allowScripts:true,includeMetadata:true});const doc=documentFor(parsed.html);
-  assert.equal(parsed.metadata.execution.allowScripts,true);assert.equal(parsed.nativeScroll,true);assert.ok(doc.querySelector('script:not(#htmlmemo-data)'));assert.equal(doc.querySelector('button').getAttribute('onclick'),'renderBook()');assert.equal(doc.querySelector('a').getAttribute('href'),'javascript:renderBook()');assert.match(parsed.html,/script-src 'unsafe-inline' 'unsafe-eval'/);assert.match(parsed.html,/worker-src data: blob:/);
+  assert.equal(parsed.metadata.execution.allowScripts,true);assert.equal(parsed.nativeScroll,true);assert.ok(doc.querySelector('script:not(#librememo-data)'));assert.equal(doc.querySelector('button').getAttribute('onclick'),'renderBook()');assert.equal(doc.querySelector('a').getAttribute('href'),'javascript:renderBook()');assert.match(parsed.html,/script-src 'unsafe-inline' 'unsafe-eval'/);assert.match(parsed.html,/worker-src data: blob:/);
   parsed.metadata.annotations=[annotation];const saved=serializeHTML(doc,parsed.metadata);const reopened=parseHTML(saved);
   assert.equal(reopened.metadata.execution.allowScripts,true);assert.deepEqual(reopened.metadata.annotations,[annotation]);assert.ok(reopened.html.includes('function renderBook()'));
 });
 test('opening a local document preserves its own TOC sidebar and removes older reader TOC artifacts',async()=>{
-  const source='<html><head><style id="htmlmemo-toc-toggle-style">[data-htmlmemo-toc-collapsed]>:not([data-htmlmemo-ui]){display:none!important}</style><style>.reader-toc{position:sticky;top:0;height:100vh;width:18rem}.page{min-height:100dvh}</style></head><body><aside class="reader-toc" data-htmlmemo-toc-collapsed><button data-htmlmemo-toc-toggle>‹</button><h2>목차</h2><a href="#chapter">첫 장</a></aside><main class="page"><h1 id="chapter">본문</h1></main></body></html>';
+  const source='<html><head><style id="librememo-toc-toggle-style">[data-librememo-toc-collapsed]>:not([data-librememo-ui]){display:none!important}</style><style>.reader-toc{position:sticky;top:0;height:100vh;width:18rem}.page{min-height:100dvh}</style></head><body><aside class="reader-toc" data-librememo-toc-collapsed><button data-librememo-toc-toggle>‹</button><h2>목차</h2><a href="#chapter">첫 장</a></aside><main class="page"><h1 id="chapter">본문</h1></main></body></html>';
   const parsed=await prepareLoadedHTML(documentFor(source));
   const opened=documentFor(parsed.html);
   assert.equal(parsed.nativeScroll,true);
   assert.match(parsed.html,/height:100vh/);
   assert.match(parsed.html,/min-height:100dvh/);
   assert.ok(opened.querySelector('.reader-toc'));
-  assert.equal(opened.querySelector('.reader-toc').hasAttribute('data-htmlmemo-toc-collapsed'),false);
-  assert.equal(opened.querySelector('[data-htmlmemo-toc-toggle]'),null);
-  assert.equal(opened.querySelector('#htmlmemo-toc-toggle-style'),null);
-  opened.querySelector('.reader-toc').setAttribute('data-htmlmemo-toc-collapsed','');
-  const oldStyle=opened.createElement('style');oldStyle.id='htmlmemo-toc-toggle-style';opened.head.append(oldStyle);
+  assert.equal(opened.querySelector('.reader-toc').hasAttribute('data-librememo-toc-collapsed'),false);
+  assert.equal(opened.querySelector('[data-librememo-toc-toggle]'),null);
+  assert.equal(opened.querySelector('#librememo-toc-toggle-style'),null);
+  opened.querySelector('.reader-toc').setAttribute('data-librememo-toc-collapsed','');
+  const oldStyle=opened.createElement('style');oldStyle.id='librememo-toc-toggle-style';opened.head.append(oldStyle);
   const saved=serializeHTML(opened,parsed.metadata);
-  assert.ok(!saved.includes('htmlmemo-toc-toggle-style'));
-  assert.ok(!saved.includes('data-htmlmemo-toc-collapsed'));
+  assert.ok(!saved.includes('librememo-toc-toggle-style'));
+  assert.ok(!saved.includes('data-librememo-toc-collapsed'));
 });
 test('opening and saving remove every former reader sidebar layout artifact',async()=>{
-  const source='<html><head><style id="htmlmemo-toc-toggle-style">old toc control</style><style id="htmlmemo-sidebar-style">old sidebar layout</style><style>.reader-toc{position:sticky;top:0;width:18rem}.page-grid{display:grid;grid-template-columns:18rem minmax(0,1fr)}</style></head><body><div class="page-grid" data-htmlmemo-sidebar-grid style="color:purple;--htmlmemo-toc-grid-columns:18px minmax(0,1fr)"><aside class="reader-toc" data-htmlmemo-toc-collapsed data-htmlmemo-sidebar-folded data-htmlmemo-sidebar-grid-item data-htmlmemo-sidebar-flex><button data-htmlmemo-toc-toggle>‹</button><h2>목차</h2></aside><main><h1>본문</h1></main></div></body></html>';
+  const source='<html><head><style id="librememo-toc-toggle-style">old toc control</style><style id="librememo-sidebar-style">old sidebar layout</style><style>.reader-toc{position:sticky;top:0;width:18rem}.page-grid{display:grid;grid-template-columns:18rem minmax(0,1fr)}</style></head><body><div class="page-grid" data-librememo-sidebar-grid style="color:purple;--librememo-toc-grid-columns:18px minmax(0,1fr)"><aside class="reader-toc" data-librememo-toc-collapsed data-librememo-sidebar-folded data-librememo-sidebar-grid-item data-librememo-sidebar-flex><button data-librememo-toc-toggle>‹</button><h2>목차</h2></aside><main><h1>본문</h1></main></div></body></html>';
   const parsed=await prepareLoadedHTML(documentFor(source));
   const opened=documentFor(parsed.html),layout=opened.querySelector('.page-grid'),toc=opened.querySelector('.reader-toc');
-  assert.equal(opened.querySelector('#htmlmemo-toc-toggle-style'),null);
-  assert.equal(opened.querySelector('#htmlmemo-sidebar-style'),null);
-  assert.equal(opened.querySelector('[data-htmlmemo-toc-toggle]'),null);
-  for(const attribute of ['data-htmlmemo-toc-collapsed','data-htmlmemo-sidebar-folded','data-htmlmemo-sidebar-grid','data-htmlmemo-sidebar-grid-item','data-htmlmemo-sidebar-flex']) assert.equal(opened.querySelector('['+attribute+']'),null);
-  assert.equal((layout.getAttribute('style')||'').includes('--htmlmemo-toc-grid-columns'),false);
+  assert.equal(opened.querySelector('#librememo-toc-toggle-style'),null);
+  assert.equal(opened.querySelector('#librememo-sidebar-style'),null);
+  assert.equal(opened.querySelector('[data-librememo-toc-toggle]'),null);
+  for(const attribute of ['data-librememo-toc-collapsed','data-librememo-sidebar-folded','data-librememo-sidebar-grid','data-librememo-sidebar-grid-item','data-librememo-sidebar-flex']) assert.equal(opened.querySelector('['+attribute+']'),null);
+  assert.equal((layout.getAttribute('style')||'').includes('--librememo-toc-grid-columns'),false);
   assert.match(layout.getAttribute('style')||'',/color\s*:\s*purple/);
   assert.ok(toc);
   const saved=serializeHTML(opened,parsed.metadata);
-  assert.doesNotMatch(saved,/htmlmemo-(toc-toggle-style|sidebar-style|toc-grid-columns)|data-htmlmemo-(toc-toggle|toc-collapsed|sidebar-folded|sidebar-grid)/);
+  assert.doesNotMatch(saved,/librememo-(toc-toggle-style|sidebar-style|toc-grid-columns)|data-librememo-(toc-toggle|toc-collapsed|sidebar-folded|sidebar-grid)/);
 });
 test('legacy saved zoom remains manual while documents without a saved zoom use automatic fit',()=>{
-  const source=view=>`<html><head><script id="htmlmemo-data" type="application/json">${JSON.stringify({version:1,annotations:[],view})}</script></head><body>본문</body></html>`;
+  const source=view=>`<html><head><script id="librememo-data" type="application/json">${JSON.stringify({version:1,annotations:[],view})}</script></head><body>본문</body></html>`;
   const legacy=parseHTML(source({scrollTop:12,scrollLeft:4,zoom:.75}));
   assert.equal(legacy.metadata.view.zoom,.75);
   assert.equal(legacy.metadata.view.autoFit,false);
@@ -269,7 +269,7 @@ test('document TOC sidebar right separator resizes with mouse down to 8px, remem
   r.measure=()=>{};r.renderDrawingLayer=()=>{};
   r.setupDocumentTocResize();
   assert.ok(r.tocResize);
-  assert.equal(sep.getAttribute('data-htmlmemo-toc-resizer-bound'),'');
+  assert.equal(sep.getAttribute('data-librememo-toc-resizer-bound'),'');
   r.startTocResize({button:0,clientX:280,clientY:120,target:sep,view:r.win,preventDefault(){},stopPropagation(){}});
   assert.ok(r.tocDrag);
   const moveEvt=new r.win.Event('mousemove',{bubbles:true,cancelable:true});
@@ -280,9 +280,9 @@ test('document TOC sidebar right separator resizes with mouse down to 8px, remem
   r.win.dispatchEvent(up210);
   currentWidth=r.tocWidth;
   assert.equal(r.tocWidth,210);
-  assert.equal(store.getItem('htmlmemo-doc-toc-width-v1'),'210');
-  assert.equal(store.getItem('htmlmemo-doc-toc-expanded-width-v1'),'210');
-  assert.equal(toc.getAttribute('data-htmlmemo-toc-sidebar'),'');
+  assert.equal(store.getItem('librememo-doc-toc-width-v1'),'210');
+  assert.equal(store.getItem('librememo-doc-toc-expanded-width-v1'),'210');
+  assert.equal(toc.getAttribute('data-librememo-toc-sidebar'),'');
   r.startTocResize({button:0,clientX:210,clientY:120,target:sep,view:r.win,preventDefault(){},stopPropagation(){}});
   const collapseMove=new r.win.Event('mousemove',{bubbles:true,cancelable:true});
   Object.defineProperty(collapseMove,'clientX',{value:12});
@@ -292,23 +292,23 @@ test('document TOC sidebar right separator resizes with mouse down to 8px, remem
   r.win.dispatchEvent(upEvt);
   currentWidth=r.tocWidth;
   assert.equal(r.tocWidth,8);
-  assert.equal(toc.hasAttribute('data-htmlmemo-toc-collapsed'),true);
-  assert.equal(store.getItem('htmlmemo-doc-toc-width-v1'),'8');
-  assert.equal(store.getItem('htmlmemo-doc-toc-expanded-width-v1'),'210');
+  assert.equal(toc.hasAttribute('data-librememo-toc-collapsed'),true);
+  assert.equal(store.getItem('librememo-doc-toc-width-v1'),'8');
+  assert.equal(store.getItem('librememo-doc-toc-expanded-width-v1'),'210');
   assert.equal(r.metadata.view.tocWidth,8);
   r.startTocResize({button:0,clientX:4,clientY:120,target:toc,view:r.win,preventDefault(){},stopPropagation(){}});
   const clickUp=new r.win.Event('mouseup',{bubbles:true,cancelable:true});
   Object.defineProperty(clickUp,'clientX',{value:4});
   r.win.dispatchEvent(clickUp);
   assert.equal(r.tocWidth,210);
-  assert.equal(toc.hasAttribute('data-htmlmemo-toc-collapsed'),false);
-  assert.equal(store.getItem('htmlmemo-doc-toc-width-v1'),'210');
+  assert.equal(toc.hasAttribute('data-librememo-toc-collapsed'),false);
+  assert.equal(store.getItem('librememo-doc-toc-width-v1'),'210');
   const saved=serializeHTML(doc,r.metadata);
-  assert.doesNotMatch(saved,/data-htmlmemo-toc-|--htmlmemo-toc-/);
+  assert.doesNotMatch(saved,/data-librememo-toc-|--librememo-toc-/);
 });
 test('document TOC separator stays aligned with TOC right edge for both CSS variable and fixed-left separators',()=>{
   const doc=documentFor('<html><head><style>:root{--toc-width:220px}.toc{width:var(--toc-width)}.sep{position:fixed;left:var(--toc-width);width:6px}</style></head><body><div class="layout" style="display:grid;grid-template-columns:220px minmax(0,1fr)"><aside class="toc"><h2>목차</h2><nav><a href="#s1">1장</a></nav><div class="sep" role="separator" title="목차 폭 조절"></div></aside><main><section><h1 id="s1">본문</h1></section></main></div></body></html>');
-  const style=doc.createElement('style');style.id='htmlmemo-editor-style';doc.head.append(style);
+  const style=doc.createElement('style');style.id='librememo-editor-style';doc.head.append(style);
   const toc=doc.querySelector('.toc'),sep=doc.querySelector('[role="separator"]'),main=doc.querySelector('main');
   let tocW=220,sepLeft=220;
   toc.getBoundingClientRect=()=>({left:0,top:0,right:tocW,bottom:600,width:tocW,height:600});
@@ -321,17 +321,17 @@ test('document TOC separator stays aligned with TOC right edge for both CSS vari
   style.textContent=r.baseEditorStyle();
   r.setupDocumentTocResize();
   assert.equal(r.tocResize.sidebar,toc);
-  assert.match(style.textContent,/--toc-width:var\(--htmlmemo-toc-width\)!important/);
+  assert.match(style.textContent,/--toc-width:var\(--librememo-toc-width\)!important/);
   tocW=360;
   r.applyTocWidth(360,{persist:true,snapStrip:true});
-  assert.equal(main.hasAttribute('data-htmlmemo-toc-main'),true);
+  assert.equal(main.hasAttribute('data-librememo-toc-main'),true);
   assert.equal(sep.style.getPropertyValue('left'),'360px');
   const saved=serializeHTML(doc,r.metadata);
-  assert.doesNotMatch(saved,/data-htmlmemo-toc-|--htmlmemo-toc-|style="left:\s*360px/);
+  assert.doesNotMatch(saved,/data-librememo-toc-|--librememo-toc-|style="left:\s*360px/);
 });
 test('document top header bar is compacted to 24px without vertical padding and stripped on save',()=>{
   const doc=documentFor('<html><head><style>:root{--book-header-height:52px}.topbar{height:var(--book-header-height);padding:10px 16px}.layout{height:calc(100vh - var(--book-header-height));display:grid;grid-template-columns:240px 1fr}</style></head><body><header class="topbar"><strong>바이브 코딩 입문 + 실전 + 개발 용어</strong><div class="controls"><button type="button">↰</button><button type="button">‹</button><span>1 / 7108</span><button type="button">›</button><button type="button">A−</button><button type="button">A+</button><select><option>시스템</option></select></div></header><div class="layout"><aside class="toc"><h2>목차</h2><a href="#s1">1장</a></aside><main><h1 id="s1">본문</h1></main></div></body></html>');
-  const style=doc.createElement('style');style.id='htmlmemo-editor-style';doc.head.append(style);
+  const style=doc.createElement('style');style.id='librememo-editor-style';doc.head.append(style);
   const topbar=doc.querySelector('.topbar');
   topbar.getBoundingClientRect=()=>({left:0,top:0,right:1200,bottom:52,width:1200,height:52});
   const r=Object.create(Reader.prototype);
@@ -341,16 +341,16 @@ test('document top header bar is compacted to 24px without vertical padding and 
   r.measure=()=>{};r.renderDrawingLayer=()=>{};
   style.textContent=r.baseEditorStyle();
   r.setupDocumentTocResize();
-  assert.equal(topbar.getAttribute('data-htmlmemo-doc-topbar'),'');
-  assert.equal(doc.documentElement.getAttribute('data-htmlmemo-topbar-active'),'');
-  assert.match(style.textContent,/\[data-htmlmemo-doc-topbar\],\[data-htmlmemo-doc-topbar-item\]\{height:var\(--lm-reader-row,24px\)!important;min-height:var\(--lm-reader-row,24px\)!important;max-height:var\(--lm-reader-row,24px\)!important;padding-top:0!important;padding-bottom:0!important/);
+  assert.equal(topbar.getAttribute('data-librememo-doc-topbar'),'');
+  assert.equal(doc.documentElement.getAttribute('data-librememo-topbar-active'),'');
+  assert.match(style.textContent,/\[data-librememo-doc-topbar\],\[data-librememo-doc-topbar-item\]\{height:var\(--lm-reader-row,24px\)!important;min-height:var\(--lm-reader-row,24px\)!important;max-height:var\(--lm-reader-row,24px\)!important;padding-top:0!important;padding-bottom:0!important/);
   assert.match(style.textContent,/--book-header-height:var\(--lm-reader-row,24px\)!important/);
   const saved=serializeHTML(doc,r.metadata);
-  assert.doesNotMatch(saved,/data-htmlmemo-topbar-|data-htmlmemo-doc-topbar|--htmlmemo-topbar-/);
+  assert.doesNotMatch(saved,/data-librememo-topbar-|data-librememo-doc-topbar|--librememo-topbar-/);
 });
 test('inner scrollable reading pane hosts the annotation layer and keeps drawings locked to content on scroll',()=>{
-  const doc=documentFor('<html><head><style>html,body{height:100vh;overflow:hidden;margin:0}main{overflow-y:auto;height:calc(100vh - 24px)}</style></head><body data-htmlmemo-anchor="body"><header class="topbar" data-htmlmemo-anchor="n0"><button type="button">‹</button></header><div class="layout" data-htmlmemo-anchor="n1" style="display:grid;grid-template-columns:240px 1fr"><aside class="toc" data-htmlmemo-anchor="n2"><h2>목차</h2><a href="#s1">1장</a></aside><main data-htmlmemo-anchor="n3" style="overflow-y:auto"><p id="para" data-htmlmemo-anchor="n4">스크롤 본문 단락</p></main></div></body></html>');
-  const style=doc.createElement('style');style.id='htmlmemo-editor-style';doc.head.append(style);
+  const doc=documentFor('<html><head><style>html,body{height:100vh;overflow:hidden;margin:0}main{overflow-y:auto;height:calc(100vh - 24px)}</style></head><body data-librememo-anchor="body"><header class="topbar" data-librememo-anchor="n0"><button type="button">‹</button></header><div class="layout" data-librememo-anchor="n1" style="display:grid;grid-template-columns:240px 1fr"><aside class="toc" data-librememo-anchor="n2"><h2>목차</h2><a href="#s1">1장</a></aside><main data-librememo-anchor="n3" style="overflow-y:auto"><p id="para" data-librememo-anchor="n4">스크롤 본문 단락</p></main></div></body></html>');
+  const style=doc.createElement('style');style.id='librememo-editor-style';doc.head.append(style);
   const main=doc.querySelector('main'),para=doc.querySelector('#para');
   let mainScrollTop=0;
   Object.defineProperty(main,'scrollTop',{get:()=>mainScrollTop,set:v=>{mainScrollTop=v;},configurable:true});
@@ -370,7 +370,7 @@ test('inner scrollable reading pane hosts the annotation layer and keeps drawing
   r.setupDocumentTocResize();
   r.renderDrawingLayer();
   assert.equal(r.findAnnotationScrollHost(),main);
-  assert.equal(main.hasAttribute('data-htmlmemo-scroll-host'),true);
+  assert.equal(main.hasAttribute('data-librememo-scroll-host'),true);
   assert.equal(r.layer.parentElement,main);
   assert.equal(r.layer.style.top,'0px');
   assert.equal(r.layer.style.left,'0px');
@@ -391,12 +391,12 @@ test('inner scrollable reading pane hosts the annotation layer and keeps drawing
   const bgAnchor=r.elementAnchor(main);
   assert.deepEqual(bgAnchor,{key:'n3',x:0,y:0,width:960,height:5000});
   const saved=serializeHTML(doc,r.metadata);
-  assert.doesNotMatch(saved,/data-htmlmemo-scroll-host/);
+  assert.doesNotMatch(saved,/data-librememo-scroll-host/);
 });
 test('TOC sections expand on click even when pen tool is active and collapsed 8px TOC strip expands despite pointer jitter',()=>{
   const map=new Map();
   const store={getItem:k=>map.has(k)?map.get(k):null,setItem:(k,v)=>map.set(k,String(v)),clear:()=>map.clear()};
-  const doc=documentFor('<html><head><style>html,body{height:100vh;overflow:hidden;margin:0}main{overflow-y:auto;height:calc(100vh - 24px)}</style></head><body data-htmlmemo-anchor="body"><header class="topbar"><button id="toc-btn" type="button" title="목차 토글">목차</button></header><div class="layout" style="display:grid;grid-template-columns:260px 6px minmax(0,1fr)"><aside class="toc" style="width:260px"><h2>목차</h2><details id="part1"><summary><a href="#s1">바이브 코딩 입문 <span>16</span></a></summary><ul><li><a id="ch1" href="#s1">1장</a></li></ul></details><a id="js-toggle" href="#">바이브 코딩 실전 2302</a></aside><div role="separator" title="목차 폭 조절"></div><main data-htmlmemo-anchor="n1" style="overflow-y:auto"><h1 id="s1" data-htmlmemo-anchor="n2">본문 1장</h1></main></div></body></html>');
+  const doc=documentFor('<html><head><style>html,body{height:100vh;overflow:hidden;margin:0}main{overflow-y:auto;height:calc(100vh - 24px)}</style></head><body data-librememo-anchor="body"><header class="topbar"><button id="toc-btn" type="button" title="목차 토글">목차</button></header><div class="layout" style="display:grid;grid-template-columns:260px 6px minmax(0,1fr)"><aside class="toc" style="width:260px"><h2>목차</h2><details id="part1"><summary><a href="#s1">바이브 코딩 입문 <span>16</span></a></summary><ul><li><a id="ch1" href="#s1">1장</a></li></ul></details><a id="js-toggle" href="#">바이브 코딩 실전 2302</a></aside><div role="separator" title="목차 폭 조절"></div><main data-librememo-anchor="n1" style="overflow-y:auto"><h1 id="s1" data-librememo-anchor="n2">본문 1장</h1></main></div></body></html>');
   const toc=doc.querySelector('.toc'),sep=doc.querySelector('[role="separator"]'),main=doc.querySelector('main'),part1=doc.querySelector('#part1'),summaryLink=part1.querySelector('summary a'),jsToggle=doc.querySelector('#js-toggle');
   let currentWidth=260;
   toc.getBoundingClientRect=()=>({left:0,top:24,right:currentWidth,bottom:800,width:currentWidth,height:776});
@@ -426,7 +426,7 @@ test('TOC sections expand on click even when pen tool is active and collapsed 8p
   r.applyTocWidth(8,{persist:true,snapStrip:true});
   currentWidth=8;
   assert.equal(r.tocWidth,8);
-  assert.equal(toc.hasAttribute('data-htmlmemo-toc-strip'),true);
+  assert.equal(toc.hasAttribute('data-librememo-toc-strip'),true);
   r.startTocResize({button:0,clientX:4,clientY:140,target:toc,view:r.win,preventDefault(){},stopPropagation(){}});
   const jitterMove=new r.win.Event('mousemove',{bubbles:true,cancelable:true});
   Object.defineProperty(jitterMove,'clientX',{value:14});
@@ -435,10 +435,10 @@ test('TOC sections expand on click even when pen tool is active and collapsed 8p
   Object.defineProperty(jitterUp,'clientX',{value:14});
   r.win.dispatchEvent(jitterUp);
   assert.equal(r.tocWidth,260);
-  assert.equal(toc.hasAttribute('data-htmlmemo-toc-strip'),false);
+  assert.equal(toc.hasAttribute('data-librememo-toc-strip'),false);
 });
 test('clicking TOC items reliably expands and collapses sub-items across details/summary, sibling sub-lists, and nested TOC groups without double-toggling',()=>{
-  const doc=documentFor('<html><head><style>.toc-sub{display:none}.toc-sub.open{display:block}</style></head><body data-htmlmemo-anchor="body"><div class="layout" style="display:grid;grid-template-columns:260px 6px minmax(0,1fr)"><aside class="toc" style="width:260px"><h2>목차</h2><details id="d-hash"><summary><a id="sum-hash" href="#">바이브 코딩 입문 <span>16</span></a></summary><ul id="d-hash-list" style="display:none"><li><a href="#s1">1-1장</a></li></ul></details><details id="d-script"><summary id="sum-script"><a id="sum-script-link" href="#s1">스크립트 제어 목차</a></summary><ul><li><a href="#s1">1-2장</a></li></ul></details><div class="toc-group" id="grp1"><div class="toc-header" id="hdr1"><span>▶ 바이브 코딩 실전</span> <span>2302</span></div><div class="toc-sub" id="sub1"><a id="leaf1" href="#s2">2-1장 실전 프로젝트</a></div></div><ul><li class="toc-item" id="li-group"><button id="btn-group" type="button" aria-expanded="false">▶ 개발 용어 4790</button><ul id="sub2" hidden><li><a id="leaf2" href="#s3">3-1장 용어 정리</a></li></ul></li></ul></aside><div role="separator" title="목차 폭 조절"></div><main data-htmlmemo-anchor="n1" style="overflow-y:auto"><h1 id="s1" data-htmlmemo-anchor="n2">1장</h1><h1 id="s2" data-htmlmemo-anchor="n3">2장</h1><h1 id="s3" data-htmlmemo-anchor="n4">3장</h1></main></div></body></html>');
+  const doc=documentFor('<html><head><style>.toc-sub{display:none}.toc-sub.open{display:block}</style></head><body data-librememo-anchor="body"><div class="layout" style="display:grid;grid-template-columns:260px 6px minmax(0,1fr)"><aside class="toc" style="width:260px"><h2>목차</h2><details id="d-hash"><summary><a id="sum-hash" href="#">바이브 코딩 입문 <span>16</span></a></summary><ul id="d-hash-list" style="display:none"><li><a href="#s1">1-1장</a></li></ul></details><details id="d-script"><summary id="sum-script"><a id="sum-script-link" href="#s1">스크립트 제어 목차</a></summary><ul><li><a href="#s1">1-2장</a></li></ul></details><div class="toc-group" id="grp1"><div class="toc-header" id="hdr1"><span>▶ 바이브 코딩 실전</span> <span>2302</span></div><div class="toc-sub" id="sub1"><a id="leaf1" href="#s2">2-1장 실전 프로젝트</a></div></div><ul><li class="toc-item" id="li-group"><button id="btn-group" type="button" aria-expanded="false">▶ 개발 용어 4790</button><ul id="sub2" hidden><li><a id="leaf2" href="#s3">3-1장 용어 정리</a></li></ul></li></ul></aside><div role="separator" title="목차 폭 조절"></div><main data-librememo-anchor="n1" style="overflow-y:auto"><h1 id="s1" data-librememo-anchor="n2">1장</h1><h1 id="s2" data-librememo-anchor="n3">2장</h1><h1 id="s3" data-librememo-anchor="n4">3장</h1></main></div></body></html>');
   const toc=doc.querySelector('.toc'),sep=doc.querySelector('[role="separator"]'),main=doc.querySelector('main');
   toc.getBoundingClientRect=()=>({left:0,top:0,right:260,bottom:800,width:260,height:800});
   sep.getBoundingClientRect=()=>({left:260,top:0,right:266,bottom:800,width:6,height:800});
@@ -485,7 +485,7 @@ test('clicking TOC items reliably expands and collapses sub-items across details
   assert.match(btnGroup.textContent,/▼ 개발 용어 4790/);
 });
 test('annotations stay strictly inside document/slide/page bounds and scale in place with PPTX slides and other formats on zoom/font scale',async()=>{
-  const doc=documentFor('<html><head></head><body data-htmlmemo-anchor="body"><main data-htmlmemo-anchor="n0"><article data-office-slides data-htmlmemo-anchor="n1"><section class="office-slide" id="office-slide-1" data-htmlmemo-anchor="n2" style="width:60em"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" data-htmlmemo-anchor="n3"><rect id="slide-bg" width="960" height="540" fill="#fff" data-htmlmemo-anchor="n4"/><foreignObject x="100" y="60" width="400" height="50" data-htmlmemo-anchor="n5"><span xmlns="http://www.w3.org/1999/xhtml" id="slide-text" data-office-text data-htmlmemo-anchor="n6" style="font-size:28px">Slide Heading</span></foreignObject></svg></section></article></main></body></html>');
+  const doc=documentFor('<html><head></head><body data-librememo-anchor="body"><main data-librememo-anchor="n0"><article data-office-slides data-librememo-anchor="n1"><section class="office-slide" id="office-slide-1" data-librememo-anchor="n2" style="width:60em"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" data-librememo-anchor="n3"><rect id="slide-bg" width="960" height="540" fill="#fff" data-librememo-anchor="n4"/><foreignObject x="100" y="60" width="400" height="50" data-librememo-anchor="n5"><span xmlns="http://www.w3.org/1999/xhtml" id="slide-text" data-office-text data-librememo-anchor="n6" style="font-size:28px">Slide Heading</span></foreignObject></svg></section></article></main></body></html>');
   const main=doc.querySelector('main'),slide=doc.querySelector('.office-slide'),svgEl=doc.querySelector('svg'),bg=doc.getElementById('slide-bg'),span=doc.getElementById('slide-text');
   let slideLeft=120,slideTop=24,slideW=960,slideH=540;
   main.getBoundingClientRect=()=>({left:0,top:0,right:1200,bottom:800,width:1200,height:800});
@@ -540,7 +540,7 @@ test('annotations stay strictly inside document/slide/page bounds and scale in p
   assert.ok(Math.abs((legacyPts75[1].x-240)/720-(600-120)/960)<1e-6,'legacy slide pen scales and shifts with the slide');
 });
 test('EPUB and reflowable format pen annotations keep horizontal position without jumping left/right when text wraps on font enlargement or reduction',async()=>{
-  const doc=documentFor('<html><head></head><body data-htmlmemo-anchor="body"><main data-tts-root data-htmlmemo-anchor="n0"><article data-ebook data-ebook-layout="reflow" data-htmlmemo-anchor="n1"><section class="ebook-section" id="ebook-section-0" data-htmlmemo-anchor="n2"><p id="p1" data-htmlmemo-anchor="n3">첫번째 문단입니다.</p><p id="p2" data-htmlmemo-anchor="n4">전자책 본문에서 펜으로 밑줄이나 표시를 그렸을 때 글자 크기를 확대하거나 축소해도 좌우로 엉뚱한 위치로 이동하지 않아야 합니다.</p></section></article></main></body></html>');
+  const doc=documentFor('<html><head></head><body data-librememo-anchor="body"><main data-tts-root data-librememo-anchor="n0"><article data-ebook data-ebook-layout="reflow" data-librememo-anchor="n1"><section class="ebook-section" id="ebook-section-0" data-librememo-anchor="n2"><p id="p1" data-librememo-anchor="n3">첫번째 문단입니다.</p><p id="p2" data-librememo-anchor="n4">전자책 본문에서 펜으로 밑줄이나 표시를 그렸을 때 글자 크기를 확대하거나 축소해도 좌우로 엉뚱한 위치로 이동하지 않아야 합니다.</p></section></article></main></body></html>');
   const main=doc.querySelector('main'),sec=doc.getElementById('ebook-section-0'),p1=doc.getElementById('p1'),p2=doc.getElementById('p2');
   let fontSize=16,p2Top=200,p2Height=120,glyphX=480,glyphY=240;
   main.getBoundingClientRect=()=>({left:0,top:0,right:1100,bottom:900,width:1100,height:900});
@@ -575,7 +575,7 @@ test('EPUB and reflowable format pen annotations keep horizontal position withou
   assert.ok(reducedPts[0].y<initialPts[0].y,'vertical Y coordinate follows reflowed line upward');
 });
 test('setReadingFontScale preserves the current reading position across EPUB, DOCX, PPTX and HTML formats',()=>{
-  const doc=documentFor('<html><head></head><body data-htmlmemo-anchor="body"><main data-tts-root><article data-ebook data-ebook-layout="reflow"><section class="ebook-section" id="ch1"><p id="p0">첫 문단</p><p id="p1">지금 읽고 있는 문단입니다.</p><p id="p2">다음 문단</p></section></article></main></body></html>');
+  const doc=documentFor('<html><head></head><body data-librememo-anchor="body"><main data-tts-root><article data-ebook data-ebook-layout="reflow"><section class="ebook-section" id="ch1"><p id="p0">첫 문단</p><p id="p1">지금 읽고 있는 문단입니다.</p><p id="p2">다음 문단</p></section></article></main></body></html>');
   const sec=doc.getElementById('ch1'),p0=doc.getElementById('p0'),p1=doc.getElementById('p1'),p2=doc.getElementById('p2');
   let scale=1,scrollY=1000;
   const view={get scrollY(){return scrollY;},scrollX:0,scrollTo(x,y){this.scrollX=x;scrollY=y;},getComputedStyle:()=>({fontSize:'16px'})};

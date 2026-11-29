@@ -2,7 +2,7 @@ import {t} from './i18n.js';
 import {SCRIPT_CSP,restoreSourceReadingControls,sanitizeRuntimeHTML,serializeBookSource} from './document.js';
 import {cleanSourceStorage} from './model.js';
 
-const ID='data-htmlmemo-runtime-id',MAX_HTML=64*1024*1024;
+const ID='data-librememo-runtime-id',MAX_HTML=64*1024*1024;
 const validId=value=>typeof value==='string'&&/^r\d{1,12}$/.test(value);
 export function needsIsolatedRuntime(doc) {
   for(const node of doc.querySelectorAll('*')){
@@ -11,8 +11,8 @@ export function needsIsolatedRuntime(doc) {
   }
   return false;
 }
-const locator=node=>{const path=[];for(let n=node;n?.parentElement;n=n.parentElement)path.unshift([...n.parentElement.children].indexOf(n));return {tag:node?.localName,id:node?.id,anchor:node?.getAttribute?.('data-htmlmemo-anchor'),path};};
-const locate=(doc,key)=>{let node=key.id?doc.getElementById(key.id):null;if(!node&&/^(?:body|(?:n|js)\d+)$/.test(key.anchor))node=doc.querySelector('[data-htmlmemo-anchor="'+key.anchor+'"]');if(!node){node=doc.documentElement;for(const index of key.path)node=node?.children[index];}return node?.localName===key.tag?node:null;};
+const locator=node=>{const path=[];for(let n=node;n?.parentElement;n=n.parentElement)path.unshift([...n.parentElement.children].indexOf(n));return {tag:node?.localName,id:node?.id,anchor:node?.getAttribute?.('data-librememo-anchor'),path};};
+const locate=(doc,key)=>{let node=key.id?doc.getElementById(key.id):null;if(!node&&/^(?:body|(?:n|js)\d+)$/.test(key.anchor))node=doc.querySelector('[data-librememo-anchor="'+key.anchor+'"]');if(!node){node=doc.documentElement;for(const index of key.path)node=node?.children[index];}return node?.localName===key.tag?node:null;};
 // A parent's content patch already contains its descendants. Share ancestor
 // checks within this batch instead of comparing every changed node pair.
 export function runtimeMutationRoots(entries) {
@@ -30,23 +30,23 @@ export function runtimeMutationRoots(entries) {
   });
 }
 export function privateRuntimeSource(doc,source) {
-  if(!doc.querySelector('#htmlmemo-annotation-layer,[data-htmlmemo-mark],[data-htmlmemo-search]')&&![...doc.querySelectorAll('#htmlmemo-data')].some(node=>node.parentElement!==doc.head))return source;
+  if(!doc.querySelector('#librememo-annotation-layer,[data-librememo-mark],[data-librememo-search]')&&![...doc.querySelectorAll('#librememo-data')].some(node=>node.parentElement!==doc.head))return source;
   // Stream ordinary originals; unusual metadata locations and already drawn
   // exports need a cleaned copy before any source code can read the document.
   const clone=doc.documentElement.cloneNode(true);
-  clone.querySelectorAll('#htmlmemo-data,#htmlmemo-annotation-layer,#htmlmemo-annotation-style,[data-htmlmemo-ui]').forEach(node=>node.remove());
+  clone.querySelectorAll('#librememo-data,#librememo-annotation-layer,#librememo-annotation-style,[data-librememo-ui]').forEach(node=>node.remove());
   // The displayed document also contains our script-src 'none' prefix. The
   // opaque runner gets its own restrictive policy before these cleaned bytes.
   for(const node of clone.querySelectorAll('meta[http-equiv]'))if(/^content-security-policy$/i.test(node.getAttribute('http-equiv')))node.remove();
-  for(const node of [...clone.querySelectorAll('[data-htmlmemo-mark],[data-htmlmemo-search]')].reverse())node.replaceWith(...node.childNodes);
+  for(const node of [...clone.querySelectorAll('[data-librememo-mark],[data-librememo-search]')].reverse())node.replaceWith(...node.childNodes);
   return new Blob(['<!doctype html>'+clone.outerHTML],{type:'text/html;charset=utf-8'});
 }
 
 // This function is serialized into the opaque child before ANY source script.
 // No app settings, annotations, tokens, storage handles or executable RPC enter it.
 function bootstrap(channel,preferences,mutationRoots) {
-  const ID='data-htmlmemo-runtime-id',MAX=64*1024*1024,send=parent.postMessage.bind(parent),ids=new WeakMap(),nodes=new Map();
-  window.name='htmlmemo-runtime-'+channel;
+  const ID='data-librememo-runtime-id',MAX=64*1024*1024,send=parent.postMessage.bind(parent),ids=new WeakMap(),nodes=new Map();
+  window.name='librememo-runtime-'+channel;
   // Hidden execution frames do not receive rendering opportunities. Source
   // books still need a cancellable animation callback to finish lazy chapters.
   window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
@@ -65,7 +65,7 @@ function bootstrap(channel,preferences,mutationRoots) {
     // Volume/image payloads already exist in the non-executable source reader.
     // Never copy them on every chapter, and never send annotation metadata.
     for(const script of clone.querySelectorAll('script'))if(script.id!=='book-manifest')script.remove();
-    clone.querySelectorAll('#htmlmemo-data,link[rel="preload"],link[rel="prefetch"],link[rel="preconnect"]').forEach(n=>n.remove());
+    clone.querySelectorAll('#librememo-data,link[rel="preload"],link[rel="prefetch"],link[rel="preconnect"]').forEach(n=>n.remove());
     return clone.outerHTML;
   };
   const emit=value=>send({channel,...value},'*');
@@ -196,11 +196,11 @@ export class IsolatedRuntime {
   }
   async start() {
     const owner=this.host.ownerDocument,win=owner.defaultView;
-    const frame=owner.createElement('iframe');this.frame=frame;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('data-htmlmemo-runtime-runner','');frame.name='htmlmemo-runtime-'+this.channel;frame.title=t('문서 스크립트 격리 실행');frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;frame.referrerPolicy='no-referrer';
+    const frame=owner.createElement('iframe');this.frame=frame;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('data-librememo-runtime-runner','');frame.name='librememo-runtime-'+this.channel;frame.title=t('문서 스크립트 격리 실행');frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;frame.referrerPolicy='no-referrer';
     // Keep it in the viewport so Chrome does not throttle book timers. Inert,
     // transparent and outside pointer/tab interaction, it never becomes UI.
     frame.inert=true;frame.style.cssText='position:fixed;left:0;top:0;width:1100px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1';
-    this.originalScripts=[...this.doc.querySelectorAll('script')].filter(node=>node.id!=='htmlmemo-data').map(node=>({node,parent:locator(node.parentElement)}));
+    this.originalScripts=[...this.doc.querySelectorAll('script')].filter(node=>node.id!=='librememo-data').map(node=>({node,parent:locator(node.parentElement)}));
     this.originalHandlers=[];for(const node of this.doc.querySelectorAll('*')){const attributes=[...node.attributes].filter(a=>/^on/i.test(a.name)||/^(?:href|xlink:href)$/.test(a.name)&&/^javascript:/i.test(a.value.trim())).map(a=>[a.name,a.value]);if(attributes.length)this.originalHandlers.push({target:locator(node),attributes});}
     // Remove exported notes before the source gets to run. The original source
     // Blob remains immutable in storage; the app's live metadata never enters it.
@@ -265,13 +265,13 @@ export class IsolatedRuntime {
     if(value.type==='error'){this.fail(Error(t(String(value.message).slice(0,300))));return;}
     if(value.type==='initial'){
       if(!this.resolve||typeof value.html!=='string'||value.html.length>MAX_HTML)throw Error(t('유효하지 않은 문서 실행 결과입니다.'));
-      const next=sanitizeRuntimeHTML(value.html),payloads=[...this.doc.querySelectorAll('script[type="application/octet-stream"]')],metadata=this.doc.getElementById('htmlmemo-data');
+      const next=sanitizeRuntimeHTML(value.html),payloads=[...this.doc.querySelectorAll('script[type="application/octet-stream"]')],metadata=this.doc.getElementById('librememo-data');
       this.doc.head.replaceChildren(...[...next.head.childNodes].map(node=>this.doc.importNode(node,true)));this.doc.body.replaceChildren(...[...next.body.childNodes].map(node=>this.doc.importNode(node,true)));
       if(metadata)this.doc.head.append(metadata);
       const assets=Array.isArray(value.assets)&&value.assets.length<=10000?new Set(value.assets):null;
       for(const node of payloads)if(!assets||!/^book-asset-\d{1,10}$/.test(node.id)||assets.has(node.id))this.doc.body.append(node);
       this.copyAttributes(this.doc.documentElement,next.documentElement);this.copyAttributes(this.doc.body,next.body);this.copyAttributes(this.doc.head,next.head);
-      this.doc.documentElement.setAttribute('data-htmlmemo-isolated-runtime','');
+      this.doc.documentElement.setAttribute('data-librememo-isolated-runtime','');
       this.index(this.doc.documentElement);
       this.onPatch();
       clearTimeout(this.timer);const done=this.resolve;this.resolve=this.reject=null;done();return;
@@ -293,7 +293,7 @@ export class IsolatedRuntime {
         const safe=sanitizeRuntimeHTML(target===this.doc.documentElement?patch.html:target===this.doc.head?'<html>'+patch.html+'<body></body></html>':target===this.doc.body?'<html><head></head>'+patch.html+'</html>':'<html><head></head><body>'+patch.html+'</body></html>');
         const replacement=target===this.doc.documentElement?safe.documentElement:target===this.doc.head?safe.head:target===this.doc.body?safe.body:safe.body.firstElementChild;
         if(!replacement||replacement.localName!==target.localName)continue;
-        const owned=[...target.children].filter(n=>n.hasAttribute('data-htmlmemo-ui')||/^htmlmemo-/.test(n.id)||n.localName==='script'&&/^book-(?:volume|asset)-\d+$/.test(n.id));
+        const owned=[...target.children].filter(n=>n.hasAttribute('data-librememo-ui')||/^librememo-/.test(n.id)||n.localName==='script'&&/^book-(?:volume|asset)-\d+$/.test(n.id));
         for(const root of target.children)if(!owned.includes(root))for(const node of [root,...root.querySelectorAll('['+ID+']')]){const id=node.getAttribute(ID);if(this.nodes.get(id)===node){this.nodes.delete(id);this.attributes.delete(id);this.controlRevisions.delete(id);}}
         this.copyAttributes(target,replacement);target.replaceChildren(...[...replacement.childNodes].map(node=>this.doc.importNode(node,true)),...owned);
         this.index(target);
@@ -304,18 +304,18 @@ export class IsolatedRuntime {
   index(root) {for(const node of [root,...root.querySelectorAll('['+ID+']')]){const id=node.getAttribute(ID);if(validId(id)){this.nodes.set(id,node);if(!this.attributes.has(id))this.attributes.set(id,new Map([...node.attributes].map(a=>[a.name,a.value])));}}}
   copyAttributes(target,source,revision=null) {
     // App-owned marks/layout/runtime state are never author-controlled RPC.
-    const id=target.getAttribute(ID),app=name=>name.startsWith('data-htmlmemo-')&&name!==ID,previous=this.attributes.get(id),next=new Map([...source.attributes].map(a=>[a.name,a.value]));
+    const id=target.getAttribute(ID),app=name=>name.startsWith('data-librememo-')&&name!==ID,previous=this.attributes.get(id),next=new Map([...source.attributes].map(a=>[a.name,a.value]));
     const staleToggle=target.localName==='details'&&Number.isSafeInteger(revision)&&revision<(this.controlRevisions.get(id)||0);
     for(const name of new Set([...(previous?.keys()||[...target.attributes].map(a=>a.name)),...next.keys()])){
-      if(name==='disabled'&&(target.hasAttribute('data-htmlmemo-source-max')||target.hasAttribute('data-htmlmemo-source-min'))){target.setAttribute(target.hasAttribute('data-htmlmemo-source-max')?'data-htmlmemo-source-max':'data-htmlmemo-source-min',String(next.has('disabled')));continue;}
+      if(name==='disabled'&&(target.hasAttribute('data-librememo-source-max')||target.hasAttribute('data-librememo-source-min'))){target.setAttribute(target.hasAttribute('data-librememo-source-max')?'data-librememo-source-max':'data-librememo-source-min',String(next.has('disabled')));continue;}
       if(app(name)||previous&&previous.get(name)===next.get(name))continue;
-      if(name==='open'&&target.localName==='details'&&(target.hasAttribute('data-htmlmemo-book-search-open')||staleToggle)){
+      if(name==='open'&&target.localName==='details'&&(target.hasAttribute('data-librememo-book-search-open')||staleToggle)){
         if(target.hasAttribute('open'))next.set('open',target.getAttribute('open')||'');else next.delete('open');
         continue;
       }
       if(name==='style'&&previous){
         const old=this.doc.createElement('span');old.setAttribute('style',previous.get(name)||'');
-        for(const property of new Set([...Array.from(old.style),...Array.from(source.style)]))if(!property.startsWith('--htmlmemo-')&&(old.style.getPropertyValue(property)!==source.style.getPropertyValue(property)||old.style.getPropertyPriority(property)!==source.style.getPropertyPriority(property))){const value=source.style.getPropertyValue(property);if(value)target.style.setProperty(property,value,source.style.getPropertyPriority(property));else target.style.removeProperty(property);}
+        for(const property of new Set([...Array.from(old.style),...Array.from(source.style)]))if(!property.startsWith('--librememo-')&&(old.style.getPropertyValue(property)!==source.style.getPropertyValue(property)||old.style.getPropertyPriority(property)!==source.style.getPropertyPriority(property))){const value=source.style.getPropertyValue(property);if(value)target.style.setProperty(property,value,source.style.getPropertyPriority(property));else target.style.removeProperty(property);}
       }else if(next.has(name))target.setAttribute(name,next.get(name));else target.removeAttribute(name);
     }
     if(validId(id))this.attributes.set(id,next);
@@ -350,7 +350,7 @@ export class IsolatedRuntime {
     restoreSourceReadingControls(clone);
     for(const item of this.originalHandlers||[]){const target=locate(clone,item.target);if(target)for(const [name,value] of item.attributes)target.setAttribute(name,value);}
     for(const item of this.originalScripts||[]){if(item.node.id)clone.getElementById(item.node.id)?.remove();(locate(clone,item.parent)||clone.body).append(clone.importNode(item.node,true));}
-    for(const node of clone.querySelectorAll('['+ID+'],[data-htmlmemo-isolated-runtime]')){node.removeAttribute(ID);node.removeAttribute('data-htmlmemo-isolated-runtime');}
+    for(const node of clone.querySelectorAll('['+ID+'],[data-librememo-isolated-runtime]')){node.removeAttribute(ID);node.removeAttribute('data-librememo-isolated-runtime');}
     return clone;
   }
   bind() {
@@ -363,7 +363,7 @@ export class IsolatedRuntime {
       if(!control){
         // Books also delegate navigation from ordinary div/span/list nodes.
         // Keep the actual source target so its original bubbling path runs.
-        if(event.defaultPrevented||node?.closest('[data-htmlmemo-ui],[data-htmlmemo-id],[data-htmlmemo-mark],[data-htmlmemo-search],input,textarea,select,option,label'))return;
+        if(event.defaultPrevented||node?.closest('[data-librememo-ui],[data-librememo-id],[data-librememo-mark],[data-librememo-search],input,textarea,select,option,label'))return;
         control=node;
       }
       if(!control||!validId(control.getAttribute(ID)))return;

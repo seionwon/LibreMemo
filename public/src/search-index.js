@@ -1,7 +1,7 @@
 import {textIndex,textIndexAsync} from './document.js';
 
-const ignored=node=>{const element=node?.nodeType===3?node.parentElement:node;return element?.closest?.('script,style,noscript,textarea,template,[data-htmlmemo-ui]')||element?.closest?.('svg')&&!element?.closest?.('foreignObject [data-office-text]');};
-const observeOptions={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['data-htmlmemo-ui']};
+const ignored=node=>{const element=node?.nodeType===3?node.parentElement:node;return element?.closest?.('script,style,noscript,textarea,template,[data-librememo-ui]')||element?.closest?.('svg')&&!element?.closest?.('foreignObject [data-office-text]');};
+const observeOptions={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['data-librememo-ui']};
 
 // DOM nodes cannot safely survive closing a document. Keep one bounded, lazy
 // cache per open reader instead of copying private book text into saved HTML.
@@ -23,8 +23,8 @@ export class SearchIndexCache {
   flush(entry){this.changed(entry,entry.observer?.takeRecords?.()||[]);}
   accept(entry,index){
     const excluded=[];
-    if(entry.root.querySelector?.('[data-htmlmemo-book-search-slot]'))for(const item of index.nodes){
-      if(!item.node.parentElement?.closest('[data-htmlmemo-book-search-slot]'))continue;
+    if(entry.root.querySelector?.('[data-librememo-book-search-slot]'))for(const item of index.nodes){
+      if(!item.node.parentElement?.closest('[data-librememo-book-search-slot]'))continue;
       const last=excluded.at(-1);if(last?.end===item.start)last.end=item.end;else excluded.push({start:item.start,end:item.end});
     }
     if(entry.index?.text!==index.text||JSON.stringify(entry.excluded)!==JSON.stringify(excluded))entry.results.clear();

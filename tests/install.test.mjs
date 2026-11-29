@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { InstallController, isIOS, installableLocation, installationURL, PUBLIC_APP_URL, publicAppURL, LEGACY_PUBLIC_APP_URL } from '../public/src/install.js';
+import { InstallController, isIOS, installableLocation, installationURL, PUBLIC_APP_URL, publicAppURL } from '../public/src/install.js';
 
 function controller({navigator={},address=PUBLIC_APP_URL,standalone=false}={}) {
   const listeners=new Map(),states=[],guides=[];
@@ -63,9 +63,9 @@ test('handoff addresses retain the project scope and drop private file paths, qu
   assert.equal(installationURL(new URL('chrome-extension://id/app/index.html')),PUBLIC_APP_URL);
 });
 
-test('public sharing follows the actual old or renamed deployment without credentials, query or hash',()=>{
-  assert.equal(publicAppURL(new URL('https://seionwon.github.io/HTMLMemo/index.html?capture=private#note')),LEGACY_PUBLIC_APP_URL);
+test('public sharing keeps the canonical LibreMemo deployment without credentials, query or hash',()=>{
+  assert.equal(publicAppURL(new URL('https://seionwon.github.io/LibreMemo/index.html?capture=private#note')),PUBLIC_APP_URL);
   assert.equal(publicAppURL(new URL('https://seionwon.github.io/LibreMemo/?capture=private#note')),PUBLIC_APP_URL);
-  assert.equal(publicAppURL(new URL('https://private:secret@seionwon.github.io/HTMLMemo/?capture=private#note')),LEGACY_PUBLIC_APP_URL);
+  assert.equal(publicAppURL(new URL('https://private:secret@seionwon.github.io/LibreMemo/?capture=private#note')),PUBLIC_APP_URL);
   for(const address of ['https://seionwon.github.io/other/','https://seionwon.github.io/LibreMemoOther/','file:///Users/example/LibreMemo.html','http://localhost:4173/'])assert.equal(publicAppURL(new URL(address)),PUBLIC_APP_URL);
 });

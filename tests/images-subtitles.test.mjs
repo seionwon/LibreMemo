@@ -45,7 +45,7 @@ for(const [format,source] of Object.entries(subtitleFixtures))test('subtitles '+
   const file=new File([source],'lesson.'+format),local=await readLocalHTML(file,{identify:false});assert.equal(local.originalFile,file);assert.equal(local.snapshot.officeFormat,format);assert.equal(local.handle,null);
   const rendered=await renderOffice(new TextEncoder().encode(source),format,file.name),parsed=parseHTML(rendered.html),doc=documentFor(parsed.html),index=textIndex(doc),start=index.text.indexOf('한국어');
   assert.equal(rendered.allowScripts,false);assert.equal(doc.querySelectorAll('h2').length,2);assert.equal(doc.querySelector('.subtitle-time[data-tts-skip]').textContent,'00:00:01.250 → 00:00:03.000');assert.ok(start>=0);
-  wrapOffsets(doc,start,start+3,{'data-htmlmemo-mark':'caption'},'background:#ff0',index);
+  wrapOffsets(doc,start,start+3,{'data-librememo-mark':'caption'},'background:#ff0',index);
   parsed.metadata.annotations=[{id:'caption',type:'highlight',color:'#ffee00',opacity:.3,width:2,textAnchor:{start,end:start+3,quote:'한국어'}}];parsed.metadata.bookmarks=[{id:'b',title:'두 번째',top:200,left:0}];
   const archive=await createDocumentArchive({original:file,name:file.name,reading:new Blob([parsed.html],{type:'text/html'}),metadata:parsed.metadata}),restored=await readDocumentArchive(archive);
   assert.equal(await restored.original.text(),source);assert.deepEqual(restored.metadata.annotations,parsed.metadata.annotations);assert.equal(restored.metadata.bookmarks.length,1);

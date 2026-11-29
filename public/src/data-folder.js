@@ -9,9 +9,9 @@ import {safeWebURL} from './utils.js';
 import {LIBRARY_FOLDERS_KEY,validateFolders,mergeLibraryFolders,documentCopyName} from './library-folders.js';
 import {syncFolderTree,cleanupFolderTree} from './folder-tree.js';
 
-export const FOLDER_MANIFEST = 'HTMLMemo-library.json';
-export const FOLDER_PREVIOUS = 'HTMLMemo-library.previous.json';
-export const FOLDER_DATA = 'HTMLMemo-data';
+export const FOLDER_MANIFEST = 'LibreMemo-library.json';
+export const FOLDER_PREVIOUS = 'LibreMemo-library.previous.json';
+export const FOLDER_DATA = 'LibreMemo-data';
 export const FOLDER_GUIDE = '새 기기로 옮기는 방법.txt';
 export const CHROME_REQUIRED_MESSAGE = t('이 앱은 구글 크롬에서만 정상적으로 작동합니다. 크롬에서 실행해주세요.');
 const iosHandles = new WeakSet();
@@ -131,12 +131,12 @@ export async function createStorageSubfolder(parent,value,previousAttempt=null) 
   for await(const [entry] of child.entries())if(!['.DS_Store','desktop.ini','Thumbs.db'].includes(entry))throw Error(t('같은 이름의 폴더에 다른 파일이 있습니다. 다른 이름을 입력하거나 기존 LibreMemo 저장 폴더를 연결해주세요.'));
   return child;
 }
-const FORMAT = 'HTMLMemo.library';
+const FORMAT = 'LibreMemo.library';
 const CHECKPOINT = 'data-folder-checkpoint';
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const validId = value => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
 const refName = /^[a-f0-9]{64}\.(?:json|html|htm|mhtml|mht|pdf|epub|epub3|mobi|azw|azw3|fb2|fbz|fb2\.zip|cbz|hwp|hwpx|hml|docx|odt|ott|xlsx|xlsm|xls|csv|tsv|ods|ots|pptx|odp|otp|md|markdown|txt)$/;
-const portableKey = key => [PREFERENCES_KEY,'htmlmemo-theme','htmlmemo-doc-toc-width-v1','htmlmemo-doc-toc-expanded-width-v1','msuite_tts_rate'].includes(key) || /^msuite_tts_voice_[\w-]{1,40}$/.test(key) || /^htmlmemo_tts_lang_[\w-]{1,80}$/.test(key);
+const portableKey = key => [PREFERENCES_KEY,'librememo-theme','librememo-doc-toc-width-v1','librememo-doc-toc-expanded-width-v1','msuite_tts_rate'].includes(key) || /^msuite_tts_voice_[\w-]{1,40}$/.test(key) || /^librememo_tts_lang_[\w-]{1,80}$/.test(key);
 const jsonBlob = value => new Blob([JSON.stringify(value)], {type:'application/json'});
 const uid = () => crypto.randomUUID();
 const message = error => ['NotAllowedError','SecurityError'].includes(error?.name)
@@ -145,7 +145,7 @@ const message = error => ['NotAllowedError','SecurityError'].includes(error?.nam
 
 /** Only LibreMemo's own settings are portable, never other same-origin apps or handles. */
 export function folderSettings(storage) {
-  const keys=new Set([PREFERENCES_KEY,'htmlmemo-theme','htmlmemo-doc-toc-width-v1','htmlmemo-doc-toc-expanded-width-v1','msuite_tts_rate']);
+  const keys=new Set([PREFERENCES_KEY,'librememo-theme','librememo-doc-toc-width-v1','librememo-doc-toc-expanded-width-v1','msuite_tts_rate']);
   for(let i=0;i<storage.length;i++){const key=storage.key(i);if(portableKey(key))keys.add(key);}
   const entries={};for(const key of keys){const value=storage.getItem(key);if(value!==null)entries[key]=value;}
   return validateSettings({entries});
@@ -156,7 +156,7 @@ export function validateSettings(value) {
   for(const [key,item] of Object.entries(value.entries)){
     if(!portableKey(key)||typeof item!=='string'||item.length>131072)throw Error(t('지원하지 않는 폴더 설정입니다.'));
     if(key===PREFERENCES_KEY)normalizePreferences(JSON.parse(item));
-    if(key==='htmlmemo-theme'&&!['light','dark','system'].includes(item))throw Error(t('폴더의 테마 설정이 손상되었습니다.'));
+    if(key==='librememo-theme'&&!['light','dark','system'].includes(item))throw Error(t('폴더의 테마 설정이 손상되었습니다.'));
     entries[key]=item;
   }
   return {entries};
@@ -276,8 +276,8 @@ function references(manifest) { return manifest?[manifest.settings,...manifest.d
 function sameHead(a,b) { return a?.id===b?.id && a?.revision===b?.revision; }
 const defaultLock = (action,signal) => {
   if(!navigator.locks?.request)throw Error(CHROME_REQUIRED_MESSAGE);
-  if(signal)return navigator.locks.request('htmlmemo-data-folder',{signal},action);
-  return navigator.locks.request('htmlmemo-data-folder',action);
+  if(signal)return navigator.locks.request('librememo-data-folder',{signal},action);
+  return navigator.locks.request('librememo-data-folder',action);
 };
 async function connectionPermission(handle,signal) {
   if(!signal)return permission(handle);
@@ -346,7 +346,7 @@ export class DataFolder {
           applyFolderSettings(this.storage,snapshot.settings);
           await this.onRestored({count:entries.length,folders:merged.folders.length,recovered:!!snapshot.recovered});
         }
-        if(snapshot?.recovered){const raw=await optionalText(handle,FOLDER_MANIFEST);if(raw!==null)await atomicWrite(handle,'HTMLMemo-library.recovered-'+uid()+'.json',raw);}
+        if(snapshot?.recovered){const raw=await optionalText(handle,FOLDER_MANIFEST);if(raw!==null)await atomicWrite(handle,'LibreMemo-library.recovered-'+uid()+'.json',raw);}
         this.saved=0;this.revision++;this.allDirty=true;
         let recovering=!!snapshot?.recovered;
         while(this.saved<this.revision){const next=this.revision;await this.writeSnapshot({recovered:recovering});recovering=false;this.saved=next;}
@@ -438,7 +438,7 @@ export class DataFolder {
     const keep=new Set([...references(manifest),...references(base?.manifest)].map(ref=>ref.name));
     try{
       // Recovered manifests may still contain useful evidence; keep their orphaned objects too.
-      for await(const [name] of this.handle.entries())if(/^HTMLMemo-library\.recovered-/.test(name))return;
+      for await(const [name] of this.handle.entries())if(/^LibreMemo-library\.recovered-/.test(name))return;
       for await(const [name,entry] of data.entries())if(entry.kind==='file'&&refName.test(name)&&!keep.has(name))await data.removeEntry(name);
     }catch{/* A failed cleanup never invalidates a completed snapshot. */}
   }

@@ -7,7 +7,7 @@ import {escapeHTML as esc,icon,formatBytes} from './utils.js';
 import {assetText} from './bundler.js';
 
 const randomCode=()=>{const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',bytes=crypto.getRandomValues(new Uint8Array(12));return 'HM-'+[0,4,8].map(i=>[...bytes.slice(i,i+4)].map(b=>alphabet[b%32]).join('')).join('-');};
-const SETTINGS_OPTION_KEY='htmlmemo-device-sync-settings-v1';
+const SETTINGS_OPTION_KEY='librememo-device-sync-settings-v1';
 const statuses={connecting:t('중계 서버에 연결하는 중…'),ready:t('상대 기기를 기다립니다.'),waiting:t('상대 기기의 응답을 기다리는 중…'),negotiating:t('기기 간 파일 전송 연결을 만드는 중…'),connected:t('상대 기기에 연결했습니다.'),syncing:t('암호화한 데이터를 주고받는 중…'),merging:t('받은 데이터를 검증·저장하는 중…'),completed:t('동기화를 완료했습니다.'),error:t('동기화하지 못했습니다.'),cancelled:t('동기화를 취소했습니다.')};
 export function syncProgressDetail(progress,skipped={bytes:0,files:0}){
   const sending=progress.direction==='send',validFile=Number.isSafeInteger(progress.file)&&Number.isSafeInteger(progress.files)&&progress.file>0&&progress.file<=progress.files;
@@ -22,7 +22,7 @@ export function syncConflictMarkup(item,index,count){
 let scannerLibrary;
 function loadScanner(){return scannerLibrary ||= new Promise((resolve,reject)=>{
   if(globalThis.Html5Qrcode){resolve();return;}
-  const script=document.createElement('script'),embedded=document.getElementById('htmlmemo-package-assets');
+  const script=document.createElement('script'),embedded=document.getElementById('librememo-package-assets');
   if(embedded){const data=assetText(JSON.parse(embedded.textContent).app['vendor/html5-qrcode.min.js']);script.textContent=data;document.head.append(script);globalThis.Html5Qrcode?resolve():reject(Error(t('QR 판독기를 불러오지 못했습니다.')));}
   else{script.src=new URL('vendor/html5-qrcode.min.js',document.baseURI);script.onload=()=>resolve();script.onerror=()=>{scannerLibrary=null;reject(Error(t('QR 판독기를 불러오지 못했습니다. 연결 코드를 직접 입력해주세요.')));};document.head.append(script);}
 });}

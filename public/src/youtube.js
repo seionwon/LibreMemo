@@ -66,7 +66,7 @@ export function decodeSubtitle(bytes){
   try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{return new TextDecoder('euc-kr').decode(bytes);}
 }
 
-const STYLE='<style>.youtube-empty{max-width:640px;margin:48px auto;padding:24px;border:1px dashed var(--htmlmemo-reader-line,#d0d7e2);border-radius:12px;text-align:center;color:var(--htmlmemo-reader-muted,#667085)}.youtube-empty strong{display:block;color:var(--htmlmemo-reader-ink,#202633);font-size:1.15em;margin-bottom:.4em}</style>';
+const STYLE='<style>.youtube-empty{max-width:640px;margin:48px auto;padding:24px;border:1px dashed var(--librememo-reader-line,#d0d7e2);border-radius:12px;text-align:center;color:var(--librememo-reader-muted,#667085)}.youtube-empty strong{display:block;color:var(--librememo-reader-ink,#202633);font-size:1.15em;margin-bottom:.4em}</style>';
 const TIME='(?:(\\d{1,2}):)?(\\d{1,2}):(\\d{2})';
 const LEADING=new RegExp('^\\s*[\\[(]?'+TIME+'[\\])]?\\s*[-–—:|·.]*\\s*(.+)$'),TRAILING=new RegExp('^(.+?)\\s*[-–—:|·([]*\\s*'+TIME+'[\\])]?\\s*$');
 /**
@@ -153,7 +153,7 @@ export function clock(seconds){
 /** A playlist title usable as a library folder name (see library-folders.js folderName). */
 export function playlistFolderName(title,taken=[]){
   let name=String(title||'').normalize('NFC').replace(/[\u0000-\u001f\u007f/\\<>:"|?*]+/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+/,'').replace(/[. ]+$/,'');
-  if(!name||/^(?:HTMLMemo|LibreMemo)(?:[.-]|$)/i.test(name)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name))name=t('YouTube 재생목록');
+  if(!name||/^LibreMemo(?:[.-]|$)/i.test(name)||/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name))name=t('YouTube 재생목록');
   while(new TextEncoder().encode(name).length>200)name=name.slice(0,-1).trim();
   const used=new Set(taken.map(n=>n.normalize('NFC').toLocaleLowerCase('en-US')));
   let candidate=name;for(let n=2;used.has(candidate.toLocaleLowerCase('en-US'));n++)candidate=name+' ('+n+')';

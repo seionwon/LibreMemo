@@ -21,7 +21,7 @@ export async function fullPerformanceProbe(moduleBase,onStage=()=>{}) {
     for(let i=0;i<50;i++){const node=doc.getElementById('row-'+i*41).firstChild,offset=node.textContent.indexOf('선택한');anchor=select(node,offset,offset+5);check(anchor?.quote==='선택한 글','Wrong selection in a long document');}
     const selection={paragraphs:2500,selections:50,walks,probes,elapsedMs:performance.now()-start};
     check(walks<=1&&probes===0,'Selection rescans the whole document');onStage('selection-checked');
-    reader.addText('highlight',anchor);check(doc.querySelector('[data-htmlmemo-mark]')?.textContent==='선택한 글','Highlight target changed');
+    reader.addText('highlight',anchor);check(doc.querySelector('[data-librememo-mark]')?.textContent==='선택한 글','Highlight target changed');
     check(reader.restoreTextSelection(anchor),'Selection could not be restored');await reader.addSelectionNote();
     check(reader.metadata.annotations.at(-1).textAnchor.quote==='선택한 글','Selected note lost its quote');
     const edited=JSON.stringify(reader.metadata.annotations);reader.undo();reader.redo();check(JSON.stringify(reader.metadata.annotations)===edited,'Undo/redo changed annotations');

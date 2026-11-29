@@ -175,5 +175,5 @@
     const viewport = {width: doc.documentElement.clientWidth || 1100, height: doc.documentElement.clientHeight || 800};
     return {html: '<!doctype html>\n' + clone.outerHTML, title: doc.title || new URL(source).hostname, url: source, viewport, warnings: [...new Set(warnings)], resources: cache.size};
   }
-  globalThis.HTMLMemoCapture = {captureDocument, RESOURCE_LIMIT, CAPTURE_LIMIT};
+  globalThis.LibreMemoCapture = {captureDocument, RESOURCE_LIMIT, CAPTURE_LIMIT};
 })();

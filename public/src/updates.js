@@ -47,7 +47,7 @@ export class UpdateController {
       if(existing)try{await checkRequest(registration.update(),this.checkTimeout);}catch{/* Offline: a previously prepared release can still be offered. */}
       const installed=await workerReady(registration.installing),worker=registration.waiting||installed||registration.active;
       if(!worker){this.state('current');return;}
-      this.registration=registration;const info=await request(worker,{type:'HTMLMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
+      this.registration=registration;const info=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
       if(!info.available){this.state('current');return;}
       this.offer={worker,info};
       this.state('available');
@@ -59,7 +59,7 @@ export class UpdateController {
     const registration=await this.navigator.serviceWorker.getRegistration?.('./')||this.registration;
     const offered=this.offer.worker,worker=registration?.waiting||(['installed','activating'].includes(offered?.state)?offered:registration?.active)||offered;
     if(worker!==this.offer.worker){
-      const current=await request(worker,{type:'HTMLMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
+      const current=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
       if(current.build!==info.build)throw failure(t('준비된 새 버전이 바뀌었습니다. 앱을 다시 실행해 확인해주세요.'),'UPDATE_WORKER_CHANGED');
       this.offer.worker=worker;
     }
@@ -73,12 +73,12 @@ export class UpdateController {
       if(this.cancelled){this.state('deferred');return;}
       const worker=await this.target(info);if(this.cancelled){this.state('deferred');return;}
       this.state('applying');applying=true;let receipt;
-      try{receipt=await request(worker,{type:'HTMLMEMO_UPDATE_APPLY',build:info.build},this.Channel,this.requestTimeout);}
+      try{receipt=await request(worker,{type:'LIBREMEMO_UPDATE_APPLY',build:info.build},this.Channel,this.requestTimeout);}
       catch(error){
         if(!['UPDATE_TIMEOUT','UPDATE_COMMUNICATION'].includes(error.code))throw error;
         // A reply can be lost after the user-approved selection was persisted.
         // Reload only after the exact proposed build confirms that selection.
-        const current=await this.target(info),proof=await request(current,{type:'HTMLMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout).catch(()=>null);
+        const current=await this.target(info),proof=await request(current,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout).catch(()=>null);
         if(proof?.build!==info.build||proof.selected!==true)throw error;
         receipt={navigationReady:true};
       }

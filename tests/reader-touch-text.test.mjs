@@ -51,13 +51,13 @@ test('a second finger cancels text marking and enables two-finger native scrolli
  await r.pointerUp(f.event(f.last,80));r.endTouchScroll(multi([touch(1,70)]));await r.pointerUp(f.event(f.last,80));assert.equal(f.calls.length,1);r.endTouchScroll(multi([]));assert.equal(r.touchScroll,null);
 });
 test('text marking mode reserves touch scrolling but leaves desktop mouse selection native',async()=>{
- const f=fixture(),r=f.reader;r.setTool('underline');assert.equal(f.doc.documentElement.hasAttribute('data-htmlmemo-text-marking'),true);assert.equal(f.doc.documentElement.hasAttribute('data-htmlmemo-drawing'),false);assert.match(r.textMarkingStyle(),/touch-action:none/);
- const down=f.event(f.first,10,{pointerType:'mouse'});r.pointerDown(down);assert.equal(down.prevented,undefined);assert.equal(r.textMarkGesture,undefined);r.setTool('select');assert.equal(f.doc.documentElement.hasAttribute('data-htmlmemo-text-marking'),false);
+ const f=fixture(),r=f.reader;r.setTool('underline');assert.equal(f.doc.documentElement.hasAttribute('data-librememo-text-marking'),true);assert.equal(f.doc.documentElement.hasAttribute('data-librememo-drawing'),false);assert.match(r.textMarkingStyle(),/touch-action:none/);
+ const down=f.event(f.first,10,{pointerType:'mouse'});r.pointerDown(down);assert.equal(down.prevented,undefined);assert.equal(r.textMarkGesture,undefined);r.setTool('select');assert.equal(f.doc.documentElement.hasAttribute('data-librememo-text-marking'),false);
 });
 test('a moving pointer may reach line-end whitespace but an empty start never snaps to a word',async()=>{
  const f=fixture(),r=f.reader;f.doc.caretPositionFromPoint=()=>({offsetNode:f.first.node,offset:f.first.node.length});r.pointerDown(f.event(null));assert.equal(r.textMarkGesture,undefined);
  r.pointerDown(f.event(f.first));r.pointerMove(f.event(null,100));await r.pointerUp(f.event(null,0));assert.equal(f.calls[0].anchor.quote,'First ');
 });
 test('export leaves active text marking in the reader and removes its touch policy from the shared file',()=>{
- const f=fixture();f.reader.setTool('highlight');const html=serializeHTML(f.doc,{version:1,annotations:[],bookmarks:[],view:{},viewport:{width:390,height:844}});assert.doesNotMatch(html,/data-htmlmemo-text-marking/);assert.equal(f.doc.documentElement.hasAttribute('data-htmlmemo-text-marking'),true);
+ const f=fixture();f.reader.setTool('highlight');const html=serializeHTML(f.doc,{version:1,annotations:[],bookmarks:[],view:{},viewport:{width:390,height:844}});assert.doesNotMatch(html,/data-librememo-text-marking/);assert.equal(f.doc.documentElement.hasAttribute('data-librememo-text-marking'),true);
 });

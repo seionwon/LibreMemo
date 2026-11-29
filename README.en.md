@@ -6,7 +6,7 @@
 
 LibreMemo is a PWA for reading documents, e-books, images and subtitles in one Library and leaving annotations and bookmarks on them. It never edits the original text; it keeps a copy of the original, the reading view, annotations and settings on your device. You can also watch a YouTube video alongside its subtitles and take notes. The app needs no login, no API key and no separate local server. Online features you choose to use, such as web/AI search, YouTube and Device sync, connect to external services.
 
-The previous name was HTMLMemo. The current repository is `seionwon/LibreMemo`, and the published address is the LibreMemo address above. Compatibility identifiers in the data folder, such as `HTMLMemo-library.json` and `HTMLMemo-data`, are kept as they are. Do not rename the management files yourself. The [rename and compatibility guide](docs/rename-to-librememo.en.md) is kept separately.
+The current repository is `seionwon/LibreMemo`, and the published address is the LibreMemo address above. Do not rename management files in the data folder, such as `LibreMemo-library.json` and `LibreMemo-data`, yourself.
 
 ## Getting started
 

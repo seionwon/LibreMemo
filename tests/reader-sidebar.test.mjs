@@ -118,7 +118,7 @@ function collapsibleSidebar(){
 }
 
 test('compact book sidebar opens through shared search and reopens after its common close button',()=>{
-  const a=collapsibleSidebar(),before=structuredClone(a.r.metadata);a.doc.documentElement.setAttribute('data-htmlmemo-compact-ui','');
+  const a=collapsibleSidebar(),before=structuredClone(a.r.metadata);a.doc.documentElement.setAttribute('data-librememo-compact-ui','');
   const menu=a.doc.createElement('button');menu.id='reader-menu';menu.setAttribute('aria-expanded','false');a.doc.body.prepend(menu);
   a.r.showDocumentSidebarView('search');assert.equal(a.doc.body.classList.contains('toc-open'),true);assert.equal(menu.getAttribute('aria-expanded'),'true');
   a.r.applyTocWidth=width=>{a.r.tocStrip=width<48;};a.r.syncAfterTocResize=()=>{};a.r.updateReadingControls=()=>{};
@@ -240,12 +240,12 @@ test('reader loaded-part search stops at both ends without replacing the active 
   installDOM();const doc=documentFor('<html><body><main><p>첫 키워드, 둘째 키워드, 셋째 키워드.</p></main></body></html>');let rangeCalls=0;const states=[];
   doc.createRange=()=>{rangeCalls++;return {setStart(){},setEnd(){},getBoundingClientRect:()=>({left:20,top:300,width:30,height:10})};};
   const r=Object.create(Reader.prototype);r.doc=doc;r.viewport={clientHeight:200,clientWidth:200};r.zoom=1;r.layerOrigin=()=>({left:0,top:0});r.metadata={annotations:[],bookmarks:[]};r.callbacks={onSearchChange:reader=>states.push(reader.searchPosition)};
-  const before=structuredClone(r.metadata);assert.equal(r.search('키워드').length,3);assert.equal(r.searchPosition,0);const first=doc.querySelector('[data-htmlmemo-search]'),top=r.scrollTop;
-  assert.equal(r.nextSearch(-1),false);assert.strictEqual(doc.querySelector('[data-htmlmemo-search]'),first);assert.equal(r.scrollTop,top);assert.equal(rangeCalls,1);
-  assert.equal(r.nextSearch(1),true);assert.equal(r.searchPosition,1);assert.equal(r.nextSearch(1),true);assert.equal(r.searchPosition,2);const last=doc.querySelector('[data-htmlmemo-search]');assert.equal(r.nextSearch(1),false);assert.strictEqual(doc.querySelector('[data-htmlmemo-search]'),last);assert.equal(rangeCalls,3);
+  const before=structuredClone(r.metadata);assert.equal(r.search('키워드').length,3);assert.equal(r.searchPosition,0);const first=doc.querySelector('[data-librememo-search]'),top=r.scrollTop;
+  assert.equal(r.nextSearch(-1),false);assert.strictEqual(doc.querySelector('[data-librememo-search]'),first);assert.equal(r.scrollTop,top);assert.equal(rangeCalls,1);
+  assert.equal(r.nextSearch(1),true);assert.equal(r.searchPosition,1);assert.equal(r.nextSearch(1),true);assert.equal(r.searchPosition,2);const last=doc.querySelector('[data-librememo-search]');assert.equal(r.nextSearch(1),false);assert.strictEqual(doc.querySelector('[data-librememo-search]'),last);assert.equal(rangeCalls,3);
   r.nextSearch(-1);r.nextSearch(-1);assert.equal(r.searchPosition,0);assert.equal(r.nextSearch(-1),false);assert.deepEqual(states,[0,1,2,1,0]);assert.deepEqual(r.metadata,before);
   r.search('키워드',false);assert.equal(r.searchPosition,-1);r.nextSearch(-1);assert.equal(r.searchPosition,0,'an unselected search never jumps backwards to its last result');
-  r.search('없음');assert.equal(r.nextSearch(1),false);assert.equal(r.searchPosition,-1);r.search('');assert.equal(doc.querySelector('[data-htmlmemo-search]'),null);
+  r.search('없음');assert.equal(r.nextSearch(1),false);assert.equal(r.searchPosition,-1);r.search('');assert.equal(doc.querySelector('[data-librememo-search]'),null);
 });
 
 test('asynchronous sidebar search cannot overwrite another view or a newer query and reports failures',async()=>{
@@ -271,22 +271,22 @@ test('icon totals include all annotations and bookmarks, update in place and sho
 
 test('native search fields share loaded-part metrics and equal top/between spacing without a separator',async()=>{
   const css=await readFile(new URL('../public/design.tailwind.css',import.meta.url),'utf8');
-  const shared=css.match(/\[data-htmlmemo-doc-sidebar-ui\] \.sidebar-book-search input,\[data-htmlmemo-doc-sidebar-ui\] \.search-field input\{([^}]+)\}/)?.[1];
+  const shared=css.match(/\[data-librememo-doc-sidebar-ui\] \.sidebar-book-search input,\[data-librememo-doc-sidebar-ui\] \.search-field input\{([^}]+)\}/)?.[1];
   assert.ok(shared,'both search inputs must use one rule');
   for(const declaration of ['display:block!important','width:100%!important','height:auto!important','margin:0!important','padding:8px 32px 8px 8px!important','font:400 calc(12 * var(--lm-font-unit,1px))/1.6 var(--app-font)!important'])assert.ok(shared.includes(declaration),declaration);
   assert.match(css,/\.sidebar-content\{--sidebar-search-gap:10px;padding:var\(--sidebar-search-gap\) 2px;/);
   assert.match(css,/\.sidebar-book-search\{display:flow-root;margin:0 0 var\(--sidebar-search-gap\);padding:0;border:0\}/);
-  assert.match(css,/\.sidebar-book-search>\[data-htmlmemo-book-search-part\]:not\(input\)\{margin:0!important;padding:0!important;border:0!important\}/);
+  assert.match(css,/\.sidebar-book-search>\[data-librememo-book-search-part\]:not\(input\)\{margin:0!important;padding:0!important;border:0!important\}/);
 });
 
 test('both sidebar icon rows are 25px high with 24px buttons and no top inset',async()=>{
   const css=await readFile(new URL('../public/design.tailwind.css',import.meta.url),'utf8');
-  const row=css.match(/^\.sidebar-views\{([^}]+)\}/m)?.[1],nativeRow=css.match(/^\[data-htmlmemo-doc-sidebar-ui\] \.sidebar-views\{([^}]+)\}/m)?.[1];
+  const row=css.match(/^\.sidebar-views\{([^}]+)\}/m)?.[1],nativeRow=css.match(/^\[data-librememo-doc-sidebar-ui\] \.sidebar-views\{([^}]+)\}/m)?.[1];
   for(const rules of [row,nativeRow])for(const declaration of ['box-sizing:border-box','height:25px','min-height:25px','margin:0','padding:0 '])assert.ok(rules?.includes(declaration),declaration);
-  const button=css.match(/^\.sidebar-views button\{([^}]+)\}/m)?.[1],nativeButton=css.match(/^\[data-htmlmemo-doc-sidebar-ui\] \.sidebar-views button\{([^}]+)\}/m)?.[1];
+  const button=css.match(/^\.sidebar-views button\{([^}]+)\}/m)?.[1],nativeButton=css.match(/^\[data-librememo-doc-sidebar-ui\] \.sidebar-views button\{([^}]+)\}/m)?.[1];
   for(const rules of [button,nativeButton])for(const declaration of ['height:24px','min-height:24px','max-height:24px','padding:0 ','line-height:1'])assert.ok(rules?.includes(declaration),declaration);
-  assert.match(css,/^\[data-htmlmemo-native-sidebar\]\{padding-top:0!important\}/m);
-  assert.match(css,/^\[data-htmlmemo-doc-sidebar-ui\]\{[^}]*margin:0!important;padding:0!important/m);
+  assert.match(css,/^\[data-librememo-native-sidebar\]\{padding-top:0!important\}/m);
+  assert.match(css,/^\[data-librememo-doc-sidebar-ui\]\{[^}]*margin:0!important;padding:0!important/m);
 });
 
 test('native whole-book search keeps its nodes, listeners and query above loaded-part search across all views and export',()=>{
@@ -297,21 +297,21 @@ test('native whole-book search keeps its nodes, listeners and query above loaded
   a.r.callbacks={onSidebarView:(mode,panel,documentReader)=>a.context.renderSidebar(mode,{panel,embedded:true,documentReader}),onSidebarCounts:(panel,r)=>a.context.updateSidebarCounts(panel,r)};
   a.r.setupDocumentSidebar();const host=a.r.documentBookSearchHost;assert.equal(host.hidden,true);assert.equal(host.isConnected,true);
   a.r.showDocumentSidebarView('search');assert.strictEqual(a.r.documentSidebarUI.querySelector('.sidebar-content').firstElementChild,host);assert.strictEqual(host.querySelector('form'),form);assert.equal(host.hidden,false);
-  assert.ok(host.nextElementSibling.contains(doc.querySelector('#htmlmemo-native-document-search')));
+  assert.ok(host.nextElementSibling.contains(doc.querySelector('#librememo-native-document-search')));
   query.value='아직 열지 않은 장';query.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));clear.dispatchEvent(new doc.defaultView.Event('click',{bubbles:true}));assert.equal(searched,1);assert.equal(cleared,1);
   for(const view of ['bookmarks','annotations','outline']){a.r.showDocumentSidebarView(view);assert.equal(host.hidden,true);assert.equal(host.isConnected,true);assert.strictEqual(nav.querySelector('#reader-tree'),tree);}
   a.r.showDocumentSidebarView('search');assert.strictEqual(doc.querySelector('#whole-query'),query);assert.equal(query.value,'아직 열지 않은 장');assert.equal(host.hidden,false);
   a.r.metadata.annotations=[];a.r.refreshDocumentSidebar();assert.equal(a.r.documentSidebarUI.querySelector('[data-sidebar-count=annotations]').textContent,'0');assert.strictEqual(doc.querySelector('#whole-query'),query);assert.equal(query.value,'아직 열지 않은 장');assert.equal(textIndex(doc).text,text);
   assert.deepEqual(Reader.prototype.search.call(a.r,'지우기',false),[],'hidden source-offset placeholders are not loaded-part search results');
-  const exported=documentFor(serializeHTML(doc,a.r.metadata));assert.equal(exported.querySelector('nav>form').id,'whole-book-search');assert.equal(exported.querySelector('form').nextElementSibling.id,'reader-tree');assert.equal(exported.querySelector('[data-htmlmemo-book-search-part],[data-htmlmemo-book-search-slot],[data-htmlmemo-doc-sidebar-ui]'),null);
+  const exported=documentFor(serializeHTML(doc,a.r.metadata));assert.equal(exported.querySelector('nav>form').id,'whole-book-search');assert.equal(exported.querySelector('form').nextElementSibling.id,'reader-tree');assert.equal(exported.querySelector('[data-librememo-book-search-part],[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui]'),null);
 });
 
 test('adjacent native search results return to their source slots when opening an editor-marked HTML',()=>{
   installDOM();const a=sidebar(),doc=documentFor('<html><head></head><body><nav><input id="q" placeholder="책 전체 검색"><div id="book-search-results">결과</div><div id="reader-tree">목차</div></nav><main><h1>본문</h1></main></body></html>');
   Object.setPrototypeOf(a.r,Reader.prototype);a.r.doc=doc;a.r.tocResize={sidebar:doc.querySelector('nav')};a.r.callbacks={onSidebarView:(mode,panel,documentReader)=>a.context.renderSidebar(mode,{panel,embedded:true,documentReader})};a.r.setupDocumentSidebar();a.r.showDocumentSidebarView('search');
-  assert.equal(a.r.documentBookSearchHost.querySelectorAll('[data-htmlmemo-book-search-part]').length,2);
+  assert.equal(a.r.documentBookSearchHost.querySelectorAll('[data-librememo-book-search-part]').length,2);
   const parsed=documentFor(parseHTML('<!doctype html>'+doc.documentElement.outerHTML).html);
-  assert.deepEqual([...parsed.querySelector('nav').children].map(node=>node.id),['q','book-search-results','reader-tree']);assert.equal(parsed.querySelector('[data-htmlmemo-book-search-slot],[data-htmlmemo-book-search-part],[data-htmlmemo-doc-sidebar-ui]'),null);
+  assert.deepEqual([...parsed.querySelector('nav').children].map(node=>node.id),['q','book-search-results','reader-tree']);assert.equal(parsed.querySelector('[data-librememo-book-search-slot],[data-librememo-book-search-part],[data-librememo-doc-sidebar-ui]'),null);
 });
 
 function searchableBook(){
@@ -341,7 +341,7 @@ test('whole-book search exposes its live filtered result tree, preserves offsets
   tree.querySelector('summary').dispatchEvent(new doc.defaultView.Event('click',{bubbles:true}));assert.equal(nativeClicks,1);
   assert.equal(r.documentBookSearchSection(tree.querySelector('a')),'v0:first');assert.equal(r.documentBookSearchSection(doc.createElement('a')),'');
   const serialized=serializeHTML(doc,r.metadata),exported=documentFor(serialized);
-  assert.equal(exported.querySelector('#reader-tree').parentElement.id,'reader-nav');assert.equal(exported.querySelector('#reader-tree details').hasAttribute('open'),false);assert.equal(exported.querySelector('[data-htmlmemo-book-search-part],[data-htmlmemo-book-search-slot],[data-htmlmemo-book-search-open],.sidebar-book-results'),null);
+  assert.equal(exported.querySelector('#reader-tree').parentElement.id,'reader-nav');assert.equal(exported.querySelector('#reader-tree details').hasAttribute('open'),false);assert.equal(exported.querySelector('[data-librememo-book-search-part],[data-librememo-book-search-slot],[data-librememo-book-search-open],.sidebar-book-results'),null);
   r.showDocumentSidebarView('outline');assert.strictEqual(doc.querySelector('#reader-tree'),tree);assert.equal(tree.parentElement.id,'reader-nav');assert.equal(group.hasAttribute('open'),false);assert.equal(r.documentBookSearchResults.hidden,true);
   r.showDocumentSidebarView('search');assert.ok(r.documentBookSearchResults.contains(tree));query('');assert.equal(tree.parentElement.id,'reader-nav');assert.equal(r.documentBookSearchResults.hidden,true);assert.equal(textIndex(doc).text,originalText);
   r.documentBookSearchObserver.disconnect();
@@ -355,7 +355,7 @@ test('whole-book keyword navigation scopes matches to the loaded body, supports 
   r.showDocumentSidebarView('search');r.documentBookSearchInput.value='기억';r.syncDocumentBookSearchResults();
   r.bookSearchHit={section:'v0:first',query:'기억',position:0};const before=structuredClone(r.metadata);
   assert.equal(r.stepDocumentBookSearch(),true);assert.equal(r.documentBookSearchStatus.textContent,'이 장에서 1 / 2');assert.equal(r.viewport.scrollTop,490);
-  const first=highlights.get('htmlmemo-book-search').range;assert.equal(first.startContainer.parentElement.localName,'em');assert.equal(first.startOffset,0);assert.equal(first.endOffset,1);
+  const first=highlights.get('librememo-book-search').range;assert.equal(first.startContainer.parentElement.localName,'em');assert.equal(first.startOffset,0);assert.equal(first.endOffset,1);
   r.stepDocumentBookSearch(1);assert.equal(r.documentBookSearchStatus.textContent,'이 장에서 2 / 2');r.stepDocumentBookSearch(1);assert.equal(r.documentBookSearchStatus.textContent,'이 장에서 1 / 2');r.stepDocumentBookSearch(-1);assert.equal(r.documentBookSearchStatus.textContent,'이 장에서 2 / 2');
   r.documentBookSearchInput.value='.';r.syncDocumentBookSearchResults();r.bookSearchHit={section:'v0:first',query:'.',position:0};assert.equal(r.stepDocumentBookSearch(),true);assert.equal(r.documentBookSearchStatus.textContent,'이 장에서 1 / 2');
   r.documentBookSearchInput.value='없는 검색어';r.syncDocumentBookSearchResults();r.bookSearchHit={section:'v0:first',query:'없는 검색어',position:0};assert.equal(r.stepDocumentBookSearch(),false);assert.match(r.documentBookSearchStatus.textContent,/본문에서 검색어를 찾지 못했습니다/);assert.equal(highlights.size,0);
@@ -382,7 +382,7 @@ test('clearing or leaving whole-book search cancels pending navigation and a tim
 
 test('annotation list names what each annotation marks, the heading above it and when it was made',()=>{
   installDOM();const a=sidebar();
-  const doc=documentFor('<html><head></head><body><main><h1>첫 장</h1><p>머리말입니다.</p><h2>설치하기</h2><p data-htmlmemo-anchor="n7">에이전트를 설치하는 문단입니다.</p><p>강조할 <mark data-htmlmemo-mark data-htmlmemo-id="h1">핵심 문장</mark>이 있습니다.</p></main></body></html>');
+  const doc=documentFor('<html><head></head><body><main><h1>첫 장</h1><p>머리말입니다.</p><h2>설치하기</h2><p data-librememo-anchor="n7">에이전트를 설치하는 문단입니다.</p><p>강조할 <mark data-librememo-mark data-librememo-id="h1">핵심 문장</mark>이 있습니다.</p></main></body></html>');
   Object.setPrototypeOf(a.r,Reader.prototype);delete a.r.outline;delete a.r.jump;a.r.doc=doc;
   const created=new Date(2026,9,21,23,40).getTime();
   a.r.metadata.annotations=[{id:'p1',type:'pen',color:'#334155',anchor:'n7',anchorTarget:null,points:[{x:0,y:0}],created},
@@ -422,7 +422,7 @@ test('annotation tree follows complete volume/category/section order and omits e
 });
 
 test('ordinary HTML annotation tree keeps nested headings in document order and prunes empty headings',()=>{
-  installDOM();const doc=documentFor('<html><body><nav><h2>목차</h2></nav><main><h1>첫 장</h1><h2>동일 이름</h2><p data-htmlmemo-anchor="n1">첫 내용</p><h3>빈 절</h3><h1>둘째 장</h1><h2>동일 이름</h2><p data-htmlmemo-anchor="n2">다음 내용</p><h1>주석 없는 장</h1></main></body></html>');
+  installDOM();const doc=documentFor('<html><body><nav><h2>목차</h2></nav><main><h1>첫 장</h1><h2>동일 이름</h2><p data-librememo-anchor="n1">첫 내용</p><h3>빈 절</h3><h1>둘째 장</h1><h2>동일 이름</h2><p data-librememo-anchor="n2">다음 내용</p><h1>주석 없는 장</h1></main></body></html>');
   const r=Object.create(Reader.prototype);r.doc=doc;r.metadata={annotations:[{id:'two',type:'pen',anchor:'n2'},{id:'one',type:'pen',anchor:'n1'}]};
   const tree=r.annotationTree();assert.deepEqual(tree.map(g=>g.title),['첫 장','둘째 장']);
   assert.equal(tree[0].children[0].title,'동일 이름');assert.equal(tree[1].children[0].title,'동일 이름');assert.notEqual(tree[0].children[0].id,tree[1].children[0].id);
@@ -445,7 +445,7 @@ test('bookmark tree follows the full book TOC, prunes empty branches and keeps l
 });
 
 function ordinaryBookmarks(){
-  installDOM();const doc=documentFor('<html><head></head><body><nav><h2>목차</h2></nav><main><h1 id="part">1부</h1><h2>1장</h2><h3>같은 절</h3><p>첫 절 내용</p><h2>2장</h2><h3>같은 절</h3><p>다음 절 내용</p><h2>빈 장</h2></main><section data-htmlmemo-ui><h2>앱 메뉴</h2></section></body></html>');
+  installDOM();const doc=documentFor('<html><head></head><body><nav><h2>목차</h2></nav><main><h1 id="part">1부</h1><h2>1장</h2><h3>같은 절</h3><p>첫 절 내용</p><h2>2장</h2><h3>같은 절</h3><p>다음 절 내용</p><h2>빈 장</h2></main><section data-librememo-ui><h2>앱 메뉴</h2></section></body></html>');
   const r=Object.create(Reader.prototype);r.doc=doc;r.zoom=2;r.viewport={scrollTop:840,scrollLeft:24};r.layerOrigin=()=>({top:-100,left:0});r.metadata={annotations:[],bookmarks:[]};r.callbacks={};
   [...doc.querySelectorAll('main h1,main h2,main h3')].forEach((node,i)=>{node.getBoundingClientRect=()=>({top:[0,120,160,300,400,600][i]-100,height:30,width:100});});
   return {r,doc};
@@ -484,7 +484,7 @@ function partialBook(){
     {key:'v0:two',id:'two',title:'(1.2) 다음 장',category:'1부 · 준비 › 첫걸음'},
     {key:'v0:part2',id:'part2',title:'2부 시작',category:'2부 · 진행'}]},
     {label:'실전',sections:[{key:'v1:opening',id:'opening',title:'실전 시작',category:'1부 · 활용'}]}]};
-  const doc=documentFor(`<html><head><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script></head><body data-htmlmemo-anchor="body"><article id="reader-content" data-section="v0:opening"><h1>1부 시작</h1><p>첫머리 공통 문장입니다.</p></article></body></html>`);
+  const doc=documentFor(`<html><head><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script></head><body data-librememo-anchor="body"><article id="reader-content" data-section="v0:opening"><h1>1부 시작</h1><p>첫머리 공통 문장입니다.</p></article></body></html>`);
   const r=Object.create(Reader.prototype);r.doc=doc;r.initialBookSection='v0:opening';r.metadata={annotations:[]};return {r,doc,manifest};
 }
 test('legacy opening annotations use the introductory first-part branch and stay there after navigation',()=>{
@@ -517,11 +517,11 @@ test('the introduction opening fallback is not a global rename for other books o
 test('opening text marks are not repeated on later chapters, and approximate jumps report their precision without changing metadata',async()=>{
   const {r,doc}=partialBook(),quote='첫머리 공통 문장입니다.';
   r.metadata.annotations=[{id:'old-mark',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{start:0,end:quote.length,quote}}];
-  r.renderDrawingLayer=()=>{};r.observeDynamicDocument=()=>{};r.measure=()=>{};r.render();assert.ok(doc.querySelector('[data-htmlmemo-id="old-mark"]'));
-  doc.getElementById('reader-content').dataset.section='v0:one';r.render();assert.equal(doc.querySelector('[data-htmlmemo-id="old-mark"]'),null);
+  r.renderDrawingLayer=()=>{};r.observeDynamicDocument=()=>{};r.measure=()=>{};r.render();assert.ok(doc.querySelector('[data-librememo-id="old-mark"]'));
+  doc.getElementById('reader-content').dataset.section='v0:one';r.render();assert.equal(doc.querySelector('[data-librememo-id="old-mark"]'),null);
   doc.getElementById('reader-content').dataset.section='v0:opening';const before=structuredClone(r.metadata),notices=[],errors=[];let jumped;
   r.callbacks={onNotice:message=>notices.push(message),onError:error=>errors.push(error.message)};r.jump=element=>jumped=element;
-  assert.equal(await r.jumpAnnotation('old-mark'),true);assert.equal(jumped.getAttribute('data-htmlmemo-id'),'old-mark');assert.match(notices[0],/1부 앞부분/);assert.match(notices[0],/확정/);assert.deepEqual(errors,[]);assert.deepEqual(r.metadata,before);
+  assert.equal(await r.jumpAnnotation('old-mark'),true);assert.equal(jumped.getAttribute('data-librememo-id'),'old-mark');assert.match(notices[0],/1부 앞부분/);assert.match(notices[0],/확정/);assert.deepEqual(errors,[]);assert.deepEqual(r.metadata,before);
 });
 
 test('annotation disclosure state survives view changes and deletion without saving UI state or showing empty groups',()=>{
@@ -603,14 +603,14 @@ test('annotation navigation loads only the requested section before rendering an
   let callback,hash,jumped,rendered=0,refreshed=0;const errors=[];
   Object.defineProperty(doc,'defaultView',{value:{MutationObserver:class{constructor(fn){callback=fn;}observe(){}disconnect(){}},location:{set hash(value){hash=value;doc.getElementById('reader-content').dataset.section=decodeURIComponent(value);queueMicrotask(callback);}}}});
   const r=Object.create(Reader.prototype);r.doc=doc;r.metadata={annotations:[{id:'next-note',type:'note',anchorTarget:{section:'v0:next'}}]};r.callbacks={onError:error=>errors.push(error.message)};
-  r.refreshDynamicDocument=async()=>{refreshed++;};r.render=()=>{rendered++;doc.getElementById('reader-content').innerHTML='<span data-htmlmemo-id="next-note">A note</span>';};r.measure=()=>{};r.jump=element=>jumped=element;
-  assert.equal(await r.jumpAnnotation('next-note'),true);assert.equal(hash,'v0%3Anext');assert.equal(refreshed,1);assert.equal(rendered,1);assert.equal(jumped.dataset.htmlmemoId,'next-note');assert.deepEqual(errors,[]);
+  r.refreshDynamicDocument=async()=>{refreshed++;};r.render=()=>{rendered++;doc.getElementById('reader-content').innerHTML='<span data-librememo-id="next-note">A note</span>';};r.measure=()=>{};r.jump=element=>jumped=element;
+  assert.equal(await r.jumpAnnotation('next-note'),true);assert.equal(hash,'v0%3Anext');assert.equal(refreshed,1);assert.equal(rendered,1);assert.equal(jumped.dataset.librememoId,'next-note');assert.deepEqual(errors,[]);
   r.metadata.annotations.push({id:'missing',textAnchor:{section:'not-in-book'}});assert.equal(await r.jumpAnnotation('missing'),false);assert.match(errors[0],/目|목차/);assert.equal(r.metadata.annotations.length,2);
 });
 
 test('cancelled and timed-out annotation navigation never deletes annotations or jumps to stale content',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});installDOM();
-  const doc=documentFor('<html><body><article id="reader-content" data-section="local"><span data-htmlmemo-id="here">Here</span></article></body></html>');
+  const doc=documentFor('<html><body><article id="reader-content" data-section="local"><span data-librememo-id="here">Here</span></article></body></html>');
   let jumps=0;const errors=[],observers=[];
   Object.defineProperty(doc,'defaultView',{value:{MutationObserver:class{constructor(){observers.push(this);}observe(){this.connected=true;}disconnect(){this.connected=false;}},location:{hash:''}}});
   const r=Object.create(Reader.prototype);r.doc=doc;r.metadata={annotations:[{id:'there',textAnchor:{section:'remote'}},{id:'here',textAnchor:{section:'local'}}]};
@@ -645,18 +645,18 @@ test('the visible source TOC gets inline choices without moving its tree, listen
   a.r.callbacks={onSidebarView:(mode,panel,documentReader)=>a.context.renderSidebar(mode,{panel,embedded:true,documentReader})};
   a.r.setupDocumentSidebar();const panel=a.r.documentSidebarUI;
   assert.strictEqual(toc.firstElementChild,panel);assert.deepEqual([...panel.querySelectorAll('[data-sidebar-view]')].map(button=>button.textContent),['','','1','1']);
-  assert.equal(toc.querySelector('h2:not([hidden])').hasAttribute('data-htmlmemo-redundant-toc-title'),true);assert.equal(doc.querySelectorAll('[data-htmlmemo-redundant-toc-title]').length,1);
-  assert.equal(doc.querySelector('main h2').hasAttribute('data-htmlmemo-redundant-toc-title'),false);assert.equal(toc.querySelector('input').getAttribute('placeholder'),'책 전체 검색');
+  assert.equal(toc.querySelector('h2:not([hidden])').hasAttribute('data-librememo-redundant-toc-title'),true);assert.equal(doc.querySelectorAll('[data-librememo-redundant-toc-title]').length,1);
+  assert.equal(doc.querySelector('main h2').hasAttribute('data-librememo-redundant-toc-title'),false);assert.equal(toc.querySelector('input').getAttribute('placeholder'),'책 전체 검색');
   toc.scrollTop=37;a.r.tocStrip=true;a.r.tocExpandedWidth=260;let expanded=0,synced=0;
   a.r.applyTocWidth=width=>{expanded=width;a.r.tocStrip=false;};a.r.syncAfterTocResize=()=>synced++;
   panel.querySelector('[data-sidebar-view=search]').onclick();assert.equal(expanded,260);assert.equal(synced,1);assert.equal(toc.scrollTop,0);
-  assert.equal(toc.getAttribute('data-htmlmemo-sidebar-view'),'search');const input=panel.querySelector('#htmlmemo-native-document-search');assert.equal(input.getAttribute('placeholder'),'불러온 부분에서 찾기');assert.equal(input.getAttribute('aria-label'),'불러온 부분 검색어');input.value='원래';input.oninput();a.flush();
-  const whole=a.r.documentBookSearchInput;whole.value='책 전체 검색 유지';panel.querySelector('#htmlmemo-native-search-clear').onclick();assert.equal(whole.value,'책 전체 검색 유지');assert.equal(input.value,'');assert.equal(a.r.searchQuery,'');assert.equal(panel.querySelector('#htmlmemo-native-search-clear').hidden,true);
+  assert.equal(toc.getAttribute('data-librememo-sidebar-view'),'search');const input=panel.querySelector('#librememo-native-document-search');assert.equal(input.getAttribute('placeholder'),'불러온 부분에서 찾기');assert.equal(input.getAttribute('aria-label'),'불러온 부분 검색어');input.value='원래';input.oninput();a.flush();
+  const whole=a.r.documentBookSearchInput;whole.value='책 전체 검색 유지';panel.querySelector('#librememo-native-search-clear').onclick();assert.equal(whole.value,'책 전체 검색 유지');assert.equal(input.value,'');assert.equal(a.r.searchQuery,'');assert.equal(panel.querySelector('#librememo-native-search-clear').hidden,true);
   panel.querySelector('[data-sidebar-view=annotations]').onclick();assert.equal(panel.querySelector('[data-annotation] .annotation-main').textContent,'남겨 둔 메모');assert.equal(panel.querySelector('[data-annotation] .annotation-meta').textContent,'메모');
   panel.querySelector('[data-sidebar-view=outline]').onclick();assert.equal(toc.scrollTop,37);assert.equal(panel.querySelector('.sidebar-content').hidden,false);
-  assert.equal(panel.querySelectorAll('.sidebar-bookmarks').length,0);assert.equal(panel.querySelector('#htmlmemo-native-add-bookmark'),null);assert.equal(panel.querySelector('[data-heading]'),null,'the source TOC is not duplicated');
+  assert.equal(panel.querySelectorAll('.sidebar-bookmarks').length,0);assert.equal(panel.querySelector('#librememo-native-add-bookmark'),null);assert.equal(panel.querySelector('[data-heading]'),null,'the source TOC is not duplicated');
   assert.strictEqual(tree.parentElement,toc);tree.querySelector('summary').onclick();assert.equal(clicks,1);assert.equal(tree.hasAttribute('open'),false);
-  assert.equal(textIndex(doc).text,text);a.r.setupDocumentSidebar();assert.equal(toc.querySelectorAll('[data-htmlmemo-doc-sidebar-ui]').length,1);
+  assert.equal(textIndex(doc).text,text);a.r.setupDocumentSidebar();assert.equal(toc.querySelectorAll('[data-librememo-doc-sidebar-ui]').length,1);
 });
 test('native bookmark icon opens its own view and keeps navigation and editing in the same panel',()=>{
   installDOM();const a=sidebar(),doc=documentFor('<html><head></head><body><nav><div id="source-tree">원래 목차</div></nav><main><h1>제목</h1><p>본문</p></main></body></html>');
@@ -665,11 +665,11 @@ test('native bookmark icon opens its own view and keeps navigation and editing i
   const actions=[];a.context.toolAction=action=>actions.push(action);a.r.setupDocumentSidebar();
   assert.equal(a.r.documentSidebarUI.querySelector('.sidebar-bookmarks'),null);
   a.r.showDocumentSidebarView('bookmarks');a.r.documentSidebarUI.querySelector('[data-bookmark=b1]').onclick();assert.equal(a.r.scrollTop,480);assert.equal(a.r.scrollLeft,24);
-  a.r.documentSidebarUI.querySelector('#htmlmemo-native-add-bookmark').onclick();assert.deepEqual(actions,['bookmark']);
+  a.r.documentSidebarUI.querySelector('#librememo-native-add-bookmark').onclick();assert.deepEqual(actions,['bookmark']);
   a.r.showDocumentSidebarView('search');a.r.showDocumentSidebarView('bookmarks');assert.equal(a.r.documentSidebarUI.querySelectorAll('[data-bookmark]').length,1);
   a.r.documentSidebarUI.querySelector('[data-delete-bookmark=b1]').onclick();assert.equal(a.r.metadata.bookmarks.length,0);assert.equal(a.calls.saved,1);
   assert.equal(a.r.documentSidebarUI.querySelector('[data-sidebar-count=bookmarks]').textContent,'0');assert.equal(a.doc.querySelector('#sidebar').hidden,true);assert.ok(doc.querySelector('#source-tree'));
-  assert.ok(a.r.documentSidebarUI.querySelector('#htmlmemo-native-add-bookmark'));assert.equal(a.r.documentSidebarUI.querySelector('[data-bookmark]'),null);
+  assert.ok(a.r.documentSidebarUI.querySelector('#librememo-native-add-bookmark'));assert.equal(a.r.documentSidebarUI.querySelector('[data-bookmark]'),null);
 });
 
 test('the source book strong title is hidden without removing its drawer close button or chapter labels',()=>{
@@ -679,22 +679,22 @@ test('the source book strong title is hidden without removing its drawer close b
   Object.setPrototypeOf(a.r,Reader.prototype);a.r.doc=doc;a.r.tocResize={sidebar:toc};
   a.r.callbacks={onSidebarView:(mode,panel,documentReader)=>a.context.renderSidebar(mode,{panel,embedded:true,documentReader})};
   a.r.setupDocumentSidebar();
-  assert.strictEqual(doc.querySelector('[data-htmlmemo-redundant-toc-title]'),title);assert.equal(doc.querySelectorAll('[data-htmlmemo-redundant-toc-title]').length,1);
-  assert.equal(tree.querySelector('[data-htmlmemo-redundant-toc-title]'),null);assert.equal(doc.querySelector('main [data-htmlmemo-redundant-toc-title]'),null);
+  assert.strictEqual(doc.querySelector('[data-librememo-redundant-toc-title]'),title);assert.equal(doc.querySelectorAll('[data-librememo-redundant-toc-title]').length,1);
+  assert.equal(tree.querySelector('[data-librememo-redundant-toc-title]'),null);assert.equal(doc.querySelector('main [data-librememo-redundant-toc-title]'),null);
   assert.deepEqual([...a.r.documentSidebarUI.querySelectorAll('[data-sidebar-view]')].map(button=>button.textContent),['','','1','1']);
   assert.equal(toc.querySelector('input').getAttribute('placeholder'),'책 전체 검색');assert.strictEqual(toc.querySelector('#reader-close'),close);close.onclick();assert.equal(closed,1);assert.equal(textIndex(doc).text,before);
   const exported=documentFor(serializeHTML(doc,a.r.metadata));
-  assert.equal(exported.querySelector('#reader-nav>.nav-head>strong').textContent,'목차');assert.ok(exported.querySelector('#reader-close'));assert.equal(exported.querySelector('[data-htmlmemo-redundant-toc-title]'),null);
+  assert.equal(exported.querySelector('#reader-nav>.nav-head>strong').textContent,'목차');assert.ok(exported.querySelector('#reader-close'));assert.equal(exported.querySelector('[data-librememo-redundant-toc-title]'),null);
   // Without a source header, a chapter's heading must not become the title.
   title.parentElement.remove();a.r.documentSidebarUI.remove();a.r.setupDocumentSidebar();
-  assert.equal(tree.querySelector('[data-htmlmemo-redundant-toc-title]'),null);
+  assert.equal(tree.querySelector('[data-librememo-redundant-toc-title]'),null);
 });
 
 test('opening and exporting strip inline panel state while preserving the source TOC and scripts',()=>{
-  installDOM();const html='<html><head><style id="htmlmemo-doc-sidebar-style">[data-htmlmemo-sidebar-view=search]>h2{display:none}</style></head><body><nav id="reader-nav" data-htmlmemo-native-sidebar data-htmlmemo-sidebar-view="search"><section data-htmlmemo-doc-sidebar-ui data-htmlmemo-ui><h2>주석 목록</h2><button>문서 검색</button></section><h2 data-htmlmemo-redundant-toc-title>목차</h2><details open><summary>원래 트리</summary><a href="#chapter">첫 장</a></details></nav><main><h1 id="chapter">본문</h1></main><script>window.originalScript=true</script></body></html>';
+  installDOM();const html='<html><head><style id="librememo-doc-sidebar-style">[data-librememo-sidebar-view=search]>h2{display:none}</style></head><body><nav id="reader-nav" data-librememo-native-sidebar data-librememo-sidebar-view="search"><section data-librememo-doc-sidebar-ui data-librememo-ui><h2>주석 목록</h2><button>문서 검색</button></section><h2 data-librememo-redundant-toc-title>목차</h2><details open><summary>원래 트리</summary><a href="#chapter">첫 장</a></details></nav><main><h1 id="chapter">본문</h1></main><script>window.originalScript=true</script></body></html>';
   const metadata=parseHTML('<html><head></head><body></body></html>').metadata;
   for(const result of [parseHTML(html,{}, {allowScripts:true}).html,serializeHTML(documentFor(html),metadata)]){
-    const doc=documentFor(result);assert.equal(doc.querySelector('[data-htmlmemo-doc-sidebar-ui],#htmlmemo-doc-sidebar-style,[data-htmlmemo-native-sidebar],[data-htmlmemo-sidebar-view],[data-htmlmemo-redundant-toc-title]'),null);
+    const doc=documentFor(result);assert.equal(doc.querySelector('[data-librememo-doc-sidebar-ui],#librememo-doc-sidebar-style,[data-librememo-native-sidebar],[data-librememo-sidebar-view],[data-librememo-redundant-toc-title]'),null);
     assert.equal(doc.querySelector('#reader-nav h2').textContent,'목차');assert.equal(doc.querySelector('#reader-nav details').hasAttribute('open'),true);assert.match(result,/window.originalScript=true/);
   }
 });
@@ -753,7 +753,7 @@ test('sidebar distinguishes slide numbers and part/chapter/section prefixes whil
 
 test('outline navigation and long presses only rename after choosing the pencil, one title at a time',async()=>{
   installDOM();const a=sidebar();
-  const raw='<html><head></head><body><h1 id="c1" data-htmlmemo-anchor="n1">제1장 서론</h1><p data-htmlmemo-anchor="n2">서론 본문 문장입니다.</p><h2 id="c2" data-htmlmemo-anchor="n3">1.1 배경</h2><p data-htmlmemo-anchor="n4">배경 본문 문장입니다.</p></body></html>';
+  const raw='<html><head></head><body><h1 id="c1" data-librememo-anchor="n1">제1장 서론</h1><p data-librememo-anchor="n2">서론 본문 문장입니다.</p><h2 id="c2" data-librememo-anchor="n3">1.1 배경</h2><p data-librememo-anchor="n4">배경 본문 문장입니다.</p></body></html>';
   const parsed=parseHTML(raw),doc=documentFor(parsed.html);
   Object.setPrototypeOf(a.r,Reader.prototype);
   delete a.r.outline;
@@ -824,7 +824,7 @@ test('outline navigation and long presses only rename after choosing the pencil,
 test('embedded native TOC items can be edited without shifting textIndex offsets or altering exported source TOC',async()=>{
   installDOM();const a=sidebar();
   const manifest={format:'book-html-v1',volumes:[{book:'v1',label:'1권 입문',sections:[{key:'v0:s1',id:'s1',title:'첫 장',category:'제1부'}]}]};
-  const html=`<html><head></head><body><nav id="reader-nav"><div id="reader-tree"><details open><summary data-htmlmemo-anchor="n1">1권 입문</summary><details open><summary data-htmlmemo-anchor="n2">제1부</summary><a href="#v0%3As1" data-section="v0:s1" data-htmlmemo-anchor="n3">첫 장</a></details></details></div></nav><article id="reader-content" data-section="v0:s1"><h1 data-htmlmemo-anchor="n4">첫 장</h1><p data-htmlmemo-anchor="n5">본문 내용입니다.</p></article><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script><script id="book-volume-0" type="application/octet-stream">data</script><script>window.inflateBook=true;</script></body></html>`;
+  const html=`<html><head></head><body><nav id="reader-nav"><div id="reader-tree"><details open><summary data-librememo-anchor="n1">1권 입문</summary><details open><summary data-librememo-anchor="n2">제1부</summary><a href="#v0%3As1" data-section="v0:s1" data-librememo-anchor="n3">첫 장</a></details></details></div></nav><article id="reader-content" data-section="v0:s1"><h1 data-librememo-anchor="n4">첫 장</h1><p data-librememo-anchor="n5">본문 내용입니다.</p></article><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script><script id="book-volume-0" type="application/octet-stream">data</script><script>window.inflateBook=true;</script></body></html>`;
   const doc=documentFor(html),beforeIndex=textIndex(doc);
   Object.setPrototypeOf(a.r,Reader.prototype);
   a.r.doc=doc;a.r.tocResize={sidebar:doc.getElementById('reader-nav')};
@@ -846,7 +846,7 @@ test('embedded native TOC items can be edited without shifting textIndex offsets
   input.dispatchEvent(enter);
 
   assert.equal(link.textContent,'1장 사용자 수정 제목');
-  toggle.click();link.querySelector('[data-htmlmemo-toc-edit]').click();
+  toggle.click();link.querySelector('[data-librememo-toc-edit]').click();
   const renamedInput=link.querySelector('[data-outline-edit-input]');
   assert.equal(renamedInput.value,'1장 사용자 수정 제목','a renamed label remains editable');
   renamedInput.value='저장하지 않을 이름';
@@ -864,7 +864,7 @@ test('embedded native TOC items can be edited without shifting textIndex offsets
   const exported=documentFor(serializeHTML(doc,a.r.metadata));
   assert.equal(exported.querySelector('#reader-tree summary').textContent,'1권 입문','exported source DOM keeps original TOC text');
   assert.equal(exported.querySelector('#reader-tree a').textContent,'첫 장','exported source DOM keeps original chapter link text');
-  assert.equal(exported.querySelector('[data-htmlmemo-toc-original],[data-htmlmemo-toc-edit],[data-htmlmemo-toc-edited]'),null);
+  assert.equal(exported.querySelector('[data-librememo-toc-original],[data-librememo-toc-edit],[data-librememo-toc-edited]'),null);
 });
 
 test('office page documents do not render synthetic page headings in the main pane and sidebar clicks jump to the exact page section',()=>{
@@ -892,7 +892,7 @@ test('office page documents do not render synthetic page headings in the main pa
 
 test('YouTube outline timestamps take the subtitle time colour when the reader and app themes agree',()=>{
   const a=sidebar();const yt={...a.r,metadata:{...a.r.metadata,youtube:{videoId:'dQw4w9WgXcQ'}},outline:()=>[{node:'h',level:1,title:'1:40 Then what'}],doc:{documentElement:{}},resolvedReadingTheme:()=>'dark',readingTheme:()=>'dark'};
-  a.context.getComputedStyle=()=>({getPropertyValue:name=>name==='--htmlmemo-reader-muted'?' #a5adbc':''});
+  a.context.getComputedStyle=()=>({getPropertyValue:name=>name==='--librememo-reader-muted'?' #a5adbc':''});
   a.doc.documentElement.dataset.theme='dark';a.setReader(yt);a.open('outline');
   const panel=a.doc.querySelector('#sidebar');
   assert.equal(panel.hasAttribute('data-youtube-outline'),true);assert.equal(panel.style.getPropertyValue('--youtube-time'),'#a5adbc');

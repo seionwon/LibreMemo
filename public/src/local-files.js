@@ -40,7 +40,7 @@ async function hashLocalFile(file) {
       hashes[index]=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
     }
   }));
-  const prefix=new TextEncoder().encode('HTMLMemo local file v1:'+file.size+':');
+  const prefix=new TextEncoder().encode('LibreMemo local file v1:'+file.size+':');
   const joined=new Uint8Array(prefix.length+hashes.length*32);joined.set(prefix);
   hashes.forEach((hash,index)=>joined.set(hash,prefix.length+index*32));
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',joined));

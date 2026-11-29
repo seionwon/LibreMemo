@@ -42,7 +42,7 @@ export class UpdateController {
       if(existing)try{await registration.update();}catch{/* Offline: a previously prepared release can still be offered. */}
       const installed=await workerReady(registration.installing),worker=registration.waiting||installed||registration.active;
       if(!worker){this.state('current');return;}
-      const info=await request(worker,{type:'HTMLMEMO_UPDATE_INFO'},this.Channel);
+      const info=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel);
       if(!info.available){this.state('current');return;}
       this.offer={worker,info};
       this.state('available');
@@ -56,7 +56,7 @@ export class UpdateController {
     try{
       this.state('saving');await this.beforeUpdate();
       if(this.cancelled){this.state('deferred');return;}
-      this.state('applying');await request(worker,{type:'HTMLMEMO_UPDATE_APPLY',build:info.build},this.Channel);
+      this.state('applying');await request(worker,{type:'LIBREMEMO_UPDATE_APPLY',build:info.build},this.Channel);
       await controlledBy(service,worker);this.state('reloading');this.reload();
     }catch(error){this.state('error',error);}
     finally{this.busy=false;}

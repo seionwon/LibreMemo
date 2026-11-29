@@ -1,7 +1,7 @@
 const DEFAULT_APP = 'https://seionwon.github.io/LibreMemo/';
 const BUNDLED_APP = chrome.runtime.getURL('app/index.html');
 const appPath = url => url.pathname.replace(/\/index\.html$/, '/');
-const projectApp = url => url.protocol==='https:'&&url.host==='seionwon.github.io'&&['/LibreMemo/','/HTMLMemo/'].includes(appPath(url));
+const projectApp = url => url.protocol==='https:'&&url.host==='seionwon.github.io'&&appPath(url)==='/LibreMemo/';
 const jobs = new Map();
 let storageTail=Promise.resolve();
 const mutateStorage=fn=>{const result=storageTail.then(fn);storageTail=result.catch(()=>{});return result;};
@@ -45,7 +45,7 @@ async function captureTab(id) {
   try {
     await chrome.scripting.executeScript({target:{tabId:id},files:['capture.js']});
     const results=await chrome.scripting.executeScript({target:{tabId:id},func:async token=>{
-      return HTMLMemoCapture.captureDocument(document,{fetchResource:async url=>{
+      return LibreMemoCapture.captureDocument(document,{fetchResource:async url=>{
         if(url.startsWith('blob:')) {const response=await fetch(url);return {bytes:new Uint8Array(await response.arrayBuffer()),type:response.headers.get('content-type')};}
         const response=await chrome.runtime.sendMessage({action:'resource',captureId:token,url});
         if(response.error)throw new Error(response.error);
@@ -97,7 +97,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   dispatch(message,sender).then(result=>respond({result}),error=>respond({error:error.message}));return true;
 });
 async function registerBridge() {
-  await chrome.scripting.unregisterContentScripts({ids:['htmlmemo-custom']}).catch(()=>{});
+  await chrome.scripting.unregisterContentScripts({ids:['librememo-custom']}).catch(()=>{});
 }
 chrome.runtime.onInstalled.addListener(()=>registerBridge().catch(()=>{}));
 chrome.storage.onChanged.addListener(changes=>{if(changes.pwaUrl)registerBridge().catch(()=>{});});

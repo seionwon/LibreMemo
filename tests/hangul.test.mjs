@@ -16,7 +16,7 @@ test('rhwp reads each format with pages, exact Korean search text, shared highli
     assert.equal(parsed.nativeScroll,true);assert.equal(doc.querySelectorAll('.office-page').length,2);assert.equal(doc.querySelector('.office-page h2'),null);assert.deepEqual([...doc.querySelectorAll('.office-page')].map(n=>n.getAttribute('data-page-title')),['1쪽','2쪽']);
     assert.match(index.text,/검색하는 한국어 본문입니다/);assert.match(index.text,/표 안의 검색 본문/);assert.match(index.text,/두 번째 쪽의 본문과 북마크/);
     assert.ok([...doc.querySelectorAll('text')].every(n=>n.closest('[aria-hidden="true"]')),'vector glyphs do not repeat TTS');
-    const start=index.text.indexOf('한국어'),quote='한국어';assert.ok(wrapOffsets(doc,start,start+quote.length,{'data-htmlmemo-mark':'hangul'},'background:#ffaa0055',index).length);
+    const start=index.text.indexOf('한국어'),quote='한국어';assert.ok(wrapOffsets(doc,start,start+quote.length,{'data-librememo-mark':'hangul'},'background:#ffaa0055',index).length);
     const metadata={...parsed.metadata,annotations:[{id:'hangul',type:'highlight',color:'#ffaa00',opacity:.3,width:2,textAnchor:{start,end:start+quote.length,quote}}],bookmarks:[{id:'bookmark',title:'둘째 쪽',top:100,left:0}]};
     const shared=parseHTML(serializeHTML(doc,metadata),{},{includeMetadata:true});assert.deepEqual(shared.metadata.annotations,metadata.annotations);assert.equal(shared.metadata.bookmarks.length,1);assert.match(textIndex(documentFor(shared.html)).text,/검색하는 한국어 본문입니다/);
   }

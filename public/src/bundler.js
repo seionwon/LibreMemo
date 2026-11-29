@@ -52,5 +52,5 @@ export function standaloneHTML(assets) {
   html=html.replaceAll('src="./icons/icon.svg"','src="data:image/svg+xml;base64,'+btoa(String.fromCharCode(...assetBytes(app['icons/icon.svg'])))+'"');
   const json=JSON.stringify(assets).replace(/</g,'\\u003c');
   const script=(assetText(app['shared/capture.js'])+'\n'+bundleModules(app)).replace(/<\/script/gi,'<\\/script');
-  return html.replace('</body>',()=>'<script type="application/json" id="htmlmemo-package-assets">'+json+'</script>\n<script>'+script+'</script>\n</body>');
+  return html.replace('</body>',()=>'<script type="application/json" id="librememo-package-assets">'+json+'</script>\n<script>'+script+'</script>\n</body>');
 }

@@ -15,7 +15,7 @@ export function closeReadingLayoutPanel(reader){reader.layoutPanelClose?.();}
 export function toggleReadingLayoutPanel(reader,button){
   if(reader.layoutPanel){closeReadingLayoutPanel(reader);return;}
   const doc=button.ownerDocument,panel=doc.createElement('div');
-  panel.className='reading-layout-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',t('보기 설정'));panel.setAttribute('data-htmlmemo-ui','');
+  panel.className='reading-layout-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-label',t('보기 설정'));panel.setAttribute('data-librememo-ui','');
   const heading=text=>{const node=doc.createElement('h3');node.textContent=text;return node;};
   const row=(text,control)=>{const label=doc.createElement('label');const name=doc.createElement('span');name.textContent=text;label.append(name,control);return label;};
   const range=(key,low,high,step,unit)=>{
@@ -70,7 +70,7 @@ export function syncAutoScrollBar(reader){
   if(!running){reader.autoScrollBar?.remove();reader.autoScrollBar=null;return null;}
   let bar=reader.autoScrollBar;const doc=reader.host.ownerDocument;
   if(!bar||!bar.isConnected){
-    bar=doc.createElement('div');bar.className='auto-scroll-bar';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label',t('자동 스크롤'));bar.setAttribute('data-htmlmemo-ui','');
+    bar=doc.createElement('div');bar.className='auto-scroll-bar';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label',t('자동 스크롤'));bar.setAttribute('data-librememo-ui','');
     const button=(action,label)=>{const node=doc.createElement('button');node.type='button';node.dataset.auto=action;node.setAttribute('aria-label',label);node.title=label;return node;};
     const toggle=button('toggle',t('일시정지')),slower=button('slower',t('느리게')),faster=button('faster',t('빠르게')),stop=button('stop',t('자동 스크롤 끝내기')),state=doc.createElement('span'),speed=doc.createElement('output');
     state.className='auto-scroll-state';speed.className='auto-scroll-speed';speed.setAttribute('aria-label',t('자동 스크롤 속도'));
@@ -106,7 +106,7 @@ export function closeEbookNote(reader){reader.noteCard?.remove();reader.noteCard
 export function openEbookNote(reader,{hash,text}){
   closeEbookNote(reader);
   const doc=reader.host.ownerDocument,card=doc.createElement('div'),body=doc.createElement('p'),actions=doc.createElement('div'),close=doc.createElement('button'),open=doc.createElement('button');
-  card.className='ebook-note-card';card.setAttribute('role','dialog');card.setAttribute('aria-label',t('주석 내용'));card.setAttribute('data-htmlmemo-ui','');
+  card.className='ebook-note-card';card.setAttribute('role','dialog');card.setAttribute('aria-label',t('주석 내용'));card.setAttribute('data-librememo-ui','');
   body.textContent=text;close.type=open.type='button';close.textContent=t('닫기');open.textContent=t('본문에서 보기');
   close.onclick=()=>closeEbookNote(reader);open.onclick=()=>{closeEbookNote(reader);reader.linkHistory||=[];reader.linkHistory.push({top:reader.scrollTop,left:reader.scrollLeft});reader.jumpToHash(hash);reader.updateReadingControls();};
   actions.append(open,close);card.append(body,actions);reader.host.append(card);reader.noteCard=card;close.focus();

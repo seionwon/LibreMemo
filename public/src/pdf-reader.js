@@ -48,9 +48,9 @@ export class PdfReader{
     const first=await this.pdf.getPage(1),viewport=first.getViewport({scale:SCALE});this.defaultSize={width:viewport.width,height:viewport.height};this.sizes.set(1,this.defaultSize);
     this.tops=new Float64Array(this.count+1);this.relayout();
     this.reader.metadata.viewport.width=this.width*this.scale;this.reader.metadata.pdf={version:1,pages:this.count};
-    this.root=this.doc.getElementById('htmlmemo-pdf-pages');this.root.removeAttribute('data-tts-root');
-    this.root.removeAttribute('data-htmlmemo-anchor');this.relayout();
-    const style=this.doc.createElement('style');style.id='htmlmemo-pdf-style';style.textContent=PDF_STYLE;this.doc.head.append(style);
+    this.root=this.doc.getElementById('librememo-pdf-pages');this.root.removeAttribute('data-tts-root');
+    this.root.removeAttribute('data-librememo-anchor');this.relayout();
+    const style=this.doc.createElement('style');style.id='librememo-pdf-style';style.textContent=PDF_STYLE;this.doc.head.append(style);
     this.doc.body.style.width=this.width*this.scale+'px';
     this.entries=await this.readOutline();this.applyOutlineEdits();
     const position=this.reader.metadata.view.pdfPosition,page=clamp(Number(position?.page)||1,1,this.count);
@@ -117,8 +117,8 @@ export class PdfReader{
   async ensure(page){
     if(this.disposed||page<1||page>this.count)return null;
     let slot=this.slots.get(page);if(slot)return slot.ready;
-    const node=this.doc.createElement('section');node.id='pdf-page-'+page;node.className='htmlmemo-pdf-page';node.dataset.pdfPage=page;node.dataset.htmlmemoAnchor='n'+page;node.setAttribute('aria-label',pageTitle(page));
-    const inner=this.doc.createElement('div');inner.className='htmlmemo-pdf-page-inner';node.append(inner);this.root.append(node);
+    const node=this.doc.createElement('section');node.id='pdf-page-'+page;node.className='librememo-pdf-page';node.dataset.pdfPage=page;node.dataset.librememoAnchor='n'+page;node.setAttribute('aria-label',pageTitle(page));
+    const inner=this.doc.createElement('div');inner.className='librememo-pdf-page-inner';node.append(inner);this.root.append(node);
     slot={page,node,inner,controller:new AbortController(),used:performance.now()};slot.image=new PdfPageImage(inner,{publishImage:false});this.slots.set(page,slot);this.place(slot);
     slot.ready=(async()=>{
       const pdfPage=await this.pdf.getPage(page);if(this.disposed||slot.controller.signal.aborted)return null;slot.pdfPage=pdfPage;
@@ -138,7 +138,7 @@ export class PdfReader{
     for(const item of annotations){if(item.subtype!=='Link'||!Array.isArray(item.rect))continue;const [x1,y1]=viewport.convertToViewportPoint(item.rect[0],item.rect[1]),[x2,y2]=viewport.convertToViewportPoint(item.rect[2],item.rect[3]);const a=this.doc.createElement('a');
       if(item.dest){a.href='#pdf-destination';a.addEventListener('click',event=>{event.preventDefault();event.stopImmediatePropagation();void this.navigateDestination(item.dest,true).catch(error=>this.reader.callbacks.onError?.(error));},true);}
       else{try{const url=new URL(item.url);if(!['https:','http:','mailto:','tel:'].includes(url.protocol)||url.username||url.password)continue;a.href=url.href;}catch{continue;}}
-      a.className='htmlmemo-pdf-link';a.setAttribute('aria-label',item.title||t('문서 링크'));Object.assign(a.style,{left:Math.min(x1,x2)+'px',top:Math.min(y1,y2)+'px',width:Math.abs(x2-x1)+'px',height:Math.abs(y2-y1)+'px'});slot.inner.append(a);
+      a.className='librememo-pdf-link';a.setAttribute('aria-label',item.title||t('문서 링크'));Object.assign(a.style,{left:Math.min(x1,x2)+'px',top:Math.min(y1,y2)+'px',width:Math.abs(x2-x1)+'px',height:Math.abs(y2-y1)+'px'});slot.inner.append(a);
     }
   }
   pixelRatio(){return this.reader.host.ownerDocument.defaultView.devicePixelRatio||1;}
@@ -177,7 +177,7 @@ export class PdfReader{
     if(slot.detailPainting||pdfRasterCovers(slot.detail?.raster,region,density))return;
     const key=[region.left,region.top,region.width,region.height,region.rasterZoom,pixelRatio].join(':');
     if(slot.detailFailed===key)return;
-    if(!slot.detail){const layer=this.doc.createElement('div');layer.className='htmlmemo-pdf-detail';slot.inner.append(layer);slot.detail=new PdfPageImage(layer,{retainCanvas:false});}
+    if(!slot.detail){const layer=this.doc.createElement('div');layer.className='librememo-pdf-detail';slot.inner.append(layer);slot.detail=new PdfPageImage(layer,{retainCanvas:false});}
     const image=slot.detail,controller=new AbortController();slot.detailController=controller;slot.detailPainting=true;
     const signal=AbortSignal.any([slot.controller.signal,controller.signal]);let refresh=true;
     void renderPdfPageImage({doc:this.pdf,pageNumber:slot.page,width:size.width,sliceLeft:region.left/size.width,sliceRight:(region.left+region.width)/size.width,sliceTop:region.top/size.height,sliceBottom:(region.top+region.height)/size.height,rasterZoom:region.rasterZoom,pixelRatio,maxPixels:PDF_DETAIL_PIXELS,preview:false,priority:()=>this.pagePriority(slot),signal,image,renderOptions:()=>({annotationMode:this.pdfjs.AnnotationMode.ENABLE}),waitForIdle:async()=>{},onSize:()=>{}}).catch(error=>{
@@ -282,12 +282,12 @@ export class PdfReader{
   renderTextMarks(){
     if(this.disposed)return;
     for(const slot of this.slots.values()){
-      slot.marks?.remove();const layer=svg(this.doc,'svg',{class:'htmlmemo-pdf-marks',viewBox:'0 0 '+this.size(slot.page).width+' '+this.size(slot.page).height,'data-htmlmemo-ui':''}),hItems=[];slot.marks=layer;
+      slot.marks?.remove();const layer=svg(this.doc,'svg',{class:'librememo-pdf-marks',viewBox:'0 0 '+this.size(slot.page).width+' '+this.size(slot.page).height,'data-librememo-ui':''}),hItems=[];slot.marks=layer;
       for(const a of this.reader.metadata.annotations){if(!TEXT_TOOLS.includes(a.type)||!a.pdfRects)continue;
         for(const rect of a.pdfRects){if(rect.page!==slot.page)continue;const width=this.size(slot.page).width,height=this.size(slot.page).height,x=rect.x*width,y=rect.y*height,w=rect.w*width,h=rect.h*height;
-          const group=svg(this.doc,'g',{'data-htmlmemo-id':a.id,'data-htmlmemo-pdf-mark':''});
+          const group=svg(this.doc,'g',{'data-librememo-id':a.id,'data-librememo-pdf-mark':''});
           if(a.type==='highlight'){const node=svg(this.doc,'rect',{x,y,width:w,height:h,fill:a.color,opacity:a.opacity,'pointer-events':'all'});group.append(node);hItems.push({node,x,y,w,h});}
-          else{const lineY=y+h*(a.type==='strike'?.55:.88);group.append(svg(this.doc,'path',{d:`M${x} ${lineY}h${w}`,fill:'none',stroke:a.color,'stroke-width':a.width,'pointer-events':'stroke'}));group.append(svg(this.doc,'path',{d:`M${x} ${lineY}h${w}`,fill:'none',stroke:'transparent','stroke-width':Math.max(a.width,12/(this.reader.zoom*this.scale)),'data-htmlmemo-hit':a.id,'pointer-events':'stroke'}));}
+          else{const lineY=y+h*(a.type==='strike'?.55:.88);group.append(svg(this.doc,'path',{d:`M${x} ${lineY}h${w}`,fill:'none',stroke:a.color,'stroke-width':a.width,'pointer-events':'stroke'}));group.append(svg(this.doc,'path',{d:`M${x} ${lineY}h${w}`,fill:'none',stroke:'transparent','stroke-width':Math.max(a.width,12/(this.reader.zoom*this.scale)),'data-librememo-hit':a.id,'pointer-events':'stroke'}));}
           layer.append(group);
         }
       }
@@ -366,7 +366,7 @@ export class PdfReader{
     r.searchResults=matches.map(match=>({...match,quote:pageTitle(match.page)+' · '+match.before+match.text+match.after}));
     if(move&&r.searchResults.length)await this.nextSearch(1);else r.callbacks.onSearchChange?.(r);return r.searchResults;
   }
-  clearSearch(){for(const node of this.doc.querySelectorAll('[data-htmlmemo-pdf-search]'))node.remove();}
+  clearSearch(){for(const node of this.doc.querySelectorAll('[data-librememo-pdf-search]'))node.remove();}
   async searchWhole(query,isCurrent,onProgress=()=>{}){
     this.wholeAbort?.abort();this.wholeAbort=new AbortController();const signal=this.wholeAbort.signal;let progress;
     if(!query.trim())return [];
@@ -379,15 +379,15 @@ export class PdfReader{
   async jumpWhole(match){
     const signal=this.wholeAbort?.signal||new AbortController().signal,generation=this.wholeAbort;if(!await this.go(match.page))return false;const jump=this.jumpVersion;if(this.disposed||signal.aborted||generation!==this.wholeAbort)return false;
     const [located]=await this.searchEngine.locate([match],signal);if(this.disposed||signal.aborted||generation!==this.wholeAbort||jump!==this.jumpVersion)return false;
-    for(const old of this.doc.querySelectorAll('[data-htmlmemo-pdf-book-search]'))old.remove();
-    const slot=this.slots.get(match.page),size=this.size(match.page),layer=svg(this.doc,'svg',{class:'htmlmemo-pdf-marks',viewBox:'0 0 '+size.width+' '+size.height,'data-htmlmemo-ui':'','data-htmlmemo-pdf-book-search':''});
+    for(const old of this.doc.querySelectorAll('[data-librememo-pdf-book-search]'))old.remove();
+    const slot=this.slots.get(match.page),size=this.size(match.page),layer=svg(this.doc,'svg',{class:'librememo-pdf-marks',viewBox:'0 0 '+size.width+' '+size.height,'data-librememo-ui':'','data-librememo-pdf-book-search':''});
     for(const b of located?.rects||[])layer.append(svg(this.doc,'rect',{x:b.x*size.width,y:b.y*size.height,width:b.w*size.width,height:b.h*size.height,fill:'#f0a85b80',stroke:'#df9057','stroke-width':1,'pointer-events':'none'}));slot.inner.append(layer);if(located?.rects?.length)this.seek(match.page,Math.max(0,located.rects[0].y-.3));return true;
   }
   async nextSearch(direction){
     const r=this.reader;if(!r.searchResults.length)return false;const position=clamp(r.searchPosition+direction,0,r.searchResults.length-1);if(position===r.searchPosition)return false;r.searchPosition=position;r.callbacks.onSearchChange?.(r);
     const match=r.searchResults[position],generation=this.searchGeneration;if(!await this.go(match.page,0))return false;const jump=this.jumpVersion;if(this.disposed||generation!==this.searchGeneration||r.searchPosition!==position)return false;
     const located=await this.searchEngine.locate([match],this.searchAbort.signal);if(this.disposed||generation!==this.searchGeneration||r.searchPosition!==position||jump!==this.jumpVersion)return false;const rects=located[0]?.rects||[];this.clearSearch();const slot=this.slots.get(match.page),size=this.size(match.page);
-    const layer=svg(this.doc,'svg',{class:'htmlmemo-pdf-marks',viewBox:'0 0 '+size.width+' '+size.height,'data-htmlmemo-ui':'','data-htmlmemo-pdf-search':''});for(const b of rects)layer.append(svg(this.doc,'rect',{x:b.x*size.width,y:b.y*size.height,width:b.w*size.width,height:b.h*size.height,fill:'#f0a85b80',stroke:'#df9057','stroke-width':1,'pointer-events':'none'}));slot.inner.append(layer);if(rects.length)this.seek(match.page,Math.max(0,rects[0].y-.3));return true;
+    const layer=svg(this.doc,'svg',{class:'librememo-pdf-marks',viewBox:'0 0 '+size.width+' '+size.height,'data-librememo-ui':'','data-librememo-pdf-search':''});for(const b of rects)layer.append(svg(this.doc,'rect',{x:b.x*size.width,y:b.y*size.height,width:b.w*size.width,height:b.h*size.height,fill:'#f0a85b80',stroke:'#df9057','stroke-width':1,'pointer-events':'none'}));slot.inner.append(layer);if(rects.length)this.seek(match.page,Math.max(0,rects[0].y-.3));return true;
   }
   setSpeechRoot(page){const slot=this.slots.get(page);if(!slot?.text)return;this.speechRoot?.removeAttribute('data-tts-root');this.speechRoot=slot.text;this.speechRoot.setAttribute('data-tts-root','');}
   async prepareSpeech(){
@@ -404,15 +404,15 @@ export class PdfReader{
 }
 
 const PDF_STYLE=`
-html,body{margin:0;padding:0;min-height:100%;background:var(--htmlmemo-reader-panel,#f6f8fa);color:var(--htmlmemo-reader-ink,#1f2328);font:16px system-ui;overflow-anchor:none!important}
-#htmlmemo-pdf-pages{position:relative;margin:0;padding:0;overflow:hidden}
-.htmlmemo-pdf-page{position:absolute;left:0;margin:0;padding:0;background:white;contain:layout style;overflow:hidden;box-shadow:0 1px 3px #0002}
-.htmlmemo-pdf-page-inner{position:relative;transform-origin:0 0}
-.htmlmemo-pdf-detail{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
-.htmlmemo-pdf-link{position:absolute;z-index:4;background:transparent;cursor:pointer}.htmlmemo-pdf-link:hover{background:#6f9eff18}.htmlmemo-pdf-link:focus-visible{outline:2px solid #557bba}
-.htmlmemo-pdf-marks{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
-html[data-htmlmemo-picking] [data-htmlmemo-pdf-mark]{cursor:pointer!important}html:not([data-htmlmemo-picking]) [data-htmlmemo-pdf-mark],html:not([data-htmlmemo-picking]) [data-htmlmemo-pdf-mark] *{pointer-events:none!important}
-html[data-htmlmemo-moving] .htmlmemo-pdf-marks *{pointer-events:none!important}
+html,body{margin:0;padding:0;min-height:100%;background:var(--librememo-reader-panel,#f6f8fa);color:var(--librememo-reader-ink,#1f2328);font:16px system-ui;overflow-anchor:none!important}
+#librememo-pdf-pages{position:relative;margin:0;padding:0;overflow:hidden}
+.librememo-pdf-page{position:absolute;left:0;margin:0;padding:0;background:white;contain:layout style;overflow:hidden;box-shadow:0 1px 3px #0002}
+.librememo-pdf-page-inner{position:relative;transform-origin:0 0}
+.librememo-pdf-detail{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.librememo-pdf-link{position:absolute;z-index:4;background:transparent;cursor:pointer}.librememo-pdf-link:hover{background:#6f9eff18}.librememo-pdf-link:focus-visible{outline:2px solid #557bba}
+.librememo-pdf-marks{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}
+html[data-librememo-picking] [data-librememo-pdf-mark]{cursor:pointer!important}html:not([data-librememo-picking]) [data-librememo-pdf-mark],html:not([data-librememo-picking]) [data-librememo-pdf-mark] *{pointer-events:none!important}
+html[data-librememo-moving] .librememo-pdf-marks *{pointer-events:none!important}
 .textLayer{position:absolute;inset:0;text-align:initial;line-height:1;text-size-adjust:none;forced-color-adjust:none;transform-origin:0 0;caret-color:CanvasText;z-index:2;--min-font-size:1;--text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));--min-font-size-inv:calc(1 / var(--min-font-size))}
 .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0}
 .textLayer> :not(.markedContent),.textLayer .markedContent span:not(.markedContent){z-index:1;--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}

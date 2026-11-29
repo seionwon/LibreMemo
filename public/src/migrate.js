@@ -157,7 +157,7 @@ export function locateElement(doc, root, target) {
   }
   let best = null;
   for (const element of root.querySelectorAll(target.tag)) {
-    if (element.closest('[data-htmlmemo-ui]')) continue;
+    if (element.closest('[data-librememo-ui]')) continue;
     const text = drawingTargetQuote(doc, element);
     let score;
     if (!target.quote) score = !text && pathDistance(element) === 0 ? 1 : 0;
@@ -360,8 +360,8 @@ export async function migrateAnnotations({annotations = [], bookmarks = [], outl
   if (outlineEdits.length) {
     const doc = probe.doc;
     if (!newBook && !index) await view(null);
-    const tocRoot = doc.querySelector('#reader-nav,[data-htmlmemo-native-sidebar],[data-htmlmemo-toc-sidebar],aside,nav,[role="navigation"],.toc,#toc,.sidebar,#sidebar');
-    const tocNodes = tocRoot ? [...tocRoot.querySelectorAll('a[href],summary,button,[role="button"],[role="treeitem"],[data-section],[data-key],.toc-header,.toc-title,.toc-cat,.group-header,.section-header,li')].filter(n => !n.closest('[data-htmlmemo-ui]') && n.textContent.trim() && (n.localName !== 'li' || !n.querySelector('a,summary,button,ul,ol,details'))) : [];
+    const tocRoot = doc.querySelector('#reader-nav,[data-librememo-native-sidebar],[data-librememo-toc-sidebar],aside,nav,[role="navigation"],.toc,#toc,.sidebar,#sidebar');
+    const tocNodes = tocRoot ? [...tocRoot.querySelectorAll('a[href],summary,button,[role="button"],[role="treeitem"],[data-section],[data-key],.toc-header,.toc-title,.toc-cat,.group-header,.section-header,li')].filter(n => !n.closest('[data-librememo-ui]') && n.textContent.trim() && (n.localName !== 'li' || !n.querySelector('a,summary,button,ul,ol,details'))) : [];
     const tocNodeTitle = node => String(node?.textContent || '').replace(/\s+/g, ' ').trim();
     const tocNodePath = node => {
       const path = [];
@@ -380,7 +380,7 @@ export async function migrateAnnotations({annotations = [], bookmarks = [], outl
       if (pages.length) return pages.map((node, idx) => ({node, level: 1, originalTitle: node.getAttribute('data-page-title') || node.querySelector(':scope > h1,:scope > h2,:scope > h3')?.textContent.trim() || `${idx + 1}쪽`, index: idx}));
       const ebook = [...(doc.querySelector('template[data-ebook-outline]')?.content.querySelectorAll('a[href]') || [])].map(a => ({node: doc.getElementById(a.getAttribute('href').slice(1)), level: Math.max(1, Math.min(16, Number(a.dataset.level) || 1)), originalTitle: a.textContent.trim()})).filter(e => e.node && e.originalTitle).map((e, idx) => ({...e, index: idx}));
       if (ebook.length) return ebook;
-      return [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(n => n.textContent.trim() && !n.closest('[data-htmlmemo-ui]')).map((node, idx) => ({node, level: Number(node.localName[1]), originalTitle: String(node.textContent || '').replace(/\s+/g, ' ').trim(), index: idx}));
+      return [...doc.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(n => n.textContent.trim() && !n.closest('[data-librememo-ui]')).map((node, idx) => ({node, level: Number(node.localName[1]), originalTitle: String(node.textContent || '').replace(/\s+/g, ' ').trim(), index: idx}));
     })();
     for (const edit of outlineEdits) {
       if (newBook) {
@@ -393,7 +393,7 @@ export async function migrateAnnotations({annotations = [], bookmarks = [], outl
           const matchedNode = tocNodes.find(n => (n.getAttribute('href') || '').trim() === next.href || n.dataset?.section === sec.key || n.dataset?.key === sec.key || tocNodeTitle(n) === sec.title);
           if (matchedNode) {
             next.index = tocNodes.indexOf(matchedNode);
-            const a = matchedNode.getAttribute('data-htmlmemo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
+            const a = matchedNode.getAttribute('data-librememo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
             const bp = tocNodePath(matchedNode); if (bp.length) next.bookPath = bp;
           }
           movedOutlineEdits.push(next); outlineReport[status]++; continue;
@@ -406,7 +406,7 @@ export async function migrateAnnotations({annotations = [], bookmarks = [], outl
           if (matchedNode) {
             const next = structuredClone(edit), status = exactPath || exactTitle ? 'same' : 'changed';
             next.originalTitle = tocNodeTitle(matchedNode); next.index = tocNodes.indexOf(matchedNode);
-            const a = matchedNode.getAttribute('data-htmlmemo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
+            const a = matchedNode.getAttribute('data-librememo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
             const bp = tocNodePath(matchedNode); if (bp.length) next.bookPath = bp;
             movedOutlineEdits.push(next); outlineReport[status]++; continue;
           }
@@ -420,7 +420,7 @@ export async function migrateAnnotations({annotations = [], bookmarks = [], outl
         if (matchedNode) {
           const next = structuredClone(edit);
           next.originalTitle = tocNodeTitle(matchedNode); next.index = tocNodes.indexOf(matchedNode);
-          const a = matchedNode.getAttribute('data-htmlmemo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
+          const a = matchedNode.getAttribute('data-librememo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
           const href = (matchedNode.getAttribute('href') || '').trim(); if (href) next.href = href;
           const bp = tocNodePath(matchedNode); if (bp.length) next.bookPath = bp;
           movedOutlineEdits.push(next); outlineReport[status]++; continue;
@@ -449,7 +449,7 @@ export async function migrateAnnotations({annotations = [], bookmarks = [], outl
         if (matched) {
           const next = structuredClone(edit);
           next.originalTitle = matched.originalTitle; next.index = matched.index; next.level = matched.level; next.sourceKind = 'heading';
-          const a = matched.node?.getAttribute?.('data-htmlmemo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
+          const a = matched.node?.getAttribute?.('data-librememo-anchor'); if (/^(body|n\d+|js\d+)$/.test(a || '')) next.anchor = a; else delete next.anchor;
           if (matched.node?.id) next.href = '#' + matched.node.id; else delete next.href;
           if (index && matched.node) {
             const nodes = index.nodes.filter(n => matched.node.contains(n.node));

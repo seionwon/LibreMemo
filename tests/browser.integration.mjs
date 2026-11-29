@@ -28,8 +28,8 @@ async function verifyLoadedSearchEnds(page,doc,prefix,total,click,screenshotName
   const enter=async shift=>{await page.evaluate(`${doc}.querySelector('#${prefix}document-search').focus()`);await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,modifiers:shift?8:0,text:'\r',unmodifiedText:'\r'});await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});};
   assert.deepEqual(await state(),expected(1));await click('#'+prefix+'search-prev');await enter(true);assert.deepEqual(await state(),expected(1));
   for(let position=2;position<=total;position++){await click('#'+prefix+'search-next');assert.deepEqual(await state(),expected(position));}
-  const mark=await page.evaluate(`(()=>{const d=${doc},m=d.querySelector('[data-htmlmemo-search]');return {text:m?.textContent,top:m?.getBoundingClientRect().top};})()`);
-  await click('#'+prefix+'search-next');await enter(false);assert.deepEqual(await state(),expected(total));assert.deepEqual(await page.evaluate(`(()=>{const d=${doc},m=d.querySelector('[data-htmlmemo-search]');return {text:m?.textContent,top:m?.getBoundingClientRect().top};})()`),mark);
+  const mark=await page.evaluate(`(()=>{const d=${doc},m=d.querySelector('[data-librememo-search]');return {text:m?.textContent,top:m?.getBoundingClientRect().top};})()`);
+  await click('#'+prefix+'search-next');await enter(false);assert.deepEqual(await state(),expected(total));assert.deepEqual(await page.evaluate(`(()=>{const d=${doc},m=d.querySelector('[data-librememo-search]');return {text:m?.textContent,top:m?.getBoundingClientRect().top};})()`),mark);
   await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/sidebar-views-search-end-${screenshotName}.png`),await page.screenshot());
   for(let position=total-1;position>=1;position--){await click('#'+prefix+'search-prev');assert.deepEqual(await state(),expected(position));}
   await enter(true);assert.deepEqual(await state(),expected(1));
@@ -41,13 +41,13 @@ async function verifyLoadedSearchEnds(page,doc,prefix,total,click,screenshotName
     await page.evaluate(`${doc}.querySelector('#${prefix}search-clear').focus()`);
     for(const type of ['keyDown','keyUp'])await page.send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13,...(type==='keyDown'?{text:'\r',unmodifiedText:'\r'}:{})});
   }else await click('#'+prefix+'search-clear');
-  const cleared=()=>page.evaluate(`(()=>{const d=${doc},i=d.querySelector('#${prefix}document-search');return {query:i.value,focused:d.activeElement===i,hidden:d.querySelector('#${prefix}search-clear').hidden,results:d.querySelectorAll('[data-search-index]').length,count:d.querySelector('#${prefix}search-count').textContent,prev:d.querySelector('#${prefix}search-prev').disabled,next:d.querySelector('#${prefix}search-next').disabled,mark:!!${readerDoc}.querySelector('[data-htmlmemo-search]:not([data-htmlmemo-book-search-hit])'),whole:d.querySelector('#book-search')?.value??null};})()`);
+  const cleared=()=>page.evaluate(`(()=>{const d=${doc},i=d.querySelector('#${prefix}document-search');return {query:i.value,focused:d.activeElement===i,hidden:d.querySelector('#${prefix}search-clear').hidden,results:d.querySelectorAll('[data-search-index]').length,count:d.querySelector('#${prefix}search-count').textContent,prev:d.querySelector('#${prefix}search-prev').disabled,next:d.querySelector('#${prefix}search-next').disabled,mark:!!${readerDoc}.querySelector('[data-librememo-search]:not([data-librememo-book-search-hit])'),whole:d.querySelector('#book-search')?.value??null};})()`);
   assert.deepEqual(await cleared(),{query:'',focused:true,hidden:true,results:0,count:'검색어를 입력하세요.',prev:true,next:true,mark:false,whole});
   await writeFile(join(root,`test-results/sidebar-views-search-cleared-${screenshotName}.png`),await page.screenshot());
   await page.evaluate(`(()=>{const i=${doc}.querySelector('#${prefix}document-search');i.value=${JSON.stringify(query)};i.dispatchEvent(new Event('input',{bubbles:true}));})()`);await page.waitFor(`${doc}.querySelector('#${prefix}search-count').textContent===${JSON.stringify(`1 / ${total}개 결과`)}`);assert.deepEqual(await state(),expected(1));
 }
 test('real Chrome: MHTML import restores a Chrome archive, saves notes and exports self-contained HTML',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-mhtml-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-mhtml-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder),requests=[];
   const site=createHTTPServer((request,response)=>{
     requests.push(request.url);
@@ -63,7 +63,7 @@ test('real Chrome: MHTML import restores a Chrome archive, saves notes and expor
     const sourceURL=`http://127.0.0.1:${site.address().port}/article.html`;
     await page.navigate(sourceURL);await page.waitFor('document.querySelector("#photo")?.complete&&document.querySelector("#photo").naturalWidth===48&&document.querySelector("iframe")?.contentDocument.querySelector("#child")&&getComputedStyle(document.querySelector("#target")).color==="rgb(22, 40, 62)"');
     const {data:raw}=await page.send('Page.captureSnapshot',{format:'mhtml'});assert.match(raw,/multipart\/related/);const requestCount=requests.length;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),handle=await root.getFileHandle('Chrome.mhtml',{create:true}),writer=await handle.createWritable();await writer.write(${JSON.stringify(raw)});await writer.close();window.showOpenFilePicker=async options=>{window.mhtmlPickerOptions=options;return [handle];};})()`);
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready=frame+'?.style.visibility==="visible"&&!document.querySelector(".tab-dirty:not([hidden])")';
     const verify=async()=>{
@@ -78,7 +78,7 @@ test('real Chrome: MHTML import restores a Chrome archive, saves notes and expor
       const {targetInfos}=await page.send('Target.getTargets'),outOfProcess=targetInfos.some(target=>target.type==='iframe'&&target.targetId===node.frameId);
       const sessionId=outOfProcess?(await page.send('Target.attachToTarget',{targetId:node.frameId,flatten:true})).sessionId:undefined;
       try{
-        const {executionContextId}=await page.send('Page.createIsolatedWorld',{frameId:node.frameId,worldName:'htmlmemo-mhtml-verification'},sessionId);
+        const {executionContextId}=await page.send('Page.createIsolatedWorld',{frameId:node.frameId,worldName:'librememo-mhtml-verification'},sessionId);
         const {result,exceptionDetails}=await page.send('Runtime.evaluate',{contextId:executionContextId,expression:'({text:document.body.innerText,color:getComputedStyle(document.querySelector("#child")).color,image:document.querySelector("img").naturalWidth,isolated:(()=>{try{return !parent.document}catch{return true}})()})',returnByValue:true},sessionId);
         assert.equal(exceptionDetails,undefined);assert.match(result.value.text,/Saved frame/);assert.equal(result.value.color,'rgb(22, 40, 62)');assert.equal(result.value.image,48);assert.equal(result.value.isolated,true);
       }finally{if(sessionId)await page.send('Target.detachFromTarget',{sessionId});}
@@ -107,11 +107,11 @@ test('real Chrome: MHTML import restores a Chrome archive, saves notes and expor
   finally{await chrome?.close();await Promise.all([new Promise(resolve=>server.close(resolve)),new Promise(resolve=>site.close(resolve))]);await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: duplicate HTML import offers cancel, fresh annotations or existing notes',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-duplicate-import-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-duplicate-import-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const raw=await page.evaluate(`(async()=>{const {parseHTML,serializeHTML}=await import('./src/document.js');const parsed=parseHTML('<html lang="ko"><head><title>중복 가져오기 검증</title><style>body{margin:0;padding:32px;font:18px/1.6 system-ui}#target{height:160px}</style></head><body><h1>중복 가져오기 검증</h1><p id="target">기존 주석은 보존하고 새로운 주석은 별도 문서에 남깁니다.</p></body></html>',{}, {allowScripts:true});parsed.metadata.annotations=[{id:'original-note',type:'note',text:'기존 주석을 보존합니다',color:'#334155',width:3,opacity:1,points:[{x:20,y:70}]}];parsed.metadata.bookmarks=[{id:'original-bookmark',title:'기존 북마크',top:0,left:0}];const html=serializeHTML(new DOMParser().parseFromString(parsed.html,'text/html'),parsed.metadata),root=await navigator.storage.getDirectory(),handle=await root.getFileHandle('duplicate.html',{create:true}),writer=await handle.createWritable();await writer.write(html);await writer.close();window.showOpenFilePicker=async()=>[handle];return html;})()`);
     const ready='document.querySelector(".document-host:not([hidden]) iframe")?.style.visibility==="visible"&&!document.querySelector(".tab-dirty:not([hidden])")';
@@ -144,7 +144,7 @@ test('real Chrome: duplicate HTML import offers cancel, fresh annotations or exi
     await page.evaluate(`document.querySelector('#duplicate-import-target').value=${JSON.stringify(original.id)}`);await page.click('[data-duplicate-import] [value=existing]');await page.waitFor(originalReady);assert.equal(await page.evaluate('document.querySelector(".tab.document.active").dataset.tab'),originalTab);
     await page.click('.tab.document.active .tab-close');await page.waitFor('document.querySelectorAll(".tab.document").length===1');await input();await page.waitFor(dialog);
     await page.evaluate(`document.querySelector('#duplicate-import-target').value=${JSON.stringify(original.id)}`);await page.click('[data-duplicate-import] [value=existing]');await page.waitFor('document.querySelectorAll(".tab.document").length===2&&'+ready);assert.deepEqual((await state()).find(r=>r.id===original.id),original);
-    await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');await page.waitFor('document.querySelector(".mstts-player")');
+    await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');await page.waitFor('document.querySelector(".mstts-player")');
     await input();await page.waitFor(dialog);await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.waitFor('!document.querySelector("#dialog").open');assert.equal((await state()).length,2);assert.equal(await page.evaluate('!!document.querySelector(".mstts-player")'),true);await page.click('.mstts-player [aria-label="플레이어 닫기"]');
     await page.navigate(url);await page.waitFor('document.querySelectorAll("[data-open]").length===2');await input();await page.waitFor(dialog);await page.evaluate(`document.querySelector('#duplicate-import-target').value=${JSON.stringify(original.id)}`);await page.click('[data-duplicate-import] [value=existing]');await page.waitFor(ready);assert.deepEqual((await state()).find(r=>r.id===original.id),original);
     assert.equal(await page.evaluate(`(async()=>{return (await(await(await navigator.storage.getDirectory()).getFileHandle('duplicate.html')).getFile()).text();})()`),raw,'no import choice overwrites the source file');assert.deepEqual(chrome.errors,[]);
@@ -152,9 +152,9 @@ test('real Chrome: duplicate HTML import offers cancel, fresh annotations or exi
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: duplicate HTML import preflights sizes and preserves exact v1 identities',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-duplicate-speed-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-duplicate-speed-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const result=await page.evaluate(`(async()=>{
       const {readLocalHTML,findLocalDuplicates,identifyLocalFile,localFileIdentity}=await import('./src/local-files.js');
@@ -168,7 +168,7 @@ test('real Chrome: duplicate HTML import preflights sizes and preserves exact v1
       const before=reads;await Promise.all([identifyLocalFile(local),localFileIdentity(raw)]);const cachedReads=reads-before;
       const serialStart=performance.now(),hashes=[];
       for(let start=0;start<raw.size;start+=1024*1024)hashes.push(new Uint8Array(await crypto.subtle.digest('SHA-256',await slice(start,start+1024*1024).arrayBuffer())));
-      const prefix=new TextEncoder().encode('HTMLMemo local file v1:'+raw.size+':'),joined=new Uint8Array(prefix.length+hashes.length*32);joined.set(prefix);hashes.forEach((hash,index)=>joined.set(hash,prefix.length+index*32));
+      const prefix=new TextEncoder().encode('LibreMemo local file v1:'+raw.size+':'),joined=new Uint8Array(prefix.length+hashes.length*32);joined.set(prefix);hashes.forEach((hash,index)=>joined.set(hash,prefix.length+index*32));
       const serialDigest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',joined))].map(byte=>byte.toString(16).padStart(2,'0')).join(''),serialMs=performance.now()-serialStart;
       const copied=await readLocalHTML(new File([raw],'renamed.html'),{native:true,identify:false});
       const matches=await findLocalDuplicates(copied,[{id:'original',sourceIdentity:identity}],()=>{throw Error('Unexpected body read');});
@@ -182,16 +182,16 @@ test('real Chrome: duplicate HTML import preflights sizes and preserves exact v1
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: duplicate HTML import clears embedded notes and upgrades legacy streamed books',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-duplicate-large-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-duplicate-large-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
-    await page.evaluate(`(()=>{const metadata={version:${FORMAT_VERSION},title:'큰 책의 새 주석',annotations:[{id:'large-old',type:'note',text:'기존 큰 책 주석',color:'#334155',width:3,opacity:1,points:[{x:20,y:70}]}],bookmarks:[{id:'large-mark',title:'기존 북마크',top:0,left:0}]};const source=new Blob(['<html><head><title>큰 책의 새 주석</title><script type="application/json" id="htmlmemo-data">'+JSON.stringify(metadata)+'<'+'/script></head><body><p>원본 본문을 유지합니다.</p><!--'+'x'.repeat(4*1024*1024)+'--></body></html>']);window.importLargeFixture=()=>{const file=new File([source],'large-duplicate.html',{type:'text/html'});file.text=file.arrayBuffer=()=>{throw Error('Whole source read is forbidden');};const t=new DataTransfer();t.items.add(file);const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));};window.importLargeFixture();})()`);
+    await page.evaluate(`(()=>{const metadata={version:${FORMAT_VERSION},title:'큰 책의 새 주석',annotations:[{id:'large-old',type:'note',text:'기존 큰 책 주석',color:'#334155',width:3,opacity:1,points:[{x:20,y:70}]}],bookmarks:[{id:'large-mark',title:'기존 북마크',top:0,left:0}]};const source=new Blob(['<html><head><title>큰 책의 새 주석</title><script type="application/json" id="librememo-data">'+JSON.stringify(metadata)+'<'+'/script></head><body><p>원본 본문을 유지합니다.</p><!--'+'x'.repeat(4*1024*1024)+'--></body></html>']);window.importLargeFixture=()=>{const file=new File([source],'large-duplicate.html',{type:'text/html'});file.text=file.arrayBuffer=()=>{throw Error('Whole source read is forbidden');};const t=new DataTransfer();t.items.add(file);const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));};window.importLargeFixture();})()`);
     const ready='document.querySelector(".document-host:not([hidden]) iframe")?.style.visibility==="visible"&&!document.querySelector(".tab-dirty:not([hidden])")',dialog='document.querySelector("#dialog").open&&document.querySelector("[data-duplicate-import]")';await page.waitFor(ready,30000);
     const original=await page.evaluate(`(async()=>{const {listDocuments}=await import('./src/storage.js');return (await listDocuments())[0];})()`);assert.equal(original.metadata.annotations.length,1);
     assert.equal(original.sourceIdentity.version,1);
     // Simulate an existing pre-identity library without rewriting its body.
-    await page.evaluate(`new Promise((resolve,reject)=>{const r=indexedDB.open('HTMLMemo-v1',4);r.onsuccess=()=>{const db=r.result,tx=db.transaction('documents','readwrite'),store=tx.objectStore('documents'),get=store.get(${JSON.stringify(original.id)});get.onsuccess=()=>{const row=get.result;delete row.sourceIdentity;store.put(row);};tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};})`);
+    await page.evaluate(`new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',4);r.onsuccess=()=>{const db=r.result,tx=db.transaction('documents','readwrite'),store=tx.objectStore('documents'),get=store.get(${JSON.stringify(original.id)});get.onsuccess=()=>{const row=get.result;delete row.sourceIdentity;store.put(row);};tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>reject(tx.error);};})`);
     await page.evaluate('window.importLargeFixture()');await page.waitFor(dialog);
     const upgraded=await page.evaluate(`(async()=>{const {listDocuments,listRevisions,putDocumentRevision}=await import('./src/storage.js');const row=(await listDocuments())[0],before=(await listRevisions(row.id)).length,stale=structuredClone(row);delete stale.sourceIdentity;await putDocumentRevision(stale);return {row:(await listDocuments())[0],before,after:(await listRevisions(row.id)).length};})()`);
     assert.deepEqual(upgraded.row.sourceIdentity,original.sourceIdentity);assert.deepEqual(upgraded.row.metadata.annotations,original.metadata.annotations);assert.deepEqual(upgraded.row.metadata.bookmarks,original.metadata.bookmarks);assert.equal(upgraded.row.modified,original.modified);assert.equal(upgraded.before,upgraded.after);
@@ -200,22 +200,22 @@ test('real Chrome: duplicate HTML import clears embedded notes and upgrades lega
     const states=await page.evaluate(`(async()=>{const {listDocuments}=await import('./src/storage.js');return (await listDocuments()).map(r=>({id:r.id,annotations:r.metadata.annotations.length,bookmarks:r.metadata.bookmarks.length}));})()`);
     assert.deepEqual(states.find(r=>r.id===original.id),{id:original.id,annotations:1,bookmarks:1});const fresh=states.find(r=>r.id!==original.id);assert.equal(fresh.annotations,0);assert.equal(fresh.bookmarks,0);
     await page.click('.tab.document.active .tab-close');await page.waitFor('document.querySelectorAll(".tab.document").length===1');await page.click('#library-tab');await page.click(`[data-open="${fresh.id}"]`);await page.waitFor(ready,30000);
-    assert.equal(await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelectorAll('[data-htmlmemo-id="large-old"]').length`),0);assert.deepEqual(chrome.errors,[]);
+    assert.equal(await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelectorAll('[data-librememo-id="large-old"]').length`),0);assert.deepEqual(chrome.errors,[]);
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: reading controls provide one app TTS, wait for Play and keep upper zoom usable',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-reading-controls-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-reading-controls-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const html='<html><head><title>상단 읽기 도구</title><style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;font:18px/1.6 system-ui}.topbar{display:flex;align-items:center;justify-content:space-between;flex:none;height:44px;padding:0 8px;background:#e2e8f0;color:#1e293b}.controls{display:flex;align-items:center;gap:4px}main{flex:1;overflow:auto;padding:24px}p{max-width:700px}button{font:inherit}</style></head><body><header class="topbar"><strong>책 읽기</strong><div class="controls"><button id="back" onclick="(window.bookNavClicks||=[]).push(this.id)">↰</button><button id="prev" onclick="(window.bookNavClicks||=[]).push(this.id)">‹</button><button id="next" onclick="(window.bookNavClicks||=[]).push(this.id)">›</button><button id="book-font" onclick="window.bookFontClicks=(window.bookFontClicks||0)+1">A−</button><button>A+</button></div></header><main><h1>상단 읽기 도구</h1><p>이 HTML에는 TTS가 없습니다. 음성 읽기와 확대 비율은 LibreMemo의 상단 버튼으로 조작합니다.</p></main></body></html>';
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');for(const [id,source] of [['reading-native',${JSON.stringify(html)}],['reading-plain','<html><head><title>일반 HTML</title></head><body><main><p>자체 상단바 없는 문서에서도 읽기 도구를 사용합니다.</p></main></body></html>']]){const parsed=parseHTML(source,{}, {allowScripts:true});await putDocumentRevision({id,title:parsed.metadata.title,name:id+'.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});}})()`);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=reading-native]")');await page.click('[data-open=reading-native]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
-    const nativeZoom=doc+'.querySelector("[data-htmlmemo-reading-controls] [data-action=zoom]")';
-    const upperTTS=doc+'.querySelector("[data-htmlmemo-reading-controls] [data-action=speak]")';
+    const nativeZoom=doc+'.querySelector("[data-librememo-reading-controls] [data-action=zoom]")';
+    const upperTTS=doc+'.querySelector("[data-librememo-reading-controls] [data-action=speak]")';
     const playerReady='document.querySelector(".mstts-player > button")?.textContent==="▶"';
     await page.waitFor(`${frame}?.style.visibility==='visible'&&${nativeZoom}`);
     await page.evaluate(`(()=>{window.__ttsUtterances=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;this.rate=1;this.pitch=1;this.volume=1;this.voice=null;}};const engine=new EventTarget();engine.getVoices=()=>[];engine.cancel=()=>{};engine.speak=u=>window.__ttsUtterances.push(u);Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});})()`);
@@ -230,8 +230,8 @@ test('real Chrome: reading controls provide one app TTS, wait for Play and keep 
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
       assert.equal(await page.evaluate('!!document.querySelector("#toolbar [data-action=speak],#toolbar [data-action=zoom]")'),false);
       assert.equal(await page.evaluate(`${doc}.querySelectorAll('[data-action=speak]').length`),1);
-      assert.equal(await page.evaluate(`${nativeZoom}.closest('[data-htmlmemo-doc-topbar]')!==null`),true);
-      assert.equal(await page.evaluate(`(()=>{const b=${upperTTS},font=${doc}.querySelector('[data-htmlmemo-font-larger]'),r=b.getBoundingClientRect(),f=font.getBoundingClientRect();return !!b.querySelector('svg')&&b.textContent===''&&font.previousElementSibling.contains(b)&&r.right<=f.left&&Math.abs(r.top+r.height/2-f.top-f.height/2)<2;})()`),true,'speaker icon sits immediately left of A+ in the same row');
+      assert.equal(await page.evaluate(`${nativeZoom}.closest('[data-librememo-doc-topbar]')!==null`),true);
+      assert.equal(await page.evaluate(`(()=>{const b=${upperTTS},font=${doc}.querySelector('[data-librememo-font-larger]'),r=b.getBoundingClientRect(),f=font.getBoundingClientRect();return !!b.querySelector('svg')&&b.textContent===''&&font.previousElementSibling.contains(b)&&r.right<=f.left&&Math.abs(r.top+r.height/2-f.top-f.height/2)<2;})()`),true,'speaker icon sits immediately left of A+ in the same row');
       const fontClicks=await page.scriptEvaluate('window.bookFontClicks||0');await clickNative(doc+'.querySelector("#book-font")');await page.scriptWaitFor(`window.bookFontClicks===${fontClicks+1}`);
       const before=await page.evaluate('window.__ttsUtterances.length');await clickNative(upperTTS);await page.waitFor(playerReady);
       assert.equal(await page.evaluate('window.__ttsUtterances.length'),before,'opening the toolbar never starts speech');
@@ -260,9 +260,9 @@ test('real Chrome: reading controls provide one app TTS, wait for Play and keep 
     }
     await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('reading-controls-export.html',{create:true});}`);await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{try{const root=await navigator.storage.getDirectory();return (await(await root.getFileHandle('reading-controls-export.html')).getFile()).size>0;}catch{return false;}})()`);
-    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();return (await(await root.getFileHandle('reading-controls-export.html')).getFile()).text();})()`);assert.doesNotMatch(exported,/htmlmemo-reading-controls|data-action="(?:zoom|speak)"/);assert.match(exported,/bookFontClicks/);assert.match(exported,/bookNavClicks/);for(const id of ['back','prev','next'])assert.ok(exported.includes('id="'+id+'"'));
-    await page.click('#library-tab');await page.waitFor('document.querySelector("[data-open=reading-plain]")');await page.click('[data-open=reading-plain]');await page.waitFor('document.querySelector(".document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=zoom]")');
-    const upper='.document-host:not([hidden]) > [data-htmlmemo-reading-controls]';
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();return (await(await root.getFileHandle('reading-controls-export.html')).getFile()).text();})()`);assert.doesNotMatch(exported,/librememo-reading-controls|data-action="(?:zoom|speak)"/);assert.match(exported,/bookFontClicks/);assert.match(exported,/bookNavClicks/);for(const id of ['back','prev','next'])assert.ok(exported.includes('id="'+id+'"'));
+    await page.click('#library-tab');await page.waitFor('document.querySelector("[data-open=reading-plain]")');await page.click('[data-open=reading-plain]');await page.waitFor('document.querySelector(".document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=zoom]")');
+    const upper='.document-host:not([hidden]) > [data-librememo-reading-controls]';
     assert.equal(await page.evaluate(`document.querySelectorAll('${upper} [data-action=speak]').length`),1);
     assert.equal(await page.evaluate(`!!document.querySelector('${upper} [data-action=speak] svg')`),true);
     await page.click(upper+' [data-action=zoom]');await page.waitFor('!document.querySelector("#tool-popover").hidden');assert.equal(await contained(),true);await writeFile(join(root,'test-results/reading-controls-plain-390.png'),await page.screenshot());
@@ -283,10 +283,10 @@ test('real Chrome: reading controls provide one app TTS, wait for Play and keep 
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: TTS selection shares the main player and settings while keeping speech inside the selected range',{timeout:180000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-tts-selection-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-selection-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     // Real DOM ranges and native UI input; only outgoing audio is replaced for exact assertions.
     await page.evaluate(`(()=>{window.selectionUtterances=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;this.rate=1;}};const engine=new EventTarget();engine.getVoices=()=>[{voiceURI:'english-a',lang:'en-US',name:'Google English A'},{voiceURI:'english-b',lang:'en-US',name:'Google English B'},{voiceURI:'korean',lang:'ko-KR',name:'Google Korean'}];engine.cancel=()=>{};engine.speak=u=>{window.selectionUtterances.push(u);u.onstart?.();};Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});})()`);
@@ -299,9 +299,9 @@ test('real Chrome: TTS selection shares the main player and settings while keepi
     };
     const mainOpen=async()=>{
       const before=await count();
-      const selector='.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]';
+      const selector='.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]';
       if(await page.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`))await page.click(selector);
-      else {const p=await page.evaluate(`(()=>{const f=${frame},r=f.contentDocument.querySelector('[data-htmlmemo-reading-controls] [data-action=speak]').getBoundingClientRect(),b=f.getBoundingClientRect(),s=b.width/f.offsetWidth;return{x:b.left+(r.left+r.width/2)*s,y:b.top+(r.top+r.height/2)*s};})()`);await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});}
+      else {const p=await page.evaluate(`(()=>{const f=${frame},r=f.contentDocument.querySelector('[data-librememo-reading-controls] [data-action=speak]').getBoundingClientRect(),b=f.getBoundingClientRect(),s=b.width/f.offsetWidth;return{x:b.left+(r.left+r.width/2)*s,y:b.top+(r.top+r.height/2)*s};})()`);await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...p,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...p,button:'left',clickCount:1});}
       await page.waitFor('document.querySelector(".mstts-player")?.dataset.ttsScope==="document"&&document.querySelector(".mstts-player > button")?.textContent==="▶"');
       assert.equal(await count(),before,'the main TTS button opens the player without speech');
     };
@@ -356,10 +356,10 @@ test('real Chrome: TTS selection shares the main player and settings while keepi
 });
 
 test('real Chrome: TTS paused resume follows the new reading position without autoplay or stale chapter speech',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-tts-resume-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-resume-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     // The browser's real DOM/events are used; only outgoing audio is replaced so text is deterministic.
     await page.evaluate(`(()=>{window.resumeUtterances=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;this.rate=1;}};const engine=new EventTarget();engine.getVoices=()=>[];engine.cancel=()=>{};engine.speak=u=>{window.resumeUtterances.push(u);u.onstart?.();};Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});})()`);
@@ -373,8 +373,8 @@ test('real Chrome: TTS paused resume follows the new reading position without au
     };
     const open=async()=>{
       const before=await count();
-      if(await page.evaluate(`!!${doc}.querySelector('[data-htmlmemo-reading-controls] [data-action=speak]')`))await nativeClick(`${doc}.querySelector('[data-htmlmemo-reading-controls] [data-action=speak]')`);
-      else await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');
+      if(await page.evaluate(`!!${doc}.querySelector('[data-librememo-reading-controls] [data-action=speak]')`))await nativeClick(`${doc}.querySelector('[data-librememo-reading-controls] [data-action=speak]')`);
+      else await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
       await page.waitFor('document.querySelector(".mstts-player > button")?.textContent==="▶"');assert.equal(await count(),before);
     };
     const select=async id=>{await page.evaluate(`(()=>{const d=${doc},range=d.createRange();range.selectNodeContents(d.getElementById(${JSON.stringify(id)}));const s=d.getSelection();s.removeAllRanges();s.addRange(range);d.dispatchEvent(new Event('selectionchange'));})()`);await settle();};
@@ -423,10 +423,10 @@ test('real Chrome: TTS paused resume follows the new reading position without au
 });
 
 test('real Chrome: TTS transport controls remain responsive to rapid pointer, keyboard and touch commands',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-tts-controls-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-controls-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     // Real browser input/DOM, deterministic audio lifecycle including synchronous cancel errors.
     await page.evaluate(`(()=>{window.transportUtterances=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};const engine=window.transportEngine=new EventTarget();Object.assign(engine,{paused:true,speaking:false,pending:false,resumes:0,active:null,silent:false,fail:false});engine.getVoices=()=>[];engine.cancel=()=>{const old=engine.active;engine.active=null;engine.speaking=engine.pending=false;old?.onerror?.({error:'interrupted'});};engine.resume=()=>{engine.resumes++;engine.paused=false;engine.active?.onresume?.();};engine.speak=u=>{if(engine.fail)throw Error('Audio temporarily unavailable');window.transportUtterances.push(u);engine.active=u;engine.pending=engine.paused;engine.speaking=!engine.paused;if(!engine.silent&&!engine.paused)u.onstart?.();};Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});})()`);
@@ -437,7 +437,7 @@ test('real Chrome: TTS transport controls remain responsive to rapid pointer, ke
     for(const width of [1280,390,320]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
       await page.send('Emulation.setTouchEmulationEnabled',{enabled:width<600,maxTouchPoints:1});
-      await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');await state(false);const initial=await count();
+      await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');await state(false);const initial=await count();
       await page.evaluate('window.transportEngine.paused=true');await page.click(button);await state(true);assert.equal(await count(),initial+1);assert.equal(await page.evaluate('window.transportEngine.paused'),false);
       // The same screen position remains clickable as the button changes Play/Pause.
       const point=await page.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(button)}).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -478,11 +478,11 @@ test('real Chrome: TTS transport controls remain responsive to rapid pointer, ke
 });
 
 test('real Chrome: palette controls stay above palettes and retain their settings and title-drag position',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-palette-order-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-palette-order-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.click('#open-example');await page.waitFor('!document.querySelector("#toolbar").hidden&&document.querySelector("#status-left").textContent.includes("자동 저장됨")');
     const layout=()=>page.evaluate(`(()=>{
@@ -589,10 +589,10 @@ test('real Chrome: palette controls stay above palettes and retain their setting
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: toolbar mode groups preserve selected text when creating notes from the floating toolbar',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-selection-note-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-selection-note-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const quote='A selected text with inline formatting deserves its own note.',prose='<h1>Selected text notes</h1>'+[1280,390,320].map(width=>`<p id="target-${width}" style="min-height:180px">Before ${width}. A <em>selected text</em> with <strong>inline formatting</strong> deserves its own note. After ${width}.</p>`).join('');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready=`${frame}?.style.visibility==='visible'&&!document.querySelector('.tab-dirty:not([hidden])')`,metrics=[];
@@ -621,7 +621,7 @@ test('real Chrome: toolbar mode groups preserve selected text when creating note
       if(width===390){const point=await page.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
       else if(width===320){await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});}
       else await page.click(selector);
-      await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#note-text")');assert.equal(await page.evaluate(`${doc}.getSelection().toString()`),quote);assert.equal(await page.evaluate(selectedTarget),'target-'+width);assert.equal(await page.evaluate(`${doc}.documentElement.hasAttribute('data-htmlmemo-drawing')`),false);
+      await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#note-text")');assert.equal(await page.evaluate(`${doc}.getSelection().toString()`),quote);assert.equal(await page.evaluate(selectedTarget),'target-'+width);assert.equal(await page.evaluate(`${doc}.documentElement.hasAttribute('data-librememo-drawing')`),false);
     };
     for(const mode of ['body','book']){
       const expectedTitle=mode==='book'?'Selection note book':'Selection note body';
@@ -641,7 +641,7 @@ test('real Chrome: toolbar mode groups preserve selected text when creating note
         await open(width);await page.click('#dialog .dialog-actions [value=cancel]');await page.waitFor('!document.querySelector("#dialog").open');await page.waitFor(selectionAt(width));
         metrics.push({mode,width,input:width===390?'touch':width===320?'keyboard':'mouse',selectionMenuOnlyReadAndWebSearch:true,selectionMenuFitsItsTwoActions:true,selectionKeptInDialog:true,selectionKeptAfterSaveAndCancel:true,noteReferencesExactInlineText:true,chapterAndParagraphPreserved:true,repeatClickCreatesNoteNotModePicker:true,cancelCreatesNoNote:true});
       }
-      const expected=(await page.evaluate(savedState)).metadata.annotations;await page.navigate(url);await page.waitFor(`document.querySelector('[data-open="${original.id}"]')`);await page.click(`[data-open="${original.id}"]`);await page.waitFor(`${ready}&&${doc}.querySelectorAll('[data-htmlmemo-id]').length===3`);assert.deepEqual((await page.evaluate(savedState)).metadata.annotations,expected);
+      const expected=(await page.evaluate(savedState)).metadata.annotations;await page.navigate(url);await page.waitFor(`document.querySelector('[data-open="${original.id}"]')`);await page.click(`[data-open="${original.id}"]`);await page.waitFor(`${ready}&&${doc}.querySelectorAll('[data-librememo-id]').length===3`);assert.deepEqual((await page.evaluate(savedState)).metadata.annotations,expected);
     }
     await writeFile(join(root,'test-results/toolbar-modes-selection-note-results.json'),JSON.stringify(metrics,null,2));assert.deepEqual(chrome.errors,[]);
   }catch(error){
@@ -651,9 +651,9 @@ test('real Chrome: toolbar mode groups preserve selected text when creating note
 });
 
 test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode across save and export',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-rectangle-fill-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-rectangle-fill-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {parseHTML}=await import('./src/document.js'),{putDocumentRevision}=await import('./src/storage.js'),parsed=parseHTML('<html><head><title>사각형 채움 검증</title><style>body{margin:0;font:18px/1.6 system-ui}main{padding:40px}#draw-area{width:720px;height:720px;background:#f8fafc}</style></head><body><main><p id="draw-area">Original document text remains unchanged.</p></main></body></html>');parsed.metadata.annotations=[{id:'legacy-outline',type:'rect',anchor:'body',points:[{x:.8,y:.8},{x:.9,y:.9}],color:'#334155',width:3,opacity:1}];await putDocumentRevision({id:'rectangle-fill',title:parsed.metadata.title,name:'shapes-original.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=rectangle-fill]")');await page.click('[data-open=rectangle-fill]');const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready='!!document.querySelector(".tab.document.active .tab-dirty[hidden]")';await page.waitFor(ready+'&&!!document.querySelector("[data-action=rect]")');
@@ -664,14 +664,14 @@ test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode ac
     const pointer=async(points,preview)=>{const p=await translated(points);await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...p[0],button:'left',buttons:1,clickCount:1});for(const at of p.slice(1))await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',...at,button:'left',buttons:1});if(preview)await preview();await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...p.at(-1),button:'left',buttons:0,clickCount:1});};
     assert.equal(await page.evaluate('document.querySelector("[data-action=rect]").nextElementSibling.dataset.action'),'eraser');await page.click('[data-action=more]');assert.equal(await page.evaluate('document.querySelector("[data-more]").dataset.more'),'circle');assert.equal(await page.evaluate('!!document.querySelector("[data-more=rect]")'),false);await page.click('[data-popover-close]');
     await opacity(55);await page.click('[data-action=rect]');assert.equal(await page.evaluate('document.querySelector("#tool-popover").hidden'),true);await pointer([[50,70],[170,130]]);await waitCount(2);let annotations=await saved();assert.equal(annotations.at(-1).fill,false);assert.equal(annotations[0].fill,undefined);
-    await choose('rect','rect-filled');assert.match(await page.evaluate('document.querySelector("[data-action=rect]").title'),/채움 있음/);await pointer([[230,70],[350,130]],async()=>{assert.deepEqual(await page.evaluate(`(()=>{const p=${doc}.querySelector('[data-htmlmemo-preview]');return {fill:p.getAttribute('fill'),opacity:p.getAttribute('opacity'),fillOpacity:p.getAttribute('fill-opacity')};})()`),{fill:'#dc2626',opacity:'1',fillOpacity:'0.55'});});await waitCount(3);annotations=await saved();const filled=annotations.at(-1);assert.equal(filled.type,'rect');assert.equal(filled.fill,true);assert.equal(filled.fillOpacity,.55);assert.equal(filled.opacity,1);
+    await choose('rect','rect-filled');assert.match(await page.evaluate('document.querySelector("[data-action=rect]").title'),/채움 있음/);await pointer([[230,70],[350,130]],async()=>{assert.deepEqual(await page.evaluate(`(()=>{const p=${doc}.querySelector('[data-librememo-preview]');return {fill:p.getAttribute('fill'),opacity:p.getAttribute('opacity'),fillOpacity:p.getAttribute('fill-opacity')};})()`),{fill:'#dc2626',opacity:'1',fillOpacity:'0.55'});});await waitCount(3);annotations=await saved();const filled=annotations.at(-1);assert.equal(filled.type,'rect');assert.equal(filled.fill,true);assert.equal(filled.fillOpacity,.55);assert.equal(filled.opacity,1);
     await choose('highlight','area');await pointer([[50,180],[170,240]]);await waitCount(4);assert.equal((await saved()).at(-1).opacity,filled.fillOpacity);
-    const previewFilled=async()=>assert.deepEqual(await page.evaluate(`(()=>{const p=${doc}.querySelector('[data-htmlmemo-preview]');return {fill:p.getAttribute('fill'),opacity:p.getAttribute('opacity'),fillOpacity:p.getAttribute('fill-opacity')};})()`),{fill:'#dc2626',opacity:'1',fillOpacity:'0.55'});
-    await page.click('[data-action=more]');await page.click('[data-more=circle]');await pointer([[230,180],[350,230]],previewFilled);await waitCount(5);const circle=(await saved()).at(-1);assert.equal(circle.type,'circle');assert.equal(circle.fill,true);assert.equal(circle.fillOpacity,.55);assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-id="${circle.id}"]').localName`),'circle');const circleBounds=await page.evaluate(`(()=>{const r=${doc}.querySelector('[data-htmlmemo-id="${circle.id}"]').getBBox();return {width:r.width,height:r.height};})()`);assert.ok(Math.abs(circleBounds.width-circleBounds.height)<.01);
+    const previewFilled=async()=>assert.deepEqual(await page.evaluate(`(()=>{const p=${doc}.querySelector('[data-librememo-preview]');return {fill:p.getAttribute('fill'),opacity:p.getAttribute('opacity'),fillOpacity:p.getAttribute('fill-opacity')};})()`),{fill:'#dc2626',opacity:'1',fillOpacity:'0.55'});
+    await page.click('[data-action=more]');await page.click('[data-more=circle]');await pointer([[230,180],[350,230]],previewFilled);await waitCount(5);const circle=(await saved()).at(-1);assert.equal(circle.type,'circle');assert.equal(circle.fill,true);assert.equal(circle.fillOpacity,.55);assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-id="${circle.id}"]').localName`),'circle');const circleBounds=await page.evaluate(`(()=>{const r=${doc}.querySelector('[data-librememo-id="${circle.id}"]').getBBox();return {width:r.width,height:r.height};})()`);assert.ok(Math.abs(circleBounds.width-circleBounds.height)<.01);
     await page.click('[data-action=more]');await page.click('[data-more=ellipse]');await pointer([[400,180],[520,230]],previewFilled);await waitCount(6);const ellipse=(await saved()).at(-1);assert.equal(ellipse.type,'ellipse');assert.equal(ellipse.fill,true);assert.equal(ellipse.fillOpacity,.55);
     await opacity(25);await page.click('[data-action=rect]');assert.match(await page.evaluate('document.querySelector("[data-action=rect]").title'),/채움 있음/);await pointer([[400,70],[520,130]]);await waitCount(7);annotations=await saved();assert.equal(annotations.at(-1).fillOpacity,.25);assert.equal(annotations.find(a=>a.id===filled.id).fillOpacity,.55);
     let count=7;for(const [type,points] of [['circle',[[50,280],[170,340]]],['ellipse',[[230,280],[350,340]]]]){await page.click('[data-action=more]');await page.click(`[data-more=${type}]`);await pointer(points);await waitCount(++count);const a=(await saved()).at(-1);assert.equal(a.type,type);assert.equal(a.fill,true);assert.equal(a.fillOpacity,.25);}
-    await choose('rect','rect');for(const [type,points] of [['circle',[[400,280],[520,340]]],['ellipse',[[50,380],[170,440]]]]){await page.click('[data-action=more]');await page.click(`[data-more=${type}]`);await pointer(points);await waitCount(++count);const a=(await saved()).at(-1);assert.equal(a.type,type);assert.equal(a.fill,false);assert.equal(a.fillOpacity,undefined);assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-id="${a.id}"]').getAttribute('fill')`),'none');}
+    await choose('rect','rect');for(const [type,points] of [['circle',[[400,280],[520,340]]],['ellipse',[[50,380],[170,440]]]]){await page.click('[data-action=more]');await page.click(`[data-more=${type}]`);await pointer(points);await waitCount(++count);const a=(await saved()).at(-1);assert.equal(a.type,type);assert.equal(a.fill,false);assert.equal(a.fillOpacity,undefined);assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-id="${a.id}"]').getAttribute('fill')`),'none');}
     await choose('rect','rect-filled');for(const a of [circle,ellipse])assert.equal((await saved()).find(item=>item.id===a.id).fillOpacity,.55);
     await page.click('[data-action=undo]');await waitCount(count-1);await page.click('[data-action=redo]');await waitCount(count);await page.click('[data-action=eraser]');
     for(const [a,point] of [[filled,[290,100]],[circle,[290,205]],[ellipse,[460,205]]]){const center=(await translated([point]))[0];await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...center,button:'left',buttons:1,clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...center,button:'left',buttons:0,clickCount:1});await waitCount(count-1);assert.equal((await saved()).some(item=>item.id===a.id),false);await page.click('[data-action=undo]');await waitCount(count);}const expected=await saved();
@@ -679,7 +679,7 @@ test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode ac
     await page.click('[data-action=rect]');await page.evaluate('document.querySelector("[data-action=rect]").focus()');for(const type of ['keyDown','keyUp'])await page.send('Input.dispatchKeyEvent',{type,key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});await page.waitFor('document.activeElement?.matches("[data-tool-mode]")');assert.equal(await page.evaluate('document.querySelector("[aria-checked=true]").dataset.toolMode'),'rect-filled');
     await mkdir(join(root,'test-results'),{recursive:true});for(const width of [1280,320]){await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});await page.evaluate('window.dispatchEvent(new Event("resize"))');await page.click('[data-action=rect]');await page.waitFor('!document.querySelector("#tool-popover").hidden&&!!document.querySelector("[data-tool-mode=rect-filled]")');assert.equal(await page.evaluate(`(()=>{const p=document.querySelector('#tool-popover'),r=p.getBoundingClientRect();return !p.hidden&&r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&p.querySelector('[aria-checked=true]')?.dataset.toolMode==='rect-filled';})()`),true);await writeFile(join(root,'test-results/pages-only-rectangle-modes-'+width+'.png'),await page.screenshot());}
     await page.click('[data-popover-close]');await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-    await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('[data-open=rectangle-fill]');await page.waitFor(ready+`&&${doc}.querySelectorAll('[data-htmlmemo-id]').length===${count}`);assert.deepEqual(await saved(),expected);for(const a of expected.filter(a=>['rect','circle','ellipse'].includes(a.type))){const state=await page.evaluate(`(()=>{const n=${doc}.querySelector('[data-htmlmemo-id="${a.id}"]');return {fill:n.getAttribute('fill'),opacity:n.getAttribute('opacity'),fillOpacity:n.getAttribute('fill-opacity')};})()`);assert.deepEqual(state,{fill:a.fill?a.color:'none',opacity:'1',fillOpacity:a.fill?String(a.fillOpacity):null});}
+    await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('[data-open=rectangle-fill]');await page.waitFor(ready+`&&${doc}.querySelectorAll('[data-librememo-id]').length===${count}`);assert.deepEqual(await saved(),expected);for(const a of expected.filter(a=>['rect','circle','ellipse'].includes(a.type))){const state=await page.evaluate(`(()=>{const n=${doc}.querySelector('[data-librememo-id="${a.id}"]');return {fill:n.getAttribute('fill'),opacity:n.getAttribute('opacity'),fillOpacity:n.getAttribute('fill-opacity')};})()`);assert.deepEqual(state,{fill:a.fill?a.color:'none',opacity:'1',fillOpacity:a.fill?String(a.fillOpacity):null});}
     await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('shapes-export.html',{create:true});`);await chooseDocumentExport(page,'html');await page.waitFor('document.querySelector("#toast").textContent.includes("주석/북마크와 원문을 포함한 HTML")');
     const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),file=await(await root.getFileHandle('shapes-export.html')).getFile(),html=await file.text(),{parseHTML}=await import('./src/document.js'),p=parseHTML(html);const transfer=new DataTransfer();transfer.items.add(new File([file],'shapes-export.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));return p.metadata.annotations;})()`);assert.deepEqual(exported,expected);await page.waitFor(ready+'&&document.querySelectorAll(".tab.document").length===2');const reimported=await page.evaluate(`(async()=>{const s=await import('./src/storage.js');return(await s.listDocuments()).find(r=>r.name==='shapes-export.html')?.metadata.annotations;})()`);assert.deepEqual(reimported,expected);
     await writeFile(join(root,'test-results/pages-only-rectangle-fill-results.json'),JSON.stringify({annotations:expected.map(a=>({type:a.type,fill:a.fill,fillOpacity:a.fillOpacity,opacity:a.opacity})),circleBounds,sharedOpacity:.55,newFillOpacity:.25,sharedOutlineAndFill:true,previousFillsUnchanged:true,preview:true,legacyUnfilled:true,undoRedo:true,eraseFilledInterior:['rect','circle','ellipse'],exportReimport:true},null,2));assert.deepEqual(chrome.errors,[]);
@@ -688,11 +688,11 @@ test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode ac
 });
 
 test('real Chrome: toolbar mode groups remove semantic duplicates and keep area, underline and text annotations usable',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-tool-modes-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tool-modes-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const parsed=parseHTML('<html><head><title>도구 방식 검증</title><style>body{margin:0;font:18px/1.6 system-ui}main{padding:60px 40px}#target{max-width:600px;height:200px;padding:24px;background:#f1f5f9}</style></head><body><main><h1>도구 방식 검증</h1><p id="target">같은 도구에서 글자와 영역 방식을 고릅니다. 형광펜과 밑줄, 메모 상자와 자유 텍스트를 그대로 사용할 수 있습니다.</p></main></body></html>');await putDocumentRevision({id:'tool-modes-document',title:parsed.metadata.title,name:'tool-modes.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=tool-modes-document]")');await page.click('[data-open=tool-modes-document]');
@@ -755,16 +755,16 @@ test('real Chrome: toolbar mode groups remove semantic duplicates and keep area,
     await page.click('[data-action=eraser]');await page.waitFor('document.querySelector("[data-tool-mode=clear]")');assert.equal(await page.evaluate('document.querySelector("[data-tool-mode=clear]").disabled'),true);await page.click('[data-popover-close]');
     await page.click('[data-action=undo]');await page.waitFor(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('tool-modes-document')).metadata.annotations.length===4;})()`);assert.deepEqual(await saved(),before);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=tool-modes-document]")');await page.click('[data-open=tool-modes-document]');
-    await page.waitFor(`${frame}?.style.visibility==='visible'&&${doc}?.querySelectorAll('#htmlmemo-annotation-layer [data-htmlmemo-id]').length===4`);assert.deepEqual(await saved(),before);
+    await page.waitFor(`${frame}?.style.visibility==='visible'&&${doc}?.querySelectorAll('#librememo-annotation-layer [data-librememo-id]').length===4`);assert.deepEqual(await saved(),before);
     await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('tool-modes-export.html',{create:true});`);await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{try{return (await (await (await navigator.storage.getDirectory()).getFileHandle('tool-modes-export.html')).getFile()).size>0;}catch{return false;}})()`);
-    const exported=await page.evaluate(`(async()=>{const html=await (await (await (await navigator.storage.getDirectory()).getFileHandle('tool-modes-export.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('htmlmemo-data').textContent).annotations;})()`);
+    const exported=await page.evaluate(`(async()=>{const html=await (await (await (await navigator.storage.getDirectory()).getFileHandle('tool-modes-export.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('librememo-data').textContent).annotations;})()`);
     assert.deepEqual(exported,before);assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: standalone book export keeps lazy chapters and released assets; incomplete copies stay recoverable', {timeout:60000}, async () => {
   await prepareAssets();
-  const folder=await mkdtemp(join(tmpdir(),'htmlmemo-book-test-'));
+  const folder=await mkdtemp(join(tmpdir(),'librememo-book-test-'));
   await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try {
@@ -790,16 +790,16 @@ test('real Chrome: standalone book export keeps lazy chapters and released asset
     assert.equal(await page.evaluate(`!!${frame}.contentDocument.getElementById('book-asset-0')`),false);
     await page.evaluate(`(()=>{const d=${frame}.contentDocument,p=d.querySelector('#reader-content p'),range=d.createRange();range.setStart(p.firstChild,60);range.setEnd(p.firstChild,80);const s=d.getSelection();s.removeAllRanges();s.addRange(range);d.dispatchEvent(new Event('selectionchange'));})()`);
     await page.click('#toolbar [data-action=highlight]');
-    await page.waitFor(`${frame}.contentDocument.querySelector('[data-htmlmemo-mark]') && document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
+    await page.waitFor(`${frame}.contentDocument.querySelector('[data-librememo-mark]') && document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
     await page.evaluate(`window.showSaveFilePicker=async()=>{const d=await navigator.storage.getDirectory();return d.getFileHandle('book-export.html',{create:true});};`);
     await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{const d=await navigator.storage.getDirectory(),file=await(await d.getFileHandle('book-export.html')).getFile();return file.size>0;})()`);
-    const result=await page.evaluate(`(async()=>{const d=await navigator.storage.getDirectory(),file=await(await d.getFileHandle('book-export.html')).getFile(),html=await file.text(),doc=new DOMParser().parseFromString(html,'text/html');return {volumes:[0,1,2].map(i=>!!doc.getElementById('book-volume-'+i)),asset:doc.getElementById('book-asset-0')?.textContent,notes:JSON.parse(doc.getElementById('htmlmemo-data').textContent).annotations.length,metadataCount:doc.querySelectorAll('#htmlmemo-data').length};})()`);
+    const result=await page.evaluate(`(async()=>{const d=await navigator.storage.getDirectory(),file=await(await d.getFileHandle('book-export.html')).getFile(),html=await file.text(),doc=new DOMParser().parseFromString(html,'text/html');return {volumes:[0,1,2].map(i=>!!doc.getElementById('book-volume-'+i)),asset:doc.getElementById('book-asset-0')?.textContent,notes:JSON.parse(doc.getElementById('librememo-data').textContent).annotations.length,metadataCount:doc.querySelectorAll('#librememo-data').length};})()`);
     assert.deepEqual(result,{volumes:[true,true,true],asset:'original-image-payload',notes:1,metadataCount:1});
     await page.evaluate(`(async()=>{const d=await navigator.storage.getDirectory(),file=await(await d.getFileHandle('book-export.html')).getFile(),t=new DataTransfer();t.items.add(file);const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await page.waitFor(`document.querySelectorAll('.tab.document').length===2 && !document.querySelector('#toolbar').hidden`);
     await page.evaluate(`${frame}.contentWindow.location.hash='#v2%3Alast'`);
-    await page.waitFor(`${frame}.contentDocument.querySelector('#reader-content').dataset.section==='v2:last' && ${frame}.contentDocument.querySelector('#reader-content [data-htmlmemo-mark]')`);
+    await page.waitFor(`${frame}.contentDocument.querySelector('#reader-content').dataset.section==='v2:last' && ${frame}.contentDocument.querySelector('#reader-content [data-librememo-mark]')`);
     // Model the reported file's structure, without copying the user's document.
     await page.evaluate(`(()=>{const html='<html><head><title>Incomplete saved book</title></head><body><nav id="reader-tree"><details><summary>입문 16</summary></details><details><summary>실전 2302</summary></details><details><summary>용어 4790</summary></details></nav><main id="reader-content"><p>Only the visible first section remains.</p></main></body></html>',t=new DataTransfer();t.items.add(new File([html],'incomplete.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await page.waitFor(`${frame}.contentDocument.title==='Incomplete saved book' && document.querySelector('[data-book-incomplete]') && !document.querySelector('#toolbar').hidden`);
@@ -814,10 +814,10 @@ test('real Chrome: standalone book export keeps lazy chapters and released asset
   }
 });
 test('real Chrome: Pages-only annotated HTML export survives a fresh recipient library',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-share-export-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-share-export-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let sender,recipient;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));sender=await launchChrome();const page=sender.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));sender=await launchChrome();const page=sender.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const viewport=async(p,width)=>p.send('Emulation.setDeviceMetricsOverride',{width,height:width===1280?900:844,deviceScaleFactor:1,mobile:width<600});
     await viewport(page,1280);await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const image='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"><rect width="32" height="16" fill="#334155"/></svg>').toString('base64');
@@ -825,7 +825,7 @@ test('real Chrome: Pages-only annotated HTML export survives a fresh recipient l
     await page.evaluate(`(async()=>{const {parseHTML}=await import('./src/document.js'),{putDocumentRevision}=await import('./src/storage.js'),parsed=parseHTML(${JSON.stringify(source)});parsed.metadata.annotations=[{id:'share-highlight',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{start:0,end:5,quote:'Hello',prefix:'',suffix:' annotated HTML.'}},{id:'share-pen',type:'pen',anchor:'body',color:'#ef4444',width:3,opacity:1,points:[{x:.1,y:.2},{x:.3,y:.4}]},{id:'share-note',type:'note',anchor:'body',color:'#334155',width:3,opacity:1,points:[{x:.4,y:.2}],text:'함께 보낼 메모'}];parsed.metadata.bookmarks=[{id:'share-bookmark',title:'함께 보낼 북마크',top:0,left:0}];await putDocumentRevision({id:'share-source',name:'공유.html',title:parsed.metadata.title,created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=share-source]")');await page.click('[data-open=share-source]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
-    const rendered=`${frame}?.style.visibility==='visible'&&${doc}.querySelector('[data-htmlmemo-mark]')&&${doc}.querySelector('[data-htmlmemo-id="share-pen"]')&&${doc}.querySelector('[data-htmlmemo-id="share-note"]')&&!document.querySelector('.tab-dirty:not([hidden])')`;
+    const rendered=`${frame}?.style.visibility==='visible'&&${doc}.querySelector('[data-librememo-mark]')&&${doc}.querySelector('[data-librememo-id="share-pen"]')&&${doc}.querySelector('[data-librememo-id="share-note"]')&&!document.querySelector('.tab-dirty:not([hidden])')`;
     await page.waitFor(rendered);assert.equal(await page.evaluate('document.querySelector("#save-page").getAttribute("aria-label")'),'내보내기');assert.match(await page.evaluate('document.querySelector("#save-page").title'),/주석\/북마크와 원문 함께, 주석\/북마크만, 원문만/);
     const checkGuide=async(p,selector,name)=>{
       assert.equal(await p.evaluate(`document.querySelector(${JSON.stringify(selector)}).open`),false);await p.click(selector+' summary');await p.waitFor(`document.querySelector(${JSON.stringify(selector)}).open`);
@@ -840,7 +840,7 @@ test('real Chrome: Pages-only annotated HTML export survives a fresh recipient l
     await page.evaluate(`window.sharePickerCalls=0;window.showSaveFilePicker=async options=>{window.sharePickerCalls++;window.shareSuggestedName=options.suggestedName;return (await navigator.storage.getDirectory()).getFileHandle('share-export.html',{create:true});};`);
     await chooseDocumentExport(page,'html');await page.waitFor('document.querySelector("#toast").textContent.includes("주석/북마크와 원문을 포함한 HTML을 내보냈습니다")');
     const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),file=await(await root.getFileHandle('share-export.html')).getFile();return file.text();})()`);
-    assert.equal(await page.evaluate('window.sharePickerCalls'),1);assert.equal(await page.evaluate('window.shareSuggestedName'),'공유-주석.html');assert.match(exported,/id="htmlmemo-data"/);assert.ok(exported.includes(image));assert.doesNotMatch(exported,/data-export-guide|execution-export-guide/);
+    assert.equal(await page.evaluate('window.sharePickerCalls'),1);assert.equal(await page.evaluate('window.shareSuggestedName'),'공유-주석.html');assert.match(exported,/id="librememo-data"/);assert.ok(exported.includes(image));assert.doesNotMatch(exported,/data-export-guide|execution-export-guide/);
     recipient=await launchChrome();const other=recipient.page;await viewport(other,1280);await other.navigate(url);await other.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     assert.equal(await other.evaluate('document.querySelectorAll(".document-card").length'),0,'recipient starts with no sender database or settings');
     await other.evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(exported)}],'받은-주석.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);await other.waitFor(`${rendered}&&${doc}.querySelector('img').naturalWidth===32`);
@@ -851,35 +851,35 @@ test('real Chrome: Pages-only annotated HTML export survives a fresh recipient l
 });
 
 test('real Chrome: Pages-only pasted reading controls default to outline and retain navigation and font settings',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-pasted-reading-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome,stage='startup';const report={};
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-pasted-reading-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome,stage='startup';const report={};
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const host='document.querySelector(".document-host:not([hidden])")',frame=host+'.querySelector("iframe")',doc=frame+'.contentDocument',ready=`${frame}?.style.visibility==='visible'&&!document.querySelector('.tab.document.active .tab-dirty:not([hidden])')`,saved='document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"';
-    const control=action=>'.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action='+action+']',top=()=>page.evaluate(host+'.querySelector(".reader-viewport").scrollTop'),font=()=>page.evaluate(`${frame}.contentWindow.getComputedStyle(${doc}.body).fontSize`);
+    const control=action=>'.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action='+action+']',top=()=>page.evaluate(host+'.querySelector(".reader-viewport").scrollTop'),font=()=>page.evaluate(`${frame}.contentWindow.getComputedStyle(${doc}.body).fontSize`);
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor(saved);await page.click('#paste-button');
     const markdown='# 붙여넣기 읽기 도구\n\n주석을 보존할 첫 문장입니다.\n\n[마지막 제목으로](#마지막-절)\n\n'+('첫 절에서 읽는 문단입니다. '.repeat(20)+'\n\n').repeat(12)+'## 둘째 절\n\n'+('둘째 절의 본문입니다. '.repeat(20)+'\n\n').repeat(12)+'## 마지막 절\n\n마지막 본문입니다.';
     await page.evaluate(`document.querySelector('#paste-text').value=${JSON.stringify(markdown)}`);await page.click('#paste-save');await page.waitFor(ready+'&&'+saved);
     assert.equal(await page.evaluate('document.querySelector("#sidebar").sidebarMode'),'outline');assert.equal(await page.evaluate('document.querySelectorAll("#sidebar [data-heading]").length'),3);assert.equal(await page.evaluate('!!document.querySelector("#document-search")'),false);
-    const initial=await page.evaluate(`(()=>{const row=${host}.querySelector('[data-htmlmemo-reading-controls]');return {actions:[...row.querySelectorAll('button')].map(b=>b.dataset.action),fontLabels:['font-larger','font-reset','font-smaller'].map(a=>row.querySelector('[data-action='+a+']').innerText.trim()),speakerBeforeFont:row.querySelector('[data-action=speak]').nextElementSibling.dataset.action==='font-larger',rowHeight:row.getBoundingClientRect().height,title:row.querySelector('.reader-title').textContent,position:row.querySelector('.reader-position').textContent,themes:[...row.querySelector('select').options].map(o=>o.textContent),customPicker:!!row.querySelector('selectedcontent')};})()`);
+    const initial=await page.evaluate(`(()=>{const row=${host}.querySelector('[data-librememo-reading-controls]');return {actions:[...row.querySelectorAll('button')].map(b=>b.dataset.action),fontLabels:['font-larger','font-reset','font-smaller'].map(a=>row.querySelector('[data-action='+a+']').innerText.trim()),speakerBeforeFont:row.querySelector('[data-action=speak]').nextElementSibling.dataset.action==='font-larger',rowHeight:row.getBoundingClientRect().height,title:row.querySelector('.reader-title').textContent,position:row.querySelector('.reader-position').textContent,themes:[...row.querySelector('select').options].map(o=>o.textContent),customPicker:!!row.querySelector('selectedcontent')};})()`);
     assert.deepEqual(initial,{actions:['toggle-sidebar','reading-back','previous-heading','next-heading','speak','font-larger','font-reset','font-smaller','reading-layout','zoom'],fontLabels:['+','A','−'],speakerBeforeFont:true,rowHeight:24,title:'붙여넣기 읽기 도구',position:'1 / 3',themes:['시스템','밝게','세피아','어둡게'],customPicker:false});report.initial=initial;
     await page.click(control('zoom'));await page.click('#zoom-reset');await page.waitFor(ready+'&&'+saved);await page.evaluate(`${host}.querySelector('.reader-viewport').scrollTop=0`);
     const toolbarStyles=async(root,selectors)=>page.evaluate(`(()=>{const bar=${root},props=['fontFamily','fontSize','fontWeight','lineHeight','color','backgroundColor','backgroundImage','appearance','borderColor','borderWidth','borderRadius','paddingLeft','paddingRight','opacity'],metric=(node,size=true)=>{const s=node.ownerDocument.defaultView.getComputedStyle(node),r=node.getBoundingClientRect(),scale=node.ownerDocument===document?1:${frame}.getBoundingClientRect().width/${frame}.offsetWidth;return {...Object.fromEntries(props.map(p=>[p,s[p]])),height:Math.round(r.height*scale*100)/100,...(size?{width:Math.round(r.width*scale*100)/100}:{})};},keys=${JSON.stringify(selectors)},back=bar.querySelector(keys[0][1]).getBoundingClientRect().left;return {row:{height:Math.round(bar.getBoundingClientRect().height*(bar.ownerDocument===document?1:${frame}.getBoundingClientRect().width/${frame}.offsetWidth)*100)/100,gap:bar.ownerDocument.defaultView.getComputedStyle(bar).gap,background:bar.ownerDocument.defaultView.getComputedStyle(bar).backgroundColor},controls:keys.map(([key,selector])=>{const node=bar.querySelector(selector);return {key,...metric(node),offset:Math.round((node.getBoundingClientRect().left-back)*(node.ownerDocument===document?1:${frame}.getBoundingClientRect().width/${frame}.offsetWidth)*10)/10};})};})()`);
     const copiedSelectors=[['back','[data-action=reading-back]'],['previous','[data-action=previous-heading]'],['next','[data-action=next-heading]'],['position','.reader-position'],['speak','[data-action=speak]'],['larger','[data-action=font-larger]'],['reset','[data-action=font-reset]'],['smaller','[data-action=font-smaller]'],['theme','select'],['zoom','[data-action=zoom]']];
-    const copiedStyles=await toolbarStyles(host+'.querySelector("[data-htmlmemo-reading-controls]")',copiedSelectors);
+    const copiedStyles=await toolbarStyles(host+'.querySelector("[data-librememo-reading-controls]")',copiedSelectors);
     stage='heading-navigation';await page.click(control('next-heading'));await page.waitFor(`${host}.querySelector('.reader-viewport').scrollTop>500`);const second=await top();
     await page.click(control('next-heading'));await page.waitFor(`document.querySelector(${JSON.stringify(control('next-heading'))}).disabled`);const last=await top();assert.ok(last>second);
     await page.evaluate(`document.querySelector(${JSON.stringify(control('next-heading'))}).click()`);assert.equal(await top(),last,'the final heading never wraps around');
     await page.click(control('reading-back'));assert.equal(await top(),second);await page.click(control('reading-back'));assert.equal(await top(),0);assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(control('previous-heading'))}).disabled`),true);
     await revealAppOutline(page,'#sidebar [data-heading="2"]');await page.click('#sidebar [data-heading="2"]');await page.waitFor(`${host}.querySelector('.reader-viewport').scrollTop>500`);assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(control('reading-back'))}).disabled`),false);await page.click(control('reading-back'));assert.equal(await top(),0);
     await page.evaluate(`${doc}.querySelector('a').click()`);await page.waitFor(`${host}.querySelector('.reader-viewport').scrollTop>500`);await page.click(control('reading-back'));assert.equal(await top(),0);report.navigation=true;
-    stage='font-and-annotation';await page.evaluate(`(()=>{const d=${doc},p=d.querySelector('article>p'),r=d.createRange();r.selectNodeContents(p);const s=d.getSelection();s.removeAllRanges();s.addRange(r);d.dispatchEvent(new Event('selectionchange'));})()`);await page.click('#toolbar [data-action=highlight]');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('[data-htmlmemo-mark]')`);
+    stage='font-and-annotation';await page.evaluate(`(()=>{const d=${doc},p=d.querySelector('article>p'),r=d.createRange();r.selectNodeContents(p);const s=d.getSelection();s.removeAllRanges();s.addRange(r);d.dispatchEvent(new Event('selectionchange'));})()`);await page.click('#toolbar [data-action=highlight]');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('[data-librememo-mark]')`);
     const id=await page.evaluate(`(async()=>{const rows=await(await import('./src/storage.js')).listDocuments();return rows.find(r=>r.title==='붙여넣기 읽기 도구').id;})()`),before=await font();
     await page.click(control('font-smaller'));await page.waitFor(ready+'&&'+saved);assert.ok(parseFloat(await font())<parseFloat(before));
     await page.click(control('font-reset'));await page.waitFor(ready+'&&'+saved);assert.equal(await font(),before);
     await page.click(control('font-larger'));await page.click(control('font-larger'));await page.waitFor(ready+'&&'+saved);const enlarged=await font();assert.ok(parseFloat(enlarged)>parseFloat(before));
-    assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-mark]').textContent`),'주석을 보존할 첫 문장입니다.');
+    assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-mark]').textContent`),'주석을 보존할 첫 문장입니다.');
     await page.waitFor(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(id)});return r.metadata.view.fontScale===1.21;})()`);
-    const savedRecord=await page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(id)});return {scale:r.metadata.view.fontScale,notes:r.metadata.annotations.length,sourceHasReaderStyle:r.html.includes('htmlmemo-reading-font-style')};})()`);assert.deepEqual(savedRecord,{scale:1.21,notes:1,sourceHasReaderStyle:false});report.font={before,enlarged,...savedRecord};
+    const savedRecord=await page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(id)});return {scale:r.metadata.view.fontScale,notes:r.metadata.annotations.length,sourceHasReaderStyle:r.html.includes('librememo-reading-font-style')};})()`);assert.deepEqual(savedRecord,{scale:1.21,notes:1,sourceHasReaderStyle:false});report.font={before,enlarged,...savedRecord};
     await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-pasted-reading-1280.png'),await page.screenshot());
     // Desktop: ☰ stays out of the way while the sidebar is open and is the way back after ✕.
     stage='desktop-reopen';const menuShown=()=>page.evaluate(`!!document.querySelector(${JSON.stringify(control('toggle-sidebar'))}).getClientRects().length`);
@@ -887,14 +887,14 @@ test('real Chrome: Pages-only pasted reading controls default to outline and ret
     await page.click('#close-sidebar');assert.equal(await page.evaluate('document.querySelector("#sidebar").hidden'),true);assert.equal(await menuShown(),true);
     await page.click(control('toggle-sidebar'));assert.equal(await page.evaluate('document.querySelector("#sidebar").hidden'),false);assert.equal(await menuShown(),false);
     stage='small-screen';await page.click('#close-sidebar');await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
-    const phone=await page.evaluate(`(()=>{const row=${host}.querySelector('[data-htmlmemo-reading-controls]'),r=row.getBoundingClientRect(),controls=[...row.querySelectorAll('button,select')].filter(b=>getComputedStyle(b).display!=='none');return {width:r.width,height:r.height,overflow:document.documentElement.scrollWidth>innerWidth,scrollable:row.scrollWidth>row.clientWidth,buttons:controls.map(b=>{row.scrollLeft=b.offsetLeft+b.offsetWidth/2-row.clientWidth/2;const q=b.getBoundingClientRect();return {action:b.dataset.action||(b.hasAttribute('data-reading-font')?'font':'theme'),reachable:q.left>=r.left&&q.right<=r.right&&b.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))};})};})()`);assert.equal(phone.height,24);assert.equal(phone.overflow,false);assert.ok(phone.scrollable);assert.ok(phone.buttons.every(b=>b.reachable));assert.equal(phone.buttons.length,12);report.phone=phone;
-    await page.evaluate(`${host}.querySelector('[data-htmlmemo-reading-controls]').scrollLeft=0`);await writeFile(join(root,'test-results/pages-only-pasted-reading-320.png'),await page.screenshot());
+    const phone=await page.evaluate(`(()=>{const row=${host}.querySelector('[data-librememo-reading-controls]'),r=row.getBoundingClientRect(),controls=[...row.querySelectorAll('button,select')].filter(b=>getComputedStyle(b).display!=='none');return {width:r.width,height:r.height,overflow:document.documentElement.scrollWidth>innerWidth,scrollable:row.scrollWidth>row.clientWidth,buttons:controls.map(b=>{row.scrollLeft=b.offsetLeft+b.offsetWidth/2-row.clientWidth/2;const q=b.getBoundingClientRect();return {action:b.dataset.action||(b.hasAttribute('data-reading-font')?'font':'theme'),reachable:q.left>=r.left&&q.right<=r.right&&b.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))};})};})()`);assert.equal(phone.height,24);assert.equal(phone.overflow,false);assert.ok(phone.scrollable);assert.ok(phone.buttons.every(b=>b.reachable));assert.equal(phone.buttons.length,12);report.phone=phone;
+    await page.evaluate(`${host}.querySelector('[data-librememo-reading-controls]').scrollLeft=0`);await writeFile(join(root,'test-results/pages-only-pasted-reading-320.png'),await page.screenshot());
     await page.click(control('toggle-sidebar'));assert.equal(await page.evaluate('document.querySelector("#sidebar").hidden'),false);await page.click(control('toggle-sidebar'));assert.equal(await page.evaluate('document.querySelector("#sidebar").hidden'),true);report.sidebarToggle=true;
-    await page.evaluate(`${host}.querySelector('[data-htmlmemo-reading-controls]').scrollLeft=10000`);await writeFile(join(root,'test-results/pages-only-pasted-reading-right-320.png'),await page.screenshot());
+    await page.evaluate(`${host}.querySelector('[data-librememo-reading-controls]').scrollLeft=10000`);await writeFile(join(root,'test-results/pages-only-pasted-reading-right-320.png'),await page.screenshot());
     stage='copied-theme';await page.evaluate(`(()=>{const select=${host}.querySelector('[data-reading-theme]');select.value='dark';select.dispatchEvent(new Event('change',{bubbles:true}));const fontSelect=${host}.querySelector('[data-reading-font]');fontSelect.value='serif';fontSelect.dispatchEvent(new Event('change',{bubbles:true}));})()`);await page.waitFor(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(id)});return r.metadata.view.readingTheme==='dark'&&r.metadata.view.fontFamily==='serif';})()`);assert.equal(await page.evaluate(`${frame}.contentWindow.getComputedStyle(${doc}.body).backgroundColor`),'rgb(20, 22, 27)');assert.match(await page.evaluate(`${frame}.contentWindow.getComputedStyle(${doc}.body).fontFamily`),/Myungjo|Batang|Noto Serif|Georgia|serif/i);report.theme='dark';
     stage='export-and-reopen';await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('pasted-reading-export.html',{create:true})`);await chooseDocumentExport(page,'html');await page.waitFor('document.querySelector("#toast").textContent.includes("주석/북마크와 원문을 포함한 HTML")');
-    const exported=await page.evaluate(`(async()=>{const raw=await(await(await(await navigator.storage.getDirectory()).getFileHandle('pasted-reading-export.html')).getFile()).text(),{parseHTML}=await import('./src/document.js'),p=parseHTML(raw);return {scale:p.metadata.view.fontScale,theme:p.metadata.view.readingTheme,fontFamily:p.metadata.view.fontFamily,notes:p.metadata.annotations.length,readerStyle:/htmlmemo-reading-(?:font|theme)-style/.test(raw)};})()`);assert.deepEqual(exported,{scale:1.21,theme:'dark',fontFamily:'serif',notes:1,readerStyle:false});report.exported=exported;
-    await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('#library-tab');await page.click('[data-open="'+id+'"]');await page.waitFor(ready+'&&'+saved);assert.equal(await font(),enlarged);assert.equal(await page.evaluate('document.querySelector("#sidebar").sidebarMode'),'outline');assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-mark]').textContent`),'주석을 보존할 첫 문장입니다.');report.reopened=true;
+    const exported=await page.evaluate(`(async()=>{const raw=await(await(await(await navigator.storage.getDirectory()).getFileHandle('pasted-reading-export.html')).getFile()).text(),{parseHTML}=await import('./src/document.js'),p=parseHTML(raw);return {scale:p.metadata.view.fontScale,theme:p.metadata.view.readingTheme,fontFamily:p.metadata.view.fontFamily,notes:p.metadata.annotations.length,readerStyle:/librememo-reading-(?:font|theme)-style/.test(raw)};})()`);assert.deepEqual(exported,{scale:1.21,theme:'dark',fontFamily:'serif',notes:1,readerStyle:false});report.exported=exported;
+    await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('#library-tab');await page.click('[data-open="'+id+'"]');await page.waitFor(ready+'&&'+saved);assert.equal(await font(),enlarged);assert.equal(await page.evaluate('document.querySelector("#sidebar").sidebarMode'),'outline');assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-mark]').textContent`),'주석을 보존할 첫 문장입니다.');report.reopened=true;
     assert.equal(await page.evaluate(`${host}.querySelector('[data-reading-theme]').value`),'dark');
     assert.equal(await page.evaluate(`${host}.querySelector('[data-reading-font]').value`),'serif');
     await page.click('#sidebar [data-sidebar-view=search]');await page.click('#library-tab');await page.click('.tab.document .tab-select');assert.equal(await page.evaluate('document.querySelector("#sidebar").sidebarMode'),'search');report.selectedViewRetained=true;
@@ -916,10 +916,10 @@ test('real Chrome: Pages-only pasted reading controls default to outline and ret
 });
 
 test('real Chrome: Pages-only Markdown paste keeps formatting, annotations and offline reading',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-markdown-paste-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome,stage='startup';
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-markdown-paste-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome,stage='startup';
   const report={};
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready=`${frame}?.style.visibility==='visible'&&!document.querySelector('.tab.document.active .tab-dirty:not([hidden])')`,saved='document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"';
     await page.navigate(url);await page.waitFor(saved);await page.click('#paste-button');
     const markdown='# 마크다운 학습 노트\n\n일반 글 첫 줄입니다.\n둘째 줄도 그대로 보존합니다.\n\n## 표와 목록\n\n**중요한 말**과 *강조*, ~~수정 전~~, `inline()`\n\n- [x] 읽은 내용\n- [ ] 다음에 읽을 내용\n  - 하위 목록\n\n| 항목 | 상태 |\n| --- | --- |\n| 첫째 | 읽음 |\n| 둘째 | 예정 |\n\n> 기록해 둘 인용입니다.\n\n[다음 글](../next)\n\n![외부 그림](https://example.com/picture.png)\n\n## 코드\n\n```js\nconst source = "<script>window.markdownExecuted=true</script>";\n'+('const longLine = "긴 코드도 본문 밖으로 넘치지 않습니다."; '.repeat(12))+'\n```\n\n<script>window.markdownExecuted=true</script>\n\n[위험](javascript:alert%281%29)';
@@ -933,7 +933,7 @@ test('real Chrome: Pages-only Markdown paste keeps formatting, annotations and o
     assert.equal(structure.title,'마크다운 학습 노트');assert.equal(structure.heading,structure.title);assert.equal(structure.h1s,1);assert.equal(structure.heads,2);assert.equal(structure.strong,'중요한 말');assert.equal(structure.emphasis,'강조');assert.equal(structure.deleted,'수정 전');assert.equal(structure.breaks,1);assert.equal(structure.rows,2);assert.match(structure.tasks[0],/^☑ 읽은 내용/);assert.match(structure.tasks[1],/^☐ 다음에 읽을 내용/);assert.equal(structure.quote,'기록해 둘 인용입니다.');assert.match(structure.code,/<script>window.markdownExecuted=true<\/script>/);assert.equal(structure.relative,'https://example.com/next');assert.equal(structure.image,'https://example.com/picture.png');assert.equal(structure.remoteImages,0);assert.equal(structure.activeScripts,0);assert.equal(structure.executed,false);assert.equal(structure.unsafe,false);assert.equal(structure.fits,true);report.structure=structure;
     const original=await page.evaluate(`(async()=>{const s=await import('./src/storage.js'),[r]=await s.listDocuments();return await s.getDocument(r.id);})()`),id=original.id;
     await page.evaluate(`(()=>{const d=${doc},p=d.querySelector('article>p'),r=d.createRange();r.selectNodeContents(p);const s=d.getSelection();s.removeAllRanges();s.addRange(r);d.dispatchEvent(new Event('selectionchange'));})()`);
-    await page.click('#toolbar [data-action=highlight]');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('[data-htmlmemo-mark]')`);
+    await page.click('#toolbar [data-action=highlight]');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('[data-librememo-mark]')`);
     stage='bookmark';await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     if(await page.evaluate('document.querySelector("#sidebar").hidden')){await page.click('[data-action=more]');await page.click('[data-more=sidebar]');}
     await page.click('#sidebar [data-sidebar-view=bookmarks]');await page.click('#add-bookmark');await page.waitFor('document.querySelector("#note-text")');await page.evaluate(`document.querySelector('#note-text').value='마크다운 읽던 위치'`);await page.click('#dialog button[value=save]');
@@ -942,24 +942,24 @@ test('real Chrome: Pages-only Markdown paste keeps formatting, annotations and o
     await writeFile(join(root,'test-results/pages-only-markdown-paste-reader-1280.png'),await page.screenshot());await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});await writeFile(join(root,'test-results/pages-only-markdown-paste-reader-320.png'),await page.screenshot());
     stage='export';await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('markdown-export.html',{create:true});`);await chooseDocumentExport(page,'html');await page.waitFor('document.querySelector("#toast").textContent.includes("주석/북마크와 원문을 포함한 HTML")');
     const exported=await page.evaluate(`(async()=>{const raw=await(await(await(await navigator.storage.getDirectory()).getFileHandle('markdown-export.html')).getFile()).text(),{parseHTML}=await import('./src/document.js'),p=parseHTML(raw),d=new DOMParser().parseFromString(p.html,'text/html');return {notes:p.metadata.annotations.length,bookmarks:p.metadata.bookmarks.length,table:d.querySelectorAll('table tbody tr').length,code:!!d.querySelector('pre code'),parser:raw.includes('markdownModule')};})()`);assert.deepEqual(exported,{notes:1,bookmarks:1,table:2,code:true,parser:false});report.exported=exported;
-    stage='reopen';await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('#library-tab');await page.click('[data-open="'+id+'"]');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('[data-htmlmemo-mark]')`);assert.equal(await page.evaluate(`${doc}.querySelectorAll('table tbody tr').length`),2);report.reopened=true;
+    stage='reopen';await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('#library-tab');await page.click('[data-open="'+id+'"]');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('[data-librememo-mark]')`);assert.equal(await page.evaluate(`${doc}.querySelectorAll('table tbody tr').length`),2);report.reopened=true;
     stage='offline';await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")&&'+saved);await page.waitFor('!!navigator.serviceWorker.controller');await page.send('Network.enable');await page.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});await page.navigate(url);await page.waitFor(saved);await page.click('#paste-button');
-    const offlineText='# htmlmemo-data\n\n**연결 없이 저장**\n일반 줄도 보존\n\n다음 문단 [이동](#reader-content)\n\n## reader-tree\n\n## reader-content';
-    await page.evaluate(`document.querySelector('#paste-text').value=${JSON.stringify(offlineText)};`);await page.click('#paste-save');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('strong')?.textContent==='연결 없이 저장'`);assert.equal(await page.evaluate(`${doc}.querySelectorAll('article>p').length`),2);assert.equal(await page.evaluate(`${doc}.querySelector('article>p').querySelectorAll('br').length`),1);assert.equal(await page.evaluate(`${doc}.querySelector('h1').id`),'md-htmlmemo-data');assert.equal(await page.evaluate(`${doc}.querySelector('a').getAttribute('href')`),'#md-reader-content');assert.equal(await page.evaluate(`(async()=>{const rows=await(await import('./src/storage.js')).listDocuments();return rows.find(r=>r.title==='htmlmemo-data').metadata.warnings.length;})()`),0);report.offlineMarkdown=true;report.reservedHeadings=true;
+    const offlineText='# librememo-data\n\n**연결 없이 저장**\n일반 줄도 보존\n\n다음 문단 [이동](#reader-content)\n\n## reader-tree\n\n## reader-content';
+    await page.evaluate(`document.querySelector('#paste-text').value=${JSON.stringify(offlineText)};`);await page.click('#paste-save');await page.waitFor(ready+'&&'+saved+`&&${doc}.querySelector('strong')?.textContent==='연결 없이 저장'`);assert.equal(await page.evaluate(`${doc}.querySelectorAll('article>p').length`),2);assert.equal(await page.evaluate(`${doc}.querySelector('article>p').querySelectorAll('br').length`),1);assert.equal(await page.evaluate(`${doc}.querySelector('h1').id`),'md-librememo-data');assert.equal(await page.evaluate(`${doc}.querySelector('a').getAttribute('href')`),'#md-reader-content');assert.equal(await page.evaluate(`(async()=>{const rows=await(await import('./src/storage.js')).listDocuments();return rows.find(r=>r.title==='librememo-data').metadata.warnings.length;})()`),0);report.offlineMarkdown=true;report.reservedHeadings=true;
     await writeFile(join(root,'test-results/pages-only-markdown-paste-offline-320.png'),await page.screenshot());report.errors=chrome.errors;assert.deepEqual(chrome.errors,[]);report.status='pass';
   }catch(error){report.stage=stage;report.error=error.stack;if(chrome)await chrome.page.screenshot().then(png=>writeFile(join(root,'test-results/pages-only-markdown-paste-failure.png'),png)).catch(()=>{});throw error;}
   finally{await writeFile(join(root,'test-results/pages-only-markdown-paste.json'),JSON.stringify(report,null,2));await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
 test('real Chrome: Pages-only URL use, safe text import, app tabs and optional installation',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-pages-only-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-pages-only-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,storageURL=new URL('src/storage.js',url).href,exampleURL=new URL('example.html',url).href;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,storageURL=new URL('src/storage.js',url).href,exampleURL=new URL('example.html',url).href;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
-    assert.equal(await page.evaluate('!!document.querySelector(\'meta[name="htmlmemo-app"],#connection-button,#execution-chrome\')'),false);
+    assert.equal(await page.evaluate('!!document.querySelector(\'meta[name="librememo-app"],#connection-button,#execution-chrome\')'),false);
     for(const width of [1280,390,320]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:width===1280?900:844,deviceScaleFactor:1,mobile:width<600});
       const library=await page.evaluate('(()=>{const button=document.querySelector("#hero-import"),r=button.getBoundingClientRect();return {notice:!!document.querySelector("#library #single-file-notice,#library [data-single-file-guide]"),described:button.getAttribute("aria-describedby"),fits:r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,overflow:document.documentElement.scrollWidth>innerWidth};})()');
@@ -1020,7 +1020,7 @@ test('real Chrome: Pages-only URL use, safe text import, app tabs and optional i
     await page.click('#library-tab');await open();assert.equal(await page.evaluate('document.querySelectorAll(".tab.browser").length'),1);
     assert.deepEqual(await page.evaluate('(()=>{const a=document.querySelector(".browser-host:not([hidden]) [data-open-external]");return {url:a.href,target:a.target,rel:a.rel};})()'),{url:exampleURL,target:'_blank',rel:'noopener noreferrer'});
     // Obsolete extension messages must not import a page or alter navigation.
-    await page.evaluate('postMessage({channel:"htmlmemo-extension-ready"},"*");postMessage({channel:"htmlmemo-extension-capture",capture:{title:"Unrequested page",html:"<p>ignored</p>"}},"*");window.pickerCalls=0;window.showSaveFilePicker=async()=>{pickerCalls++;throw Error("No picker is needed for library import");};');
+    await page.evaluate('postMessage({channel:"librememo-extension-ready"},"*");postMessage({channel:"librememo-extension-capture",capture:{title:"Unrequested page",html:"<p>ignored</p>"}},"*");window.pickerCalls=0;window.showSaveFilePicker=async()=>{pickerCalls++;throw Error("No picker is needed for library import");};');
     await page.click('#library-tab');await page.click('#paste-button');
     assert.equal(await page.evaluate('document.querySelector("#paste-source").value'),'','a same-origin preview does not invent an external browsing context');
     const text='기억할 문장과 함께 읽습니다.\n둘째 줄을 유지합니다.\n\n<script>window.pastedExecuted=true</script>';
@@ -1038,19 +1038,19 @@ test('real Chrome: Pages-only URL use, safe text import, app tabs and optional i
     assert.deepEqual(saved,{count:1,title:'URL만으로 보관한 글',source:exampleURL,paragraphs:3});
     await page.evaluate(`(()=>{const d=${frame}.contentDocument,r=d.createRange();r.selectNodeContents(d.querySelector('article>p'));const s=d.getSelection();s.removeAllRanges();s.addRange(r);d.dispatchEvent(new Event('selectionchange'));})()`);
     await page.click('#toolbar [data-action=highlight]');
-    await page.waitFor(`${frame}.contentDocument.querySelector('[data-htmlmemo-mark]')&&document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
+    await page.waitFor(`${frame}.contentDocument.querySelector('[data-librememo-mark]')&&document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
     await page.click('.tab.document.active .tab-close');await page.waitFor('document.querySelectorAll(".tab.document").length===0');await page.click('#library-tab');await page.click('[data-open]');
-    await page.waitFor(`${frame}.contentDocument.querySelector('[data-htmlmemo-mark]')&&!document.querySelector('#toolbar').hidden`);
+    await page.waitFor(`${frame}.contentDocument.querySelector('[data-librememo-mark]')&&!document.querySelector('#toolbar').hidden`);
     assert.equal(await page.evaluate('document.querySelectorAll(".tab.browser").length'),1);
     assert.equal(await page.evaluate('window.pickerCalls'),0);assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
 test('real Chrome: Chrome companion search has no iframe, preserves the reader and imports the actual article URL',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-native-chrome-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-native-chrome-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');await page.click('#open-example');await page.waitFor('!document.querySelector("#toolbar").hidden&&document.querySelector("#status-left").textContent.includes("자동 저장됨")');
     const id=await page.evaluate('document.querySelector(".tab.document.active").dataset.tab');
@@ -1085,7 +1085,7 @@ test('real Chrome: Chrome companion search has no iframe, preserves the reader a
 });
 
 test('real Chrome: cross-origin CORS capture and blocked-site fallback use only the app',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-cors-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-cors-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder),requests=[];
   const site=createHTTPServer((request,response)=>{
     requests.push({path:request.url,mode:request.headers['sec-fetch-mode'],origin:request.headers.origin,dest:request.headers['sec-fetch-dest'],referer:request.headers.referer,cookie:request.headers.cookie,authorization:request.headers.authorization});
@@ -1101,7 +1101,7 @@ test('real Chrome: cross-origin CORS capture and blocked-site fallback use only 
     const url=`http://127.0.0.1:${server.address().port}/`,origin=`http://127.0.0.1:${site.address().port}`,storageURL=new URL('src/storage.js',url).href;
     chrome=await launchChrome();const page=chrome.page;
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
-    await page.evaluate('document.cookie="htmlmemo_cors_test=not_sent;path=/";window.pickerCalls=0;window.showSaveFilePicker=async()=>{pickerCalls++;throw Error("Library saving must not open a picker");};');
+    await page.evaluate('document.cookie="librememo_cors_test=not_sent;path=/";window.pickerCalls=0;window.showSaveFilePicker=async()=>{pickerCalls++;throw Error("Library saving must not open a picker");};');
     const open=async address=>{await page.send('Page.bringToFront');await page.click('#library-tab');await page.evaluate(`document.querySelector('#address').value=${JSON.stringify(address)};document.querySelector('#address-form').requestSubmit();`);await page.send('Page.bringToFront');await page.waitFor('!!document.querySelector(".browser-host:not([hidden]) [data-capture]")');await page.evaluate('document.querySelector(".browser-host:not([hidden]) details").open=true');};
     await open(origin+'/allowed.html');
     await page.waitFor(`["브라우저 탭으로 보냈습니다.","복사한 글을 붙여넣거나 저장한 HTML을 가져오세요."].includes(document.querySelector('.browser-handoff [data-web-status]').textContent)`);
@@ -1134,7 +1134,7 @@ test('real Chrome: cross-origin CORS capture and blocked-site fallback use only 
 });
 
 test('real Chrome: browsing, capture, local annotation, file writes, reopen and offline',{timeout:90000},async t=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-web-test-'));await cp(join(root,'public'),folder,{recursive:true});await cp(join(root,'tests/fixtures'),join(folder,'fixtures'),{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-web-test-'));await cp(join(root,'public'),folder,{recursive:true});await cp(join(root,'tests/fixtures'),join(folder,'fixtures'),{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});const url=`http://127.0.0.1:${server.address().port}/`;chrome=await launchChrome();const page=chrome.page;
@@ -1143,7 +1143,7 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
     // the first service worker's installation with the navigation below.
     await page.waitFor('!!navigator.serviceWorker.controller');
     await t.test('one address row and the settings icon preserve every action on desktop and mobile',async()=>{
-      await page.evaluate("localStorage.setItem('htmlmemo-desk-nav-width-v1','360');");
+      await page.evaluate("localStorage.setItem('librememo-desk-nav-width-v1','360');");
       await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
       await page.evaluate('window.importCalls=0;window.showOpenFilePicker=async()=>{window.importCalls++;return [];};');
       for(const width of [1280,800,390,320]){
@@ -1179,13 +1179,13 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
     });
     await t.test('local annotation saves internally and exports on request',async()=>{
       await page.evaluate(`(()=>{const doc=document.querySelector('.document-host:not([hidden]) iframe').contentDocument;const text=doc.querySelector('#selection').firstChild;const range=doc.createRange();range.setStart(text,0);range.setEnd(text,15);doc.getSelection().removeAllRanges();doc.getSelection().addRange(range);doc.dispatchEvent(new Event('selectionchange'));})()`);await page.click('[data-action="highlight"]');
-      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("[data-htmlmemo-mark]") && document.querySelector("#status-left").textContent.includes("자동 저장됨")');
+      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("[data-librememo-mark]") && document.querySelector("#status-left").textContent.includes("자동 저장됨")');
       await chooseDocumentExport(page,'html');
-      await page.waitFor(`(async()=>{const root=await navigator.storage.getDirectory();const html=await (await (await root.getFileHandle('picked-document.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('htmlmemo-data').textContent).annotations.length > 0;})()`);
-      const annotation=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();const html=await (await (await root.getFileHandle('picked-document.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('htmlmemo-data').textContent).annotations[0];})()`);assert.equal(annotation.type,'highlight');assert.ok(annotation.textAnchor.quote.length);
+      await page.waitFor(`(async()=>{const root=await navigator.storage.getDirectory();const html=await (await (await root.getFileHandle('picked-document.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('librememo-data').textContent).annotations.length > 0;})()`);
+      const annotation=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();const html=await (await (await root.getFileHandle('picked-document.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('librememo-data').textContent).annotations[0];})()`);assert.equal(annotation.type,'highlight');assert.ok(annotation.textAnchor.quote.length);
     });
     await t.test('local file import activates annotation independent of original website URL',async()=>{
-      await page.evaluate(`window.showOpenFilePicker=async()=>{const root=await navigator.storage.getDirectory();return [await root.getFileHandle('picked-document.html')];};`);await clickLibraryImport(page);await page.waitFor('document.querySelectorAll(".tab.document").length === 2 && !document.querySelector("#toolbar").hidden');assert.equal(await page.evaluate('document.querySelector("#local-label").hidden'),false);assert.equal(await page.evaluate('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-htmlmemo-mark]").length > 0'),true);
+      await page.evaluate(`window.showOpenFilePicker=async()=>{const root=await navigator.storage.getDirectory();return [await root.getFileHandle('picked-document.html')];};`);await clickLibraryImport(page);await page.waitFor('document.querySelectorAll(".tab.document").length === 2 && !document.querySelector("#toolbar").hidden');assert.equal(await page.evaluate('document.querySelector("#local-label").hidden'),false);assert.equal(await page.evaluate('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-librememo-mark]").length > 0'),true);
     });
     await t.test('opened documents have visible tabs that switch without adding a header row',async()=>{
       assert.deepEqual(await page.evaluate(`(()=>{const button=document.querySelector('#save-page');return {text:button.textContent,title:button.title,label:button.getAttribute('aria-label')};})()`),{text:'',title:'내보내기 · 주석/북마크와 원문 함께, 주석/북마크만, 원문만, 발췌 노트 복사',label:'내보내기'});
@@ -1203,8 +1203,8 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
       await page.waitFor(`(()=>{const viewport=document.querySelector('.document-host:not([hidden]) .reader-viewport'),frame=viewport.querySelector('iframe');const v=viewport.getBoundingClientRect(),f=frame.getBoundingClientRect();return Math.abs(f.left-v.left)<1 && Math.abs(f.width-viewport.clientWidth)<1;})()`);
       assert.deepEqual(await page.evaluate('[...document.querySelectorAll("#toolbar [data-action]")].map(button=>button.dataset.action)'),buttons);
       assert.equal(await page.evaluate('getComputedStyle(document.querySelector("#toolbar")).paddingTop'),'0px');
-      await page.evaluate(`(()=>{const d=document.querySelector('.document-host:not([hidden]) iframe').contentDocument;const walker=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT);let node;while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement.closest('p')&&!n.parentElement.closest('[data-htmlmemo-mark]')&&n.textContent.trim().length>=6){node=n;break;}}if(!node)throw Error('Missing annotation text');const range=d.createRange();range.setStart(node,0);range.setEnd(node,Math.min(12,node.textContent.length));const selection=d.getSelection();selection.removeAllRanges();selection.addRange(range);d.dispatchEvent(new Event('selectionchange'));})()`);
-      await page.click('[data-action="underline"]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-htmlmemo-mark]").length>1 && document.querySelector("#status-left").textContent.includes("자동 저장됨")');
+      await page.evaluate(`(()=>{const d=document.querySelector('.document-host:not([hidden]) iframe').contentDocument;const walker=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT);let node;while(walker.nextNode()){const n=walker.currentNode;if(n.parentElement.closest('p')&&!n.parentElement.closest('[data-librememo-mark]')&&n.textContent.trim().length>=6){node=n;break;}}if(!node)throw Error('Missing annotation text');const range=d.createRange();range.setStart(node,0);range.setEnd(node,Math.min(12,node.textContent.length));const selection=d.getSelection();selection.removeAllRanges();selection.addRange(range);d.dispatchEvent(new Event('selectionchange'));})()`);
+      await page.click('[data-action="underline"]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-librememo-mark]").length>1 && document.querySelector("#status-left").textContent.includes("자동 저장됨")');
       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/reader-focus-desktop.png'),await page.screenshot());
       await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.body.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0,cancelable:true}));`);await page.waitFor('!document.querySelector("#app").classList.contains("reader-focus")');
       await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
@@ -1219,35 +1219,35 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
       // save indicator to clear before navigation can raise beforeunload.
       await page.waitFor('document.querySelectorAll(".tab-dirty:not([hidden])").length === 0');
       await page.waitFor('!!navigator.serviceWorker.controller');await page.send('Network.enable');await page.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});await page.navigate(url);await page.waitFor('document.querySelectorAll(".document-card").length === 2');await page.click('[data-open]');await page.waitFor('!document.querySelector("#toolbar").hidden');
-      assert.equal(await page.evaluate('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-htmlmemo-mark]").length>0'),true);
+      assert.equal(await page.evaluate('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-librememo-mark]").length>0'),true);
     });
     await t.test('large native File import executes local JavaScript without a full file read; tools and autosave remain usable',async()=>{
       await page.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
-      await page.evaluate(`(()=>{const file=new File(['<html><head><title>Native large book</title>', '<script id="htmlmemo-data" type="application/json">'+JSON.stringify({version:${FORMAT_VERSION},view:{zoom:.5,scrollTop:0,scrollLeft:0},annotations:[]})+'<'+'/script>', '</head><body><p id="first">Native first paragraph</p><script>window.localScriptExecuted=true<\\/script><div>'+ 'Book text '.repeat(500000)+'</div><p id="last">Last paragraph</p></body></html>'],'native-large.html',{type:'text/html'});file.arrayBuffer=()=>{throw Error('Whole file read is forbidden');};file.text=()=>{throw Error('Whole text read is forbidden');};const transfer=new DataTransfer();transfer.items.add(file);const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      await page.evaluate(`(()=>{const file=new File(['<html><head><title>Native large book</title>', '<script id="librememo-data" type="application/json">'+JSON.stringify({version:${FORMAT_VERSION},view:{zoom:.5,scrollTop:0,scrollLeft:0},annotations:[]})+'<'+'/script>', '</head><body><p id="first">Native first paragraph</p><script>window.localScriptExecuted=true<\\/script><div>'+ 'Book text '.repeat(500000)+'</div><p id="last">Last paragraph</p></body></html>'],'native-large.html',{type:'text/html'});file.arrayBuffer=()=>{throw Error('Whole file read is forbidden');};file.text=()=>{throw Error('Whole text read is forbidden');};const transfer=new DataTransfer();transfer.items.add(file);const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
       await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe")?.contentDocument?.title === "Native large book" && !document.querySelector("#toolbar").hidden',30000);
       assert.equal(await page.scriptEvaluate('window.localScriptExecuted'),true);assert.equal(await page.evaluate('document.querySelector(".document-host:not([hidden]) iframe").contentWindow.localScriptExecuted'),undefined);
       assert.equal(await page.evaluate('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("#last").textContent'),'Last paragraph');
       const height=await page.evaluate('document.querySelector("#toolbar").getBoundingClientRect().height');assert.ok(height>=20&&height<=22);
       await page.waitFor(`document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
-      const blobSource=await page.evaluate(`new Promise((resolve,reject)=>{const request=indexedDB.open('HTMLMemo-v1',4);request.onsuccess=()=>{const db=request.result,tx=db.transaction('contents','readonly'),r=tx.objectStore('contents').getAll();tx.oncomplete=()=>{resolve(r.result.some(source=>source.file instanceof Blob && source.file.size>4*1024*1024 && !source.html));db.close();};tx.onabort=()=>reject(tx.error);};})`);assert.equal(blobSource,true);
+      const blobSource=await page.evaluate(`new Promise((resolve,reject)=>{const request=indexedDB.open('LibreMemo-v1',4);request.onsuccess=()=>{const db=request.result,tx=db.transaction('contents','readonly'),r=tx.objectStore('contents').getAll();tx.oncomplete=()=>{resolve(r.result.some(source=>source.file instanceof Blob && source.file.size>4*1024*1024 && !source.html));db.close();};tx.onabort=()=>reject(tx.error);};})`);assert.equal(blobSource,true);
       await page.waitFor('document.querySelector(".document-host:not([hidden]) [data-action=zoom]").textContent === "50%"');
       await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.body.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0,cancelable:true}));`);
       await page.waitFor(`(()=>{const app=document.querySelector('#app'),viewport=document.querySelector('.document-host:not([hidden]) .reader-viewport'),frame=viewport.querySelector('iframe');const v=viewport.getBoundingClientRect(),f=frame.getBoundingClientRect();return app.classList.contains('reader-focus') && Math.abs(f.left-v.left)<1 && Math.abs(f.width-viewport.clientWidth)<1;})()`);
       await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.body.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0,cancelable:true}));`);await page.waitFor('!document.querySelector("#app").classList.contains("reader-focus") && document.querySelector(".document-host:not([hidden]) [data-action=zoom]").textContent === "50%"');
       await page.evaluate(`(()=>{const doc=document.querySelector('.document-host:not([hidden]) iframe').contentDocument;const range=doc.createRange();range.selectNodeContents(doc.querySelector('#first'));const selection=doc.getSelection();selection.removeAllRanges();selection.addRange(range);doc.dispatchEvent(new Event('selectionchange'));})()`);
-      await page.click('[data-action="highlight"]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("[data-htmlmemo-mark]") && document.querySelector("#status-left").textContent.includes("자동 저장됨")',30000);
+      await page.click('[data-action="highlight"]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("[data-librememo-mark]") && document.querySelector("#status-left").textContent.includes("자동 저장됨")',30000);
     });
     await t.test('JavaScript-generated local body becomes annotatable and its metadata survives a reopen',async()=>{
       await page.evaluate(`(()=>{const html='<html><head><title>Script generated book</title></head><body><div id="book">불러오는 중…</div><button id="change" onclick="this.textContent=123">Change</button><script>setTimeout(()=>document.getElementById("book").innerHTML="<p id=generated>Generated readable body</p>",80);<'+'/script></body></html>';const transfer=new DataTransfer();transfer.items.add(new File([html],'script-book.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe")?.contentDocument?.querySelector("#generated")?.hasAttribute("data-htmlmemo-anchor") && !document.querySelector("#toolbar").hidden',30000);
+      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe")?.contentDocument?.querySelector("#generated")?.hasAttribute("data-librememo-anchor") && !document.querySelector("#toolbar").hidden',30000);
       await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelector('#change').click()`);await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("#change").textContent==="123"');
       await page.evaluate(`(()=>{const doc=document.querySelector('.document-host:not([hidden]) iframe').contentDocument;const range=doc.createRange();range.selectNodeContents(doc.querySelector('#generated'));const selection=doc.getSelection();selection.removeAllRanges();selection.addRange(range);doc.dispatchEvent(new Event('selectionchange'));})()`);
-      await page.click('[data-action="underline"]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("[data-htmlmemo-mark]") && document.querySelector("#status-left").textContent.includes("자동 저장됨")',30000);
+      await page.click('[data-action="underline"]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("[data-librememo-mark]") && document.querySelector("#status-left").textContent.includes("자동 저장됨")',30000);
       await page.click('.tab.active .tab-close');await page.click('#library-tab');
       await page.evaluate(`(()=>{const card=[...document.querySelectorAll('.document-card')].find(card=>card.textContent.includes('Script generated book'));if(!card)throw Error('Missing saved script book');card.querySelector('[data-open]').click();})()`);
       await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe")?.contentDocument?.title === "Script generated book" && !document.querySelector("#toolbar").hidden');
       await page.evaluate('new Promise(resolve=>setTimeout(resolve,800))');
-      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("#generated [data-htmlmemo-mark]")');
+      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelector("#generated [data-librememo-mark]")');
 
     });
     await t.test('split-pane book with inner scrollable main keeps drawing annotations locked to content during scroll',async()=>{
@@ -1259,8 +1259,8 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
       await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:targetBox.x1,y:targetBox.y1,button:'left',clickCount:1});
       await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:targetBox.x2,y:targetBox.y2,button:'left',buttons:1});
       await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:targetBox.x2,y:targetBox.y2,button:'left',clickCount:1});
-      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("#htmlmemo-annotation-layer [data-htmlmemo-id]").length === 1');
-      const syncCheck=await page.evaluate(`(()=>{const doc=document.querySelector('.document-host:not([hidden]) iframe').contentDocument,main=doc.querySelector('main'),layer=doc.getElementById('htmlmemo-annotation-layer'),stroke=layer.querySelector('[data-htmlmemo-id]'),para=doc.querySelector('#p-3');const beforePara=para.getBoundingClientRect().top,beforeStroke=stroke.getBoundingClientRect().top;main.scrollTop=320;const afterPara=para.getBoundingClientRect().top,afterStroke=stroke.getBoundingClientRect().top;return {parentTag:layer.parentElement.localName,scrollTop:main.scrollTop,paraDelta:Math.round(afterPara-beforePara),strokeDelta:Math.round(afterStroke-beforeStroke),offsetDiff:Math.abs((afterStroke-afterPara)-(beforeStroke-beforePara))};})()`);
+      await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("#librememo-annotation-layer [data-librememo-id]").length === 1');
+      const syncCheck=await page.evaluate(`(()=>{const doc=document.querySelector('.document-host:not([hidden]) iframe').contentDocument,main=doc.querySelector('main'),layer=doc.getElementById('librememo-annotation-layer'),stroke=layer.querySelector('[data-librememo-id]'),para=doc.querySelector('#p-3');const beforePara=para.getBoundingClientRect().top,beforeStroke=stroke.getBoundingClientRect().top;main.scrollTop=320;const afterPara=para.getBoundingClientRect().top,afterStroke=stroke.getBoundingClientRect().top;return {parentTag:layer.parentElement.localName,scrollTop:main.scrollTop,paraDelta:Math.round(afterPara-beforePara),strokeDelta:Math.round(afterStroke-beforeStroke),offsetDiff:Math.abs((afterStroke-afterPara)-(beforeStroke-beforePara))};})()`);
       assert.equal(syncCheck.parentTag,'main');
       assert.equal(syncCheck.scrollTop,320);
       assert.equal(syncCheck.paraDelta,-320);
@@ -1273,9 +1273,9 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
 });
 
 test('real Chrome: Pages-only annotation history groups idle input and continuous work without delaying autosave',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-history-timing-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-history-timing-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const raw='<html><head><title>Grouped annotation history</title></head><body><p id="target">'+('Alpha beta gamma delta. '.repeat(100))+'</p></body></html>';
     await page.evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(raw)}],'history-timing.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -1317,7 +1317,7 @@ test('real Chrome: Pages-only annotation history groups idle input and continuou
 test('real Chrome: Pages-only history stays with the selected document across tabs, library entry and restoration',{timeout:90000},async()=>{
   await prepareAssets();const server=createServer();let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{
       const s=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js'),entries=[];
@@ -1352,9 +1352,9 @@ test('real Chrome: Pages-only history stays with the selected document across ta
 });
 
 test('real Chrome: Pages-only history calendar browses years months and days with indexed paging and legacy migration',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-history-calendar-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-history-calendar-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Seoul'});await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     // Upgrade an actual v3 database containing 1,500 snapshots across 17 years.
     // The new date index is not inserted by the fixture: production migration must build it.
@@ -1362,8 +1362,8 @@ test('real Chrome: Pages-only history calendar browses years months and days wit
       const {parseHTML}=await import('./src/document.js'),parsed=parseHTML('<html><head><title>Long-lived annotation history</title></head><body><p>Original book text is immutable.</p></body></html>');
       const rows=Array.from({length:1500},(_,i)=>{const id=i+1,created=i<1372?new Date(2010+i%14,i%12,i%28+1,12).getTime():i<1497?new Date(2024,1,29,12).getTime():i===1497?new Date(2024,2,1,0).getTime():i===1498?new Date(2025,11,31,23,59,59).getTime():new Date(2026,0,1,0).getTime();return {id,documentId:'calendar-book',created,kind:i?'edit':'baseline',annotations:[{id:'calendar-note',type:'note',anchor:'body',color:'#334155',width:3,opacity:1,points:[{x:.2,y:.2}],text:'Snapshot '+id+' '+('saved content '.repeat(30))}],bookmarks:[]};});
       parsed.metadata.annotations=structuredClone(rows.at(-1).annotations);window.calendarSource=parsed.html;window.calendarTarget=rows[1396];
-      await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('HTMLMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});
-      await new Promise((resolve,reject)=>{const r=indexedDB.open('HTMLMemo-v1',3);r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('documents',{keyPath:'id'});db.createObjectStore('contents',{keyPath:'documentId'});db.createObjectStore('settings');db.createObjectStore('revisions',{keyPath:'id',autoIncrement:true}).createIndex('documentId','documentId');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','contents','settings','revisions'],'readwrite');tx.objectStore('documents').add({id:'calendar-book',title:parsed.metadata.title,name:'long-lived.html',created:rows[0].created,modified:rows.at(-1).created,metadata:parsed.metadata,byteSize:new Blob([parsed.html]).size});tx.objectStore('contents').add({documentId:'calendar-book',html:parsed.html});tx.objectStore('settings').put('retained','calendar-migration');for(const row of rows)tx.objectStore('revisions').add(row);tx.objectStore('revisions').add({...rows[0],id:1501,documentId:'other-book'});tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});
+      await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});
+      await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',3);r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('documents',{keyPath:'id'});db.createObjectStore('contents',{keyPath:'documentId'});db.createObjectStore('settings');db.createObjectStore('revisions',{keyPath:'id',autoIncrement:true}).createIndex('documentId','documentId');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','contents','settings','revisions'],'readwrite');tx.objectStore('documents').add({id:'calendar-book',title:parsed.metadata.title,name:'long-lived.html',created:rows[0].created,modified:rows.at(-1).created,metadata:parsed.metadata,byteSize:new Blob([parsed.html]).size});tx.objectStore('contents').add({documentId:'calendar-book',html:parsed.html});tx.objectStore('settings').put('retained','calendar-migration');for(const row of rows)tx.objectStore('revisions').add(row);tx.objectStore('revisions').add({...rows[0],id:1501,documentId:'other-book'});tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});
     })()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=calendar-book]")');await page.click('[data-open=calendar-book]');await page.waitFor('!!document.querySelector(".tab.document.active .tab-dirty[hidden]")&&!!document.querySelector("[data-action=more]")');
     assert.equal(await page.evaluate(`(async()=>{const s=await import('./src/storage.js');return (await s.listRevisions('calendar-book')).length;})()`),1500);
@@ -1391,11 +1391,11 @@ test('real Chrome: Pages-only history calendar browses years months and days wit
 });
 
 test('real Chrome: separate annotations, immutable source, durable history, restoration and export',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-history-test-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-history-test-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try {
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
-    const url=process.env.HTMLMEMO_AUTOSAVE_TEST_URL || `http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_AUTOSAVE_TEST_URL || `http://127.0.0.1:${server.address().port}/`;
     chrome=await launchChrome();const page=chrome.page;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
@@ -1419,7 +1419,7 @@ test('real Chrome: separate annotations, immutable source, durable history, rest
       await page.evaluate(`(async()=>{const s=await import('./src/storage.js');await s.checkpointAnnotations((await s.listDocuments())[0].id);})()`);
     };
     await highlight();const second=await state();assert.equal(second.metadata.annotations.length,1);assert.equal(second.revisions.length,2);assert.equal(second.html,first.html);
-    const separate=await page.evaluate(`new Promise((resolve,reject)=>{const request=indexedDB.open('HTMLMemo-v1',4);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['documents','contents'],'readonly'),docs=tx.objectStore('documents').getAll(),contents=tx.objectStore('contents').getAll();tx.oncomplete=()=>{resolve({documentHasHTML:Object.hasOwn(docs.result[0],'html'),contents:contents.result.length,html:contents.result[0].html});db.close();};tx.onabort=()=>reject(tx.error);};request.onerror=()=>reject(request.error);})`);
+    const separate=await page.evaluate(`new Promise((resolve,reject)=>{const request=indexedDB.open('LibreMemo-v1',4);request.onsuccess=()=>{const db=request.result,tx=db.transaction(['documents','contents'],'readonly'),docs=tx.objectStore('documents').getAll(),contents=tx.objectStore('contents').getAll();tx.oncomplete=()=>{resolve({documentHasHTML:Object.hasOwn(docs.result[0],'html'),contents:contents.result.length,html:contents.result[0].html});db.close();};tx.onabort=()=>reject(tx.error);};request.onerror=()=>reject(request.error);})`);
     assert.equal(separate.documentHasHTML,false);assert.equal(separate.contents,1);assert.equal(separate.html,first.html);
     // View changes persist, but do not duplicate annotation history or serialize a new body.
     await page.evaluate(`document.querySelector('.document-host:not([hidden]) .reader-viewport').dispatchEvent(new Event('scroll'))`);
@@ -1437,17 +1437,17 @@ test('real Chrome: separate annotations, immutable source, durable history, rest
     await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await writeFile(join(root,'test-results/annotation-history-mobile.png'),await page.screenshot());
     assert.equal(await page.evaluate(`document.querySelector('#dialog').getBoundingClientRect().width <= innerWidth`),true);
     await page.evaluate(`document.querySelector('#dialog').close()`);await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-    await page.click('.tab.document.active .tab-close');await page.waitFor('document.querySelectorAll(".tab.document").length===0');await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe')?.contentDocument?.querySelectorAll('[data-htmlmemo-mark]').length===2`);
+    await page.click('.tab.document.active .tab-close');await page.waitFor('document.querySelectorAll(".tab.document").length===0');await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe')?.contentDocument?.querySelectorAll('[data-librememo-mark]').length===2`);
     await page.waitFor(`!document.querySelector('.tab-dirty:not([hidden])')`);const beforeReload=await state();
-    await page.navigate(url);await page.waitFor(`!!document.querySelector('[data-open]')`);await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe')?.contentDocument?.querySelectorAll('[data-htmlmemo-mark]').length===2`);
+    await page.navigate(url);await page.waitFor(`!!document.querySelector('[data-open]')`);await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe')?.contentDocument?.querySelectorAll('[data-librememo-mark]').length===2`);
     assert.equal((await state()).revisions.length,beforeReload.revisions.length);
     await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('exported.html',{create:true});};`);await chooseDocumentExport(page,'html');
     await page.waitFor(`document.querySelector('#toast').textContent.includes('주석/북마크와 원문을 포함한 HTML을 내보냈습니다')`);
-    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();const source=await (await (await root.getFileHandle('source.html')).getFile()).text();const html=await (await (await root.getFileHandle('exported.html')).getFile()).text();const doc=new DOMParser().parseFromString(html,'text/html');return {source,annotations:JSON.parse(doc.getElementById('htmlmemo-data').textContent).annotations.length};})()`);
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();const source=await (await (await root.getFileHandle('source.html')).getFile()).text();const html=await (await (await root.getFileHandle('exported.html')).getFile()).text();const doc=new DOMParser().parseFromString(html,'text/html');return {source,annotations:JSON.parse(doc.getElementById('librememo-data').textContent).annotations.length};})()`);
     assert.equal(exported.source,'<html><head><title>Annotation history</title></head><body><p id="selection">Local source text remains unchanged across annotation history.</p></body></html>');assert.equal(exported.annotations,2);
     // Simulate legacy v1 data and verify upgrade without losing documents or preferences.
     await page.click('.tab.document.active .tab-close');await page.waitFor(`document.querySelectorAll('.tab.document').length===0`);
-    await page.evaluate(`(async()=>{await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('HTMLMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});await new Promise((resolve,reject)=>{const r=indexedDB.open('HTMLMemo-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents',{keyPath:'id'});r.result.createObjectStore('settings');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','settings'],'readwrite');tx.objectStore('documents').put({...${JSON.stringify(first)},title:'Annotation history',name:'source.html',created:Date.now(),modified:Date.now()});tx.objectStore('settings').put('legacy retained','migration-test');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});})()`);
+    await page.evaluate(`(async()=>{await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents',{keyPath:'id'});r.result.createObjectStore('settings');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','settings'],'readwrite');tx.objectStore('documents').put({...${JSON.stringify(first)},title:'Annotation history',name:'source.html',created:Date.now(),modified:Date.now()});tx.objectStore('settings').put('legacy retained','migration-test');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});})()`);
     await page.navigate(url);await page.waitFor(`!!document.querySelector('[data-open]')`);await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`!!document.querySelector('[data-action="more"]')`);
     const migrated=await state();assert.equal(migrated.id,first.id);assert.equal(migrated.html,first.html);assert.equal(migrated.revisions.length,1);
     assert.equal(await page.evaluate(`(async()=>{const {getSetting}=await import('./src/storage.js');return getSetting('migration-test');})()`),'legacy retained');
@@ -1460,18 +1460,18 @@ test('real Chrome: separate annotations, immutable source, durable history, rest
 });
 
 test('real Chrome: an annotated file is first shown with restored notes, zoom and reading position',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-annotation-opening-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-annotation-opening-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_OPENING_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_OPENING_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
-    await page.evaluate(`window.observeOpening=()=>{window.openingSamples=[];window.openingDone=false;let count=0;const sample=()=>{const frame=document.querySelector('.document-host:not([hidden]) iframe'),doc=frame?.contentDocument;if(doc?.title==='Restored annotations'){const style=getComputedStyle(frame);window.openingSamples.push({visible:style.visibility==='visible'&&Number(style.opacity)>0,legacy:!!doc.querySelector('#legacy-preview'),notes:doc.querySelectorAll('[data-htmlmemo-id="saved-note"]').length,marks:doc.querySelectorAll('[data-htmlmemo-mark]').length,scroll:doc.defaultView.scrollY,scale:parseFloat(frame.style.transform.slice(6))||1});}if(++count<90)requestAnimationFrame(sample);else window.openingDone=true;};requestAnimationFrame(sample);};`);
+    await page.evaluate(`window.observeOpening=()=>{window.openingSamples=[];window.openingDone=false;let count=0;const sample=()=>{const frame=document.querySelector('.document-host:not([hidden]) iframe'),doc=frame?.contentDocument;if(doc?.title==='Restored annotations'){const style=getComputedStyle(frame);window.openingSamples.push({visible:style.visibility==='visible'&&Number(style.opacity)>0,legacy:!!doc.querySelector('#legacy-preview'),notes:doc.querySelectorAll('[data-librememo-id="saved-note"]').length,marks:doc.querySelectorAll('[data-librememo-mark]').length,scroll:doc.defaultView.scrollY,scale:parseFloat(frame.style.transform.slice(6))||1});}if(++count<90)requestAnimationFrame(sample);else window.openingDone=true;};requestAnimationFrame(sample);};`);
     await page.evaluate(`(()=>{
       window.observeOpening();
       const metadata={version:${FORMAT_VERSION},title:'Restored annotations',viewport:{width:1100,height:800},view:{zoom:.75,autoFit:false,scrollTop:600,scrollLeft:0},bookmarks:[],annotations:[{id:'saved-note',type:'note',anchor:'body',points:[{x:.1,y:.2}],text:'Saved note',color:'#edcf67',width:3,opacity:1},{id:'saved-highlight',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{start:0,end:7,quote:'Opening'}}]};
-      const html='<html><head><title>Restored annotations</title><style>body{margin:0}main{height:6000px;background:linear-gradient(#fff,#eef3ff)}</style><script id="htmlmemo-data" type="application/json">'+JSON.stringify(metadata)+'<'+'/script></head><body><p><span data-htmlmemo-mark data-htmlmemo-id="saved-highlight">Opening</span> content keeps its original annotations.</p><main>Reading content</main><svg id="htmlmemo-annotation-layer" style="position:absolute;left:0;top:0;overflow:visible"><g data-htmlmemo-id="saved-note"><text id="legacy-preview" x="10" y="20">Saved note</text></g></svg><!--'+'x'.repeat(4*1024*1024)+'--></body></html>';
+      const html='<html><head><title>Restored annotations</title><style>body{margin:0}main{height:6000px;background:linear-gradient(#fff,#eef3ff)}</style><script id="librememo-data" type="application/json">'+JSON.stringify(metadata)+'<'+'/script></head><body><p><span data-librememo-mark data-librememo-id="saved-highlight">Opening</span> content keeps its original annotations.</p><main>Reading content</main><svg id="librememo-annotation-layer" style="position:absolute;left:0;top:0;overflow:visible"><g data-librememo-id="saved-note"><text id="legacy-preview" x="10" y="20">Saved note</text></g></svg><!--'+'x'.repeat(4*1024*1024)+'--></body></html>';
       const transfer=new DataTransfer();transfer.items.add(new File([html],'annotated-opening.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
     })()`);
     const checkOpening=async()=>{
@@ -1492,7 +1492,7 @@ test('real Chrome: an annotated file is first shown with restored notes, zoom an
     await page.evaluate('window.observeOpening()');await page.click('[data-open]');await checkOpening();
     await writeFile(join(root,'test-results/annotation-opening-mobile.png'),await page.screenshot());
     // A preparation failure must remove the hidden document and loading state.
-    await page.evaluate(`(()=>{const html='<html><head><title>Invalid annotations</title><script id="htmlmemo-data" type="application/json">{"version":999,"annotations":[]}<'+'/script></head><body>Invalid annotations<!--'+'x'.repeat(4*1024*1024)+'--></body></html>';const transfer=new DataTransfer();transfer.items.add(new File([html],'invalid-annotations.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await page.evaluate(`(()=>{const html='<html><head><title>Invalid annotations</title><script id="librememo-data" type="application/json">{"version":999,"annotations":[]}<'+'/script></head><body>Invalid annotations<!--'+'x'.repeat(4*1024*1024)+'--></body></html>';const transfer=new DataTransfer();transfer.items.add(new File([html],'invalid-annotations.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await page.waitFor('document.querySelector("#toast").textContent.includes("이 파일의 LibreMemo 버전을 지원하지 않습니다")');
     assert.equal(await page.evaluate('!!document.querySelector(".reader-loading")'),false);
     assert.equal(await page.evaluate('document.querySelector("#library").hidden'),false);
@@ -1502,18 +1502,18 @@ test('real Chrome: an annotated file is first shown with restored notes, zoom an
 });
 
 test('real Chrome: delayed annotation anchors never paint drawings stretched over the whole document',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-delayed-annotations-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-delayed-annotations-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-    await page.navigate(process.env.HTMLMEMO_OPENING_TEST_URL||`http://127.0.0.1:${server.address().port}/`);
+    await page.navigate(process.env.LIBREMEMO_OPENING_TEST_URL||`http://127.0.0.1:${server.address().port}/`);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`window.observeDelayedAnnotations=()=>{
       window.delayedSamples=[];window.delayedDone=false;let count=0;
       const sample=()=>{const frame=document.querySelector('.document-host:not([hidden]) iframe'),doc=frame?.contentDocument;
         if(doc?.title==='Delayed annotated content'){
-          const stroke=doc.querySelector('[data-htmlmemo-id="delayed-stroke"]'),target=doc.getElementById('generated-note-target');
+          const stroke=doc.querySelector('[data-librememo-id="delayed-stroke"]'),target=doc.getElementById('generated-note-target');
           const box=stroke?.getBoundingClientRect(),anchor=target?.getBoundingClientRect();
           window.delayedSamples.push({visible:getComputedStyle(frame).visibility==='visible',target:!!target,stroke:!!stroke,height:box?.height,relativeTop:box&&anchor?box.top-anchor.top:null});
         }
@@ -1524,14 +1524,14 @@ test('real Chrome: delayed annotation anchors never paint drawings stretched ove
       const text='The saved drawing belongs only to this paragraph.';
       const metadata={version:${FORMAT_VERSION},title:'Delayed annotated content',viewport:{width:1100,height:800},view:{zoom:1,autoFit:false,scrollTop:0,scrollLeft:0},annotations:[{id:'delayed-stroke',type:'pen',anchor:durableTarget?'n999':packedBook?'n2':'js0',...(durableTarget?{anchorTarget:{tag:'p',id:'generated-note-target',rootId:'content',path:[0],quote:text,section:''}}:{}),points:[{x:.2,y:.1},{x:.8,y:.9}],color:'#ef4444',width:3,opacity:1}]};
       const bookData=packedBook?'<script id="book-manifest" type="application/json">'+JSON.stringify({format:'memosuite-book-html-v1',volumes:[{sections:[{key:'v0:first'}]}]})+'<'+'/script><script id="book-volume-0" type="application/octet-stream">original compressed content<'+'/script>':'';
-      const html='<html><head><title>Delayed annotated content</title><style>body{margin:0}main{height:8000px}#generated-note-target{width:400px;height:120px;margin-top:60px;background:#edf3ff}</style><script id="htmlmemo-data" type="application/json">'+JSON.stringify(metadata)+'<'+'/script>'+bookData+'</head><body><main id="content">'+(packedBook?'<article id="reader-content"></article>':'Loading section')+'</main><script>setTimeout(()=>{const target=document.createElement("p");target.id="generated-note-target";target.textContent='+JSON.stringify(text)+';'+(savedAnchor?'target.setAttribute("data-htmlmemo-anchor","js0");':'')+'document.getElementById("'+(packedBook?'reader-content':'content')+'").replaceChildren(target);document.documentElement.dataset.readerReady="true";},650);<'+'/script><!--'+'x'.repeat(4*1024*1024)+'--></body></html>';
+      const html='<html><head><title>Delayed annotated content</title><style>body{margin:0}main{height:8000px}#generated-note-target{width:400px;height:120px;margin-top:60px;background:#edf3ff}</style><script id="librememo-data" type="application/json">'+JSON.stringify(metadata)+'<'+'/script>'+bookData+'</head><body><main id="content">'+(packedBook?'<article id="reader-content"></article>':'Loading section')+'</main><script>setTimeout(()=>{const target=document.createElement("p");target.id="generated-note-target";target.textContent='+JSON.stringify(text)+';'+(savedAnchor?'target.setAttribute("data-librememo-anchor","js0");':'')+'document.getElementById("'+(packedBook?'reader-content':'content')+'").replaceChildren(target);document.documentElement.dataset.readerReady="true";},650);<'+'/script><!--'+'x'.repeat(4*1024*1024)+'--></body></html>';
       const transfer=new DataTransfer();transfer.items.add(new File([html],'delayed-annotations.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
     };`);
     const check=async()=>{
       await page.waitFor('window.delayedDone');
       const samples=await page.evaluate('window.delayedSamples'),shown=samples.filter(sample=>sample.visible),drawn=shown.filter(sample=>sample.stroke);
       console.log('Delayed annotation geometry:',JSON.stringify({samples:samples.length,shown:shown.length,unresolvedDrawings:shown.filter(sample=>sample.stroke&&!sample.target).length,maxHeight:Math.max(...drawn.map(sample=>sample.height)),first:drawn[0],last:drawn.at(-1)}));
-      if(!drawn.length){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-delayed-diagnostics.json'),JSON.stringify(await page.evaluate(`(async()=>{const d=document.querySelector('.document-host:not([hidden]) iframe').contentDocument,s=await import('./src/storage.js');return {target:d.getElementById('generated-note-target')?.outerHTML,anchors:[...d.querySelectorAll('[data-htmlmemo-anchor]')].slice(0,30).map(n=>({tag:n.localName,id:n.id,key:n.dataset.htmlmemoAnchor})),annotations:(await s.listDocuments()).map(r=>r.metadata.annotations),toast:document.querySelector('#toast').textContent};})()`),null,2));}
+      if(!drawn.length){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-delayed-diagnostics.json'),JSON.stringify(await page.evaluate(`(async()=>{const d=document.querySelector('.document-host:not([hidden]) iframe').contentDocument,s=await import('./src/storage.js');return {target:d.getElementById('generated-note-target')?.outerHTML,anchors:[...d.querySelectorAll('[data-librememo-anchor]')].slice(0,30).map(n=>({tag:n.localName,id:n.id,key:n.dataset.librememoAnchor})),annotations:(await s.listDocuments()).map(r=>r.metadata.annotations),toast:document.querySelector('#toast').textContent};})()`),null,2));}
       assert.ok(shown.length>0);assert.ok(drawn.length>0,'the saved drawing returns when its paragraph is ready');
       assert.equal(shown.some(sample=>sample.stroke&&!sample.target),false,'an unresolved paragraph must never fall back to the full page');
       assert.ok(drawn.every(sample=>Math.abs(sample.height-96)<1&&Math.abs(sample.relativeTop-12)<1),'every displayed drawing must use its actual paragraph geometry');
@@ -1545,8 +1545,8 @@ test('real Chrome: delayed annotation anchors never paint drawings stretched ove
     // pending drawings when no new anchor IDs need to be generated.
     await page.evaluate('window.importDelayedAnnotations(true)');await check();
     await page.evaluate(`(()=>{const doc=document.querySelector('.document-host:not([hidden]) iframe').contentDocument,p=doc.createElement('p');p.id='new-generated-paragraph';p.textContent='Another generated paragraph';doc.getElementById('content').prepend(p);})()`);
-    await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelector('#new-generated-paragraph')?.hasAttribute('data-htmlmemo-anchor')`);
-    assert.equal(await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelectorAll('[data-htmlmemo-anchor="js0"]').length`),1,'new content must not reuse a saved target ID');
+    await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelector('#new-generated-paragraph')?.hasAttribute('data-librememo-anchor')`);
+    assert.equal(await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelectorAll('[data-librememo-anchor="js0"]').length`),1,'new content must not reuse a saved target ID');
     await page.evaluate('window.importDelayedAnnotations(false,true)');await check();
     assert.equal(await page.evaluate('window.delayedSamples.filter(s=>s.visible).every(s=>s.stroke)'),true,'packed books first appear only after their generated paragraph and saved drawing are ready');
     await page.evaluate('window.importDelayedAnnotations(false,false,true)');await check();
@@ -1556,17 +1556,17 @@ test('real Chrome: delayed annotation anchors never paint drawings stretched ove
 });
 
 test('real Chrome: self-observing HTML settles without overlay resize feedback or scroll jitter',{timeout:45000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-jitter-test-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-jitter-test-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_JITTER_TEST_URL || `http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_JITTER_TEST_URL || `http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1281,height:903,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(()=>{const source='<html><head><title>Self observing book</title><style>body{margin:0;width:1000px}main{height:3000px}::-webkit-scrollbar{width:15px;height:15px}</style></head><body><main><h1>Stable book</h1><p>Annotation layer must not trigger another document layout.</p></main><script>window.relayouts=0;new MutationObserver(()=>{window.relayouts++;document.body.style.width=window.relayouts%2?"900px":"1000px"}).observe(document.body,{childList:true});<'+'/script></body></html>';const transfer=new DataTransfer();transfer.items.add(new File([source],'self-observing.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-    await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe')?.contentDocument?.getElementById('htmlmemo-annotation-layer') && document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
+    await page.waitFor(`document.querySelector('.document-host:not([hidden]) iframe')?.contentDocument?.getElementById('librememo-annotation-layer') && document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
     await page.evaluate(`new Promise(resolve=>setTimeout(resolve,1000))`);
-    const samples=await page.evaluate(`new Promise(resolve=>{const frame=document.querySelector('.document-host:not([hidden]) iframe'),doc=frame.contentDocument,viewport=frame.closest('.reader-viewport'),layer=doc.getElementById('htmlmemo-annotation-layer');const samples=[];let replaced=0;const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.id==='htmlmemo-annotation-layer')replaced++;});observer.observe(doc.body,{childList:true});doc.defaultView.scrollTo(0,300);function tick(){samples.push({width:doc.body.getBoundingClientRect().width,height:frame.getBoundingClientRect().height,scroll:doc.defaultView.scrollY,relayouts:doc.defaultView.relayouts});if(samples.length<90)requestAnimationFrame(tick);else{observer.disconnect();resolve({samples,replaced,sameLayer:doc.getElementById('htmlmemo-annotation-layer')===layer,overflow:getComputedStyle(viewport).overflowY});}}requestAnimationFrame(tick);})`);
+    const samples=await page.evaluate(`new Promise(resolve=>{const frame=document.querySelector('.document-host:not([hidden]) iframe'),doc=frame.contentDocument,viewport=frame.closest('.reader-viewport'),layer=doc.getElementById('librememo-annotation-layer');const samples=[];let replaced=0;const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.id==='librememo-annotation-layer')replaced++;});observer.observe(doc.body,{childList:true});doc.defaultView.scrollTo(0,300);function tick(){samples.push({width:doc.body.getBoundingClientRect().width,height:frame.getBoundingClientRect().height,scroll:doc.defaultView.scrollY,relayouts:doc.defaultView.relayouts});if(samples.length<90)requestAnimationFrame(tick);else{observer.disconnect();resolve({samples,replaced,sameLayer:doc.getElementById('librememo-annotation-layer')===layer,overflow:getComputedStyle(viewport).overflowY});}}requestAnimationFrame(tick);})`);
     console.log('Layout measurement:',JSON.stringify({first:samples.samples[0],last:samples.samples.at(-1),replaced:samples.replaced}));
     const sourceRelayouts=await page.scriptEvaluate('window.relayouts');assert.ok(Number.isFinite(sourceRelayouts));
     assert.equal(samples.replaced,0);assert.equal(samples.sameLayer,true);assert.equal(samples.overflow,'hidden');
@@ -1579,10 +1579,10 @@ test('real Chrome: self-observing HTML settles without overlay resize feedback o
 });
 
 test('real Chrome: compact library shares titles and sources, keeps dense views usable and preserves notes',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-compact-library-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-compact-library-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.libraryContentReads=0;const get=IDBObjectStore.prototype.get;IDBObjectStore.prototype.get=function(...args){if(this.name==='contents')window.libraryContentReads++;return get.apply(this,args);};`});
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     assert.equal(await page.evaluate('document.querySelector("#empty-library h3").textContent'),'첫 문서를 보관해보세요.');
@@ -1606,10 +1606,10 @@ test('real Chrome: compact library shares titles and sources, keeps dense views 
       f.remove();return rows;})()`);
     assert.deepEqual(ytRows.map(r=>r.clock),['"0:01"','"1:02:03"']);assert.ok(ytRows.every(r=>r.sameRow&&r.beside&&r.fits&&r.wrappedBeside),JSON.stringify(ytRows));
     // Sidebar timestamps of a YouTube outline use the subtitle time colour; the current one is red like the playing cue.
-    const ytOutline=await page.evaluate(`(()=>{const box=document.createElement('section');box.setAttribute('data-htmlmemo-native-sidebar','');box.setAttribute('data-youtube-outline','');box.style.setProperty('--youtube-time','#57606a');box.innerHTML='<button class="outline-item"><span class="outline-time">1:40</span> Then</button><button class="outline-item" aria-current="true"><span class="outline-time">2:00</span> Now</button>';document.body.append(box);const c=[...box.querySelectorAll('.outline-time')].map(n=>getComputedStyle(n).color);box.remove();return c;})()`);
+    const ytOutline=await page.evaluate(`(()=>{const box=document.createElement('section');box.setAttribute('data-librememo-native-sidebar','');box.setAttribute('data-youtube-outline','');box.style.setProperty('--youtube-time','#57606a');box.innerHTML='<button class="outline-item"><span class="outline-time">1:40</span> Then</button><button class="outline-item" aria-current="true"><span class="outline-time">2:00</span> Now</button>';document.body.append(box);const c=[...box.querySelectorAll('.outline-time')].map(n=>getComputedStyle(n).color);box.remove();return c;})()`);
     assert.deepEqual(ytOutline,['rgb(87, 96, 106)','rgb(211, 47, 47)']);
     // A narrow sidebar wraps the title, never the timestamp itself.
-    const ytTimeLines=await page.evaluate(`(()=>{const box=document.createElement('section');box.id='yt-time-probe';box.setAttribute('data-htmlmemo-doc-sidebar-ui','');box.setAttribute('data-youtube-outline','');box.style.width='96px';box.innerHTML='<button class="outline-item"><span class="outline-time">1:02:03</span> A rather long chapter title that wraps</button>';document.body.append(box);const t=box.querySelector('.outline-time'),r=t.getBoundingClientRect(),line=parseFloat(getComputedStyle(t).lineHeight);const out={rects:t.getClientRects().length,single:r.height<line*1.5,fits:t.scrollWidth<=Math.ceil(r.width)};box.remove();return out;})()`);
+    const ytTimeLines=await page.evaluate(`(()=>{const box=document.createElement('section');box.id='yt-time-probe';box.setAttribute('data-librememo-doc-sidebar-ui','');box.setAttribute('data-youtube-outline','');box.style.width='96px';box.innerHTML='<button class="outline-item"><span class="outline-time">1:02:03</span> A rather long chapter title that wraps</button>';document.body.append(box);const t=box.querySelector('.outline-time'),r=t.getBoundingClientRect(),line=parseFloat(getComputedStyle(t).lineHeight);const out={rects:t.getClientRects().length,single:r.height<line*1.5,fits:t.scrollWidth<=Math.ceil(r.width)};box.remove();return out;})()`);
     assert.deepEqual(ytTimeLines,{rects:1,single:true,fits:true});
     // A dragged video height (--yt-video-h) sets the 16:9 video size; full-window mode still fills the screen.
     const ytSize=await page.evaluate(`(()=>{const pane=document.createElement('section');pane.className='youtube-pane';pane.style.cssText='position:fixed;left:0;top:0;width:1200px';pane.innerHTML='<div class="youtube-video"></div><div class="youtube-resize"></div>';document.body.append(pane);const v=pane.querySelector('.youtube-video'),h=()=>Math.round(v.getBoundingClientRect().height);const base=h();pane.setAttribute('data-yt-sized','');pane.style.setProperty('--yt-video-h','300px');const sized=h();v.classList.add('youtube-fill');const fill=h();v.classList.remove('youtube-fill');const cursor=getComputedStyle(pane.querySelector('.youtube-resize')).cursor;pane.remove();return {base,expected:Math.round(Math.min(1200*9/16,innerHeight*.4)),sized,fill,inner:innerHeight,cursor};})()`);
@@ -1665,11 +1665,11 @@ test('real Chrome: compact library shares titles and sources, keeps dense views 
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 test('real Chrome: large library list and annotation autosave never deserialize book bodies',{timeout:60000},async()=>{
- await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-library-test-'));await cp(join(root,'public'),folder,{recursive:true});
+ await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-library-test-'));await cp(join(root,'public'),folder,{recursive:true});
  const server=createServer(folder);let chrome;
  try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-  const url=process.env.HTMLMEMO_JITTER_TEST_URL || `http://127.0.0.1:${server.address().port}/`;
+  const url=process.env.LIBREMEMO_JITTER_TEST_URL || `http://127.0.0.1:${server.address().port}/`;
   await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.contentReads=0;const get=IDBObjectStore.prototype.get;IDBObjectStore.prototype.get=function(...args){if(this.name==='contents')window.contentReads++;return get.apply(this,args);};`});
   await page.navigate(url);await page.waitFor(`document.querySelector('#status-left').textContent.includes('개의 문서')`);
   // Card previews intentionally read visible sources; this check isolates the
@@ -1689,11 +1689,11 @@ test('real Chrome: large library list and annotation autosave never deserialize 
 });
 
 test('real Chrome: saved date, modified date and title sort in both directions and persist across reloads',{timeout:45000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-sort-test-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-sort-test-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SORT_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SORT_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const day=n=>Date.UTC(2026,0,n),html='<html><head><title>Sort fixture</title></head><body>Sort fixture</body></html>',metadata=parseHTML(html).metadata;for(const record of [{id:'a',title:'가나다',created:day(1),modified:day(6)},{id:'b',title:'나다라',created:day(3),modified:day(5)},{id:'c',title:'다라마',created:day(2),modified:day(4)}])await putDocumentRevision({...record,name:record.id+'.html',html,metadata:structuredClone(metadata)});})()`);
@@ -1722,10 +1722,10 @@ test('real Chrome: saved date, modified date and title sort in both directions a
 });
 
 test('real Chrome: adaptive file tabs shrink evenly before scrolling and preserve controls and document instances',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-adaptive-tabs-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-adaptive-tabs-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_TABS_TEST_URL||process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_TABS_TEST_URL||process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const ready='document.querySelector(".document-host:not([hidden]) iframe")?.style.visibility==="visible"&&!document.querySelector(".tab-dirty:not([hidden])")';
@@ -1807,11 +1807,11 @@ test('real Chrome: adaptive file tabs shrink evenly before scrolling and preserv
 });
 
 test('real Chrome: visible file tabs keep one header row and preserve documents through switching and closing',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-visible-tabs-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-visible-tabs-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_TABS_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_TABS_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await clickSettingsAction(page,'#settings-button');await page.evaluate(`(()=>{const appearance=document.querySelector('#appearance');appearance.value='dark';appearance.dispatchEvent(new Event('change'));document.querySelector('#dialog').close();})()`);
@@ -1849,8 +1849,8 @@ test('real Chrome: visible file tabs keep one header row and preserve documents 
     await page.click(`[data-tab="${ids[0]}"] .tab-select`);
     await page.evaluate(`(()=>{const doc=${frame}.contentDocument,range=doc.createRange();range.setStart(doc.querySelector('#selection').firstChild,0);range.setEnd(doc.querySelector('#selection').firstChild,11);doc.getSelection().removeAllRanges();doc.getSelection().addRange(range);doc.dispatchEvent(new Event('selectionchange'));})()`);
     await page.click('[data-action="highlight"]');await page.waitFor('document.querySelector("#status-left").textContent.includes("자동 저장됨")&&!document.querySelector(".tab-dirty:not([hidden])")');
-    await page.click(`[data-tab="${ids[1]}"] .tab-select`);assert.equal(await page.evaluate(`${frame}.contentDocument.querySelectorAll('[data-htmlmemo-mark]').length`),0);
-    await page.click(`[data-tab="${ids[0]}"] .tab-select`);assert.equal(await page.evaluate(`${frame}.contentDocument.querySelectorAll('[data-htmlmemo-mark]').length`),1);
+    await page.click(`[data-tab="${ids[1]}"] .tab-select`);assert.equal(await page.evaluate(`${frame}.contentDocument.querySelectorAll('[data-librememo-mark]').length`),0);
+    await page.click(`[data-tab="${ids[0]}"] .tab-select`);assert.equal(await page.evaluate(`${frame}.contentDocument.querySelectorAll('[data-librememo-mark]').length`),1);
     assert.equal(await page.evaluate(`${frame}===window.originalTabFrames[0]`),true);
     await page.click(`[data-tab="${ids[1]}"] .tab-close`);assert.equal(await page.evaluate('document.querySelector("#tabs .tab.active").dataset.tab'),ids[0]);
     await page.evaluate(`${frame}.contentWindow.scrollTo(0,500);`);await page.click(`[data-tab="${ids[0]}"] .tab-close`);
@@ -1858,7 +1858,7 @@ test('real Chrome: visible file tabs keep one header row and preserve documents 
     const saved=await page.evaluate(`(async()=>{const {listDocuments}=await import('./src/storage.js');return (await listDocuments()).find(record=>record.title==='입문');})()`);
     assert.equal(saved.metadata.annotations.length,1);assert.ok(saved.metadata.view.scrollTop>0);
     await page.click('#library-tab');await page.click(`[data-open="${saved.id}"]`);
-    await page.waitFor(`${frame}?.contentDocument?.querySelector('[data-htmlmemo-mark]')&&${frame}.contentWindow.scrollY>=499`);
+    await page.waitFor(`${frame}?.contentDocument?.querySelector('[data-librememo-mark]')&&${frame}.contentWindow.scrollY>=499`);
     await page.evaluate('document.querySelector("#tabs .tab.active .tab-select").focus()');await key('Delete');await page.waitFor('document.querySelectorAll("#tabs .tab.document").length===2');
     assert.equal(await page.evaluate('!!document.querySelector("#app-menu")'),false);
     await page.click('#tabs .tab.active .tab-close');await page.waitFor('document.querySelectorAll("#tabs .tab").length===1');
@@ -1870,11 +1870,11 @@ test('real Chrome: visible file tabs keep one header row and preserve documents 
 });
 
 test('real Chrome: scrolling saves quietly in batches, preserves annotation history and flushes the last position on close',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-position-save-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-position-save-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_POSITION_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_POSITION_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(()=>{const html='<html><head><title>Quiet reading position</title><style>html,body{height:100vh;margin:0;overflow:hidden}main{height:100vh;overflow:auto}section{height:6000px}</style></head><body><main><p id="selection">Reading position changes are separate from annotation edits.</p><section>Long reading content</section></main></body></html>';const transfer=new DataTransfer();transfer.items.add(new File([html],'quiet-reading.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -1936,11 +1936,11 @@ test('real Chrome: scrolling saves quietly in batches, preserves annotation hist
 });
 
 test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness, legacy baselines, reopen and export',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-pen-font-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-pen-font-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const source=await readFile(join(root,'tests/fixtures/font-scaling.html'),'utf8');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
@@ -1948,12 +1948,12 @@ test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness
       const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML,describeDrawingTarget}=await import('./src/document.js');
       const parsed=parseHTML(${JSON.stringify(source)},{viewport:{width:1000,height:800}},{allowScripts:true});
       const d=new DOMParser().parseFromString(parsed.html,'text/html'),p=d.querySelector('#fixed');
-      parsed.metadata.annotations=[{id:'legacy-font-pen',type:'pen',anchor:p.dataset.htmlmemoAnchor,anchorTarget:describeDrawingTarget(d,p),points:[{x:.08,y:.15},{x:.35,y:.55}],color:'#d94f4f',width:3,opacity:1}];
+      parsed.metadata.annotations=[{id:'legacy-font-pen',type:'pen',anchor:p.dataset.librememoAnchor,anchorTarget:describeDrawingTarget(d,p),points:[{x:.08,y:.15},{x:.35,y:.55}],color:'#d94f4f',width:3,opacity:1}];
       await putDocumentRevision({id:'font-pen-document',title:'펜과 글자 크기 검증',name:'pen-font.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});
     })()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=font-pen-document]")');await page.click('[data-open=font-pen-document]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
-    await page.waitFor(`${doc}?.querySelector('[data-htmlmemo-id="legacy-font-pen"]') && ${frame}.style.visibility==='visible'`);
+    await page.waitFor(`${doc}?.querySelector('[data-librememo-id="legacy-font-pen"]') && ${frame}.style.visibility==='visible'`);
     const saved=()=>page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('font-pen-document')).metadata.annotations;})()`);
     assert.equal((await saved())[0].penBasis,undefined,'opening a legacy document does not edit its annotations');
     const clickNative=async selector=>{await revealDocumentControl(page,selector);
@@ -1969,43 +1969,43 @@ test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness
       await page.waitFor('document.querySelector("#status-left").textContent.includes("자동 저장됨")');
       return (await saved()).at(-1);
     };
-    const snapshot=async(id,target,pin=null)=>page.evaluate(`(()=>{const d=${doc},p=d.querySelector('[data-htmlmemo-id="'+${JSON.stringify(id)}+'"]'),r=p.getBoundingClientRect(),element=d.querySelector(${JSON.stringify(target)}),t=element.getBoundingClientRect(),pin=${JSON.stringify(pin)};let x=t.left,y=t.top;if(pin){const range=d.createRange();range.setStart(element.firstChild,pin.start);range.setEnd(element.firstChild,pin.end);const g=range.getBoundingClientRect();x=g.left+g.width/2;y=g.top+g.height/2;}return {dx:r.left-x,dy:r.top-y,width:r.width,height:r.height,stroke:Number(p.getAttribute('stroke-width'))};})()`);
+    const snapshot=async(id,target,pin=null)=>page.evaluate(`(()=>{const d=${doc},p=d.querySelector('[data-librememo-id="'+${JSON.stringify(id)}+'"]'),r=p.getBoundingClientRect(),element=d.querySelector(${JSON.stringify(target)}),t=element.getBoundingClientRect(),pin=${JSON.stringify(pin)};let x=t.left,y=t.top;if(pin){const range=d.createRange();range.setStart(element.firstChild,pin.start);range.setEnd(element.firstChild,pin.end);const g=range.getBoundingClientRect();x=g.left+g.width/2;y=g.top+g.height/2;}return {dx:r.left-x,dy:r.top-y,width:r.width,height:r.height,stroke:Number(p.getAttribute('stroke-width'))};})()`);
     const scaled=(actual,baseline,ratio,keys=Object.keys(baseline))=>{for(const key of keys)assert.ok(Math.abs(actual[key]-baseline[key]*ratio)<.15,`${key}: ${actual[key]} vs ${baseline[key]} × ${ratio}`);};
     const pen18=await draw();assert.equal(pen18.type,'pen');assert.equal(pen18.penBasis.fontSize,18);
     const pin18=pen18.penBasis.textAnchor;assert.equal(pin18.quote,'모');assert.ok(pin18.start>30,'the stroke is attached beyond the first line');
     const smallLegacy=await snapshot('legacy-font-pen','#fixed'),smallPen=await snapshot(pen18.id,'#flow',pin18);
     const sizes=await page.evaluate(`(()=>{const d=${doc};return [d.body.clientHeight,d.querySelector('main').clientHeight,d.querySelector('#flow').clientHeight];})()`);
     await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/font-scaled-pen-18.png'),await page.screenshot());
-    await clickNative('#reader-larger');await page.waitFor(`${doc}.querySelector('[data-htmlmemo-id="legacy-font-pen"]').getAttribute('stroke-width')==='6'`);
+    await clickNative('#reader-larger');await page.waitFor(`${doc}.querySelector('[data-librememo-id="legacy-font-pen"]').getAttribute('stroke-width')==='6'`);
     scaled(await snapshot('legacy-font-pen','#fixed'),smallLegacy,2,['width','height','stroke']);scaled(await snapshot(pen18.id,'#flow',pin18),smallPen,2);
     const largeSizes=await page.evaluate(`(()=>{const d=${doc};return [d.body.clientHeight,d.querySelector('main').clientHeight,d.querySelector('#flow').clientHeight];})()`);
     assert.deepEqual(largeSizes.slice(0,2),sizes.slice(0,2),'fixed-size body and scroller did not notify ResizeObserver');assert.ok(largeSizes[2]>sizes[2] && Math.abs(largeSizes[2]-sizes[2]*2)>10,'fixed padding and line-height differ from uniform box scaling');
     const pen36=await draw('글자');assert.equal(pen36.penBasis.fontSize,36);const pin36=pen36.penBasis.textAnchor;assert.equal(pin36.quote,'글');const largePen=await snapshot(pen36.id,'#flow',pin36);
     await writeFile(join(root,'test-results/font-scaled-pen-36.png'),await page.screenshot());
-    await clickNative('#reader-smaller');await page.waitFor(`${doc}.querySelector('[data-htmlmemo-id="legacy-font-pen"]').getAttribute('stroke-width')==='3'`);
+    await clickNative('#reader-smaller');await page.waitFor(`${doc}.querySelector('[data-librememo-id="legacy-font-pen"]').getAttribute('stroke-width')==='3'`);
     scaled(await snapshot('legacy-font-pen','#fixed'),smallLegacy,1,['width','height','stroke']);scaled(await snapshot(pen18.id,'#flow',pin18),smallPen,1);scaled(await snapshot(pen36.id,'#flow',pin36),largePen,.5);
     await page.evaluate(`(async()=>{const p=${doc}.querySelector('#flow');p.style.width='330px';p.style.textAlign='center';await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));})()`);
     scaled(await snapshot(pen18.id,'#flow',pin18),smallPen,1);scaled(await snapshot(pen36.id,'#flow',pin36),largePen,.5);
     await writeFile(join(root,'test-results/font-scaled-pen-reflow.png'),await page.screenshot());
     await page.evaluate(`(async()=>{const p=${doc}.querySelector('#flow');p.style.width='';p.style.textAlign='';await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));})()`);
-    await page.click('#toolbar [data-action=undo]');await page.waitFor(`${doc}.querySelectorAll('#htmlmemo-annotation-layer [data-htmlmemo-id]').length===2`);
-    await page.click('#toolbar [data-action=redo]');await page.waitFor(`${doc}.querySelectorAll('#htmlmemo-annotation-layer [data-htmlmemo-id]').length===3`);
+    await page.click('#toolbar [data-action=undo]');await page.waitFor(`${doc}.querySelectorAll('#librememo-annotation-layer [data-librememo-id]').length===2`);
+    await page.click('#toolbar [data-action=redo]');await page.waitFor(`${doc}.querySelectorAll('#librememo-annotation-layer [data-librememo-id]').length===3`);
     scaled(await snapshot(pen36.id,'#flow',pin36),largePen,.5);
-    await clickNative('#reader-larger');await page.waitFor(`${doc}.querySelector('[data-htmlmemo-id="legacy-font-pen"]').getAttribute('stroke-width')==='6'`);
+    await clickNative('#reader-larger');await page.waitFor(`${doc}.querySelector('[data-librememo-id="legacy-font-pen"]').getAttribute('stroke-width')==='6'`);
     await page.waitFor('document.querySelectorAll(".tab-dirty:not([hidden])").length===0');
     const before=await saved();assert.equal(before[0].penBasis.fontSize,18);assert.ok(before[0].penBasis.textAnchor);assert.deepEqual(before[1].points,pen18.points);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=font-pen-document]")');await page.click('[data-open=font-pen-document]');
-    await page.waitFor(`${frame}?.style.visibility==='visible' && ${doc}?.querySelector('[data-htmlmemo-id="legacy-font-pen"]')?.getAttribute('stroke-width')==='6'`);
+    await page.waitFor(`${frame}?.style.visibility==='visible' && ${doc}?.querySelector('[data-librememo-id="legacy-font-pen"]')?.getAttribute('stroke-width')==='6'`);
     scaled(await snapshot('legacy-font-pen','#fixed'),smallLegacy,2,['width','height','stroke']);scaled(await snapshot(pen18.id,'#flow',pin18),smallPen,2);scaled(await snapshot(pen36.id,'#flow',pin36),largePen,1);
     assert.deepEqual(await saved(),before);
     await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('font-scaled-pen.html',{create:true});};`);
     await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{try{const root=await navigator.storage.getDirectory();return (await (await root.getFileHandle('font-scaled-pen.html')).getFile()).size>0;}catch{return false;}})()`);
-    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await (await (await root.getFileHandle('font-scaled-pen.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('htmlmemo-data').textContent).annotations;})()`);
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await (await (await root.getFileHandle('font-scaled-pen.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('librememo-data').textContent).annotations;})()`);
     assert.deepEqual(exported,before);
     await page.evaluate(`window.showOpenFilePicker=async()=>{const root=await navigator.storage.getDirectory();return [await root.getFileHandle('font-scaled-pen.html')];};`);
     await clickLibraryImport(page);
-    await page.waitFor(`document.querySelectorAll('.tab.document').length===2 && ${frame}?.style.visibility==='visible' && ${doc}?.querySelector('[data-htmlmemo-id="legacy-font-pen"]')?.getAttribute('stroke-width')==='6'`);
+    await page.waitFor(`document.querySelectorAll('.tab.document').length===2 && ${frame}?.style.visibility==='visible' && ${doc}?.querySelector('[data-librememo-id="legacy-font-pen"]')?.getAttribute('stroke-width')==='6'`);
     scaled(await snapshot(pen18.id,'#flow',pin18),smallPen,2);scaled(await snapshot(pen36.id,'#flow',pin36),largePen,1);
     await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await page.waitFor(`${frame}.getBoundingClientRect().width<400`);scaled(await snapshot(pen18.id,'#flow',pin18),smallPen,2);
@@ -2014,11 +2014,11 @@ test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness
 });
 
 test('real Chrome: annotation tree follows book TOC, prunes empty branches, remembers disclosure and navigates unopened chapters',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-annotation-tree-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-annotation-tree-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/annotation-tree.html'),'utf8');
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/annotation-tree.html'),'utf8');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{
       const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');
@@ -2032,10 +2032,10 @@ test('real Chrome: annotation tree follows book TOC, prunes empty branches, reme
       await putDocumentRevision({id:'annotation-tree-document',title:'목차별 주석 검증 책',name:'annotation-tree.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});
     })()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=annotation-tree-document]")');await page.click('[data-open=annotation-tree-document]');
-    const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',panel=doc+'.querySelector("[data-htmlmemo-doc-sidebar-ui]")';
+    const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',panel=doc+'.querySelector("[data-librememo-doc-sidebar-ui]")';
     await page.waitFor(`${panel}?.querySelector('[data-sidebar-view=annotations]')&&!${frame}.hasAttribute('aria-hidden')`);
     const clickNative=async selector=>{await revealDocumentControl(page,selector);
-      const point=await page.evaluate(`(()=>{const f=${frame},e=f.contentDocument.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect(),b=f.getBoundingClientRect(),z=b.width/f.clientWidth,p={x:b.left+(r.left+r.width/2)*z,y:b.top+(r.top+r.height/2)*z},hit=document.elementFromPoint(p.x,p.y);const inner=f.contentDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(hit!==f||!e.contains(inner))throw Error('Source control outside frame: '+JSON.stringify({inner:inner?.outerHTML.slice(0,180),compact:f.contentDocument.documentElement.hasAttribute('data-htmlmemo-compact-ui'),open:f.contentDocument.documentElement.hasAttribute('data-htmlmemo-sidebar-open'),selector:${JSON.stringify(selector)},frame:b.toJSON(),node:r.toJSON(),hit:hit?.outerHTML.slice(0,250)}));return p;})()`);
+      const point=await page.evaluate(`(()=>{const f=${frame},e=f.contentDocument.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect(),b=f.getBoundingClientRect(),z=b.width/f.clientWidth,p={x:b.left+(r.left+r.width/2)*z,y:b.top+(r.top+r.height/2)*z},hit=document.elementFromPoint(p.x,p.y);const inner=f.contentDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(hit!==f||!e.contains(inner))throw Error('Source control outside frame: '+JSON.stringify({inner:inner?.outerHTML.slice(0,180),compact:f.contentDocument.documentElement.hasAttribute('data-librememo-compact-ui'),open:f.contentDocument.documentElement.hasAttribute('data-librememo-sidebar-open'),selector:${JSON.stringify(selector)},frame:b.toJSON(),node:r.toJSON(),hit:hit?.outerHTML.slice(0,250)}));return p;})()`);
       await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
     };
     const openGroup=async title=>{
@@ -2045,7 +2045,7 @@ test('real Chrome: annotation tree follows book TOC, prunes empty branches, reme
       await page.waitFor(`${doc}.querySelector(${JSON.stringify(selector)}).open`);return selector;
     };
     const collapseMetrics=[],foldAnnotations=async width=>{
-      const state=()=>page.evaluate(`(()=>{const d=${doc},p=${panel};return {open:p.querySelectorAll('[data-annotation-group][open]').length,groups:p.querySelectorAll('[data-annotation-group]').length,ids:[...p.querySelectorAll('[data-annotation]')].map(n=>n.dataset.annotation),count:p.querySelector('[data-sidebar-count=annotations]').textContent,mode:d.querySelector('#reader-nav').dataset.htmlmemoSidebarView,section:d.querySelector('#reader-content').dataset.section,toc:[...d.querySelectorAll('#reader-tree details')].map(n=>n.open)};})()`);
+      const state=()=>page.evaluate(`(()=>{const d=${doc},p=${panel};return {open:p.querySelectorAll('[data-annotation-group][open]').length,groups:p.querySelectorAll('[data-annotation-group]').length,ids:[...p.querySelectorAll('[data-annotation]')].map(n=>n.dataset.annotation),count:p.querySelector('[data-sidebar-count=annotations]').textContent,mode:d.querySelector('#reader-nav').dataset.librememoSidebarView,section:d.querySelector('#reader-content').dataset.section,toc:[...d.querySelectorAll('#reader-tree details')].map(n=>n.open)};})()`);
       const before=await state(),stored=()=>page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument('annotation-tree-document');return {annotations:r.metadata.annotations,bookmarks:r.metadata.bookmarks};})()`),saved=await stored();assert.ok(before.open>0);
       await clickNative('[data-sidebar-view=annotations]');await page.waitFor(`${panel}.querySelectorAll('[data-annotation-group][open]').length===0`);
       const after=await state();assert.deepEqual(after,{...before,open:0});assert.deepEqual(await stored(),saved);
@@ -2065,20 +2065,20 @@ test('real Chrome: annotation tree follows book TOC, prunes empty branches, reme
     assert.equal(await page.evaluate(`${doc}.querySelector(${JSON.stringify(first)}).open`),true);
     await foldAnnotations(1280);await openGroup('입문');await openGroup('기초');await openGroup('시작');await openGroup('첫 장');
     await openGroup('실전');await openGroup('응용');await openGroup('도구');await openGroup('실전의 장');
-    await clickNative('[data-annotation=practice-note]');await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v1:one'&&${doc}.querySelector('[data-htmlmemo-id=practice-note]')&&${doc}.querySelector('#reader-main').scrollTop>500`);
+    await clickNative('[data-annotation=practice-note]');await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v1:one'&&${doc}.querySelector('[data-librememo-id=practice-note]')&&${doc}.querySelector('#reader-main').scrollTop>500`);
     assert.deepEqual(await page.scriptEvaluate('window.renderedSections'),['v0:one','v1:one']);
     await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/annotation-tree-desktop.png'),await page.screenshot());
     await clickNative('[data-delete-annotation=practice-note]');await page.waitFor(`${panel}.querySelectorAll('.annotation-tree>[data-annotation-group]').length===1`);
     assert.equal(await page.evaluate(`${doc}.querySelector(${JSON.stringify(intro)}).open`),true);
     await page.click('#toolbar [data-action=undo]');await page.waitFor(`${panel}.querySelectorAll('.annotation-tree>[data-annotation-group]').length===2`);
     await openGroup('다음');await openGroup('둘째 장');await clickNative('[data-annotation=second-highlight]');
-    await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:two'&&${doc}.querySelector('[data-htmlmemo-mark][data-htmlmemo-id=second-highlight]')`);
+    await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:two'&&${doc}.querySelector('[data-librememo-mark][data-librememo-id=second-highlight]')`);
     await clickNative('[data-delete-annotation=second-highlight]');await page.waitFor(`!${panel}.querySelector('[data-annotation=second-highlight]')`);
     assert.equal(await page.evaluate(`${panel}.textContent.includes('둘째 장')`),false);assert.equal(await page.evaluate(`${panel}.textContent.includes('다음')`),false);
     await page.waitFor('document.querySelectorAll(".tab-dirty:not([hidden])").length===0');
     await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('annotation-tree-export.html',{create:true});`);await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{try{const root=await navigator.storage.getDirectory();return (await(await root.getFileHandle('annotation-tree-export.html')).getFile()).size>0;}catch{return false;}})()`);
-    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await(await(await root.getFileHandle('annotation-tree-export.html')).getFile()).text(),d=new DOMParser().parseFromString(html,'text/html'),metadata=JSON.parse(d.getElementById('htmlmemo-data').textContent);return {ids:metadata.annotations.map(a=>a.id),ui:!!d.querySelector('[data-annotation-group],[data-htmlmemo-doc-sidebar-ui]'),volumes:[0,1,2].every(i=>!!d.getElementById('book-volume-'+i))};})()`);
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await(await(await root.getFileHandle('annotation-tree-export.html')).getFile()).text(),d=new DOMParser().parseFromString(html,'text/html'),metadata=JSON.parse(d.getElementById('librememo-data').textContent);return {ids:metadata.annotations.map(a=>a.id),ui:!!d.querySelector('[data-annotation-group],[data-librememo-doc-sidebar-ui]'),volumes:[0,1,2].every(i=>!!d.getElementById('book-volume-'+i))};})()`);
     assert.deepEqual(exported,{ids:['practice-note','intro-note','intro-pen'],ui:false,volumes:true});
     await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await writeFile(join(root,'test-results/annotation-tree-mobile.png'),await page.screenshot());
     await openGroup('입문');await openGroup('기초');await openGroup('시작');await openGroup('첫 장');await foldAnnotations(390);
@@ -2091,16 +2091,16 @@ test('real Chrome: annotation tree follows book TOC, prunes empty branches, reme
 });
 
 test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates chapters and folds on reselection',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-bookmark-tree-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-bookmark-tree-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const source=(await readFile(join(root,'tests/fixtures/annotation-tree.html'),'utf8')).replaceAll('기초 › 시작','1부 › 1장').replaceAll('기초 › 다음','1부 › 2장').replaceAll('응용 › 도구','2부 › 1장').replaceAll('첫 장','1.1절').replaceAll('둘째 장','2.1절').replaceAll('실전의 장','1.1절');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const p=parseHTML(${JSON.stringify(source)},{},{allowScripts:true});p.metadata.view={zoom:1,autoFit:false};p.metadata.annotations=[{id:'kept-note',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{section:'v0:one',quote:'대상 문장 v0:one',start:0,end:12}}];p.metadata.bookmarks=[{id:'practice',title:'다른 권의 북마크',section:'v1:one',top:400,left:0},{id:'second',title:'다음 장의 북마크',section:'v0:two',top:0,left:0},{id:'first',title:'처음 읽던 곳',section:'v0:one',top:0,left:0},{id:'legacy',title:'이전 형식의 북마크',top:0,left:0}];await putDocumentRevision({id:'bookmark-tree-document',title:'부·장·절별 북마크 검증',name:'bookmark-tree.html',created:Date.now(),modified:Date.now(),html:p.html,metadata:p.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=bookmark-tree-document]")');await page.click('[data-open=bookmark-tree-document]');
-    const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',panel=doc+'.querySelector("[data-htmlmemo-doc-sidebar-ui]")';
+    const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',panel=doc+'.querySelector("[data-librememo-doc-sidebar-ui]")';
     await page.waitFor(`${panel}?.querySelector('[data-sidebar-view=bookmarks]')&&!${frame}.hasAttribute('aria-hidden')`);
     const clickNative=async selector=>{await revealDocumentControl(page,selector);
       const point=await page.evaluate(`(async()=>{const f=${frame},e=f.contentDocument.querySelector(${JSON.stringify(selector)});if(!e)throw Error('Missing bookmark control');e.scrollIntoView({block:'nearest'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const r=e.getBoundingClientRect(),b=f.getBoundingClientRect(),z=b.width/f.clientWidth;return {x:b.left+(r.left+r.width/2)*z,y:b.top+(r.top+r.height/2)*z};})()`);
@@ -2112,7 +2112,7 @@ test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates cha
     const stored=()=>page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument('bookmark-tree-document');return {annotations:r.metadata.annotations,bookmarks:r.metadata.bookmarks};})()`);
     const original=await stored(),metrics=[];
     const fold=async width=>{
-      const state=()=>page.evaluate(`(()=>{const d=${doc},p=${panel};return {open:p.querySelectorAll('[data-bookmark-group][open]').length,groups:p.querySelectorAll('[data-bookmark-group]').length,ids:[...p.querySelectorAll('[data-bookmark]')].map(n=>n.dataset.bookmark),count:p.querySelector('[data-sidebar-count=bookmarks]').textContent,mode:d.querySelector('#reader-nav').dataset.htmlmemoSidebarView,section:d.querySelector('#reader-content').dataset.section,top:d.querySelector('#reader-main').scrollTop,toc:[...d.querySelectorAll('#reader-tree details')].map(n=>n.open)};})()`);
+      const state=()=>page.evaluate(`(()=>{const d=${doc},p=${panel};return {open:p.querySelectorAll('[data-bookmark-group][open]').length,groups:p.querySelectorAll('[data-bookmark-group]').length,ids:[...p.querySelectorAll('[data-bookmark]')].map(n=>n.dataset.bookmark),count:p.querySelector('[data-sidebar-count=bookmarks]').textContent,mode:d.querySelector('#reader-nav').dataset.librememoSidebarView,section:d.querySelector('#reader-content').dataset.section,top:d.querySelector('#reader-main').scrollTop,toc:[...d.querySelectorAll('#reader-tree details')].map(n=>n.open)};})()`);
       await page.waitFor('document.querySelectorAll(".tab-dirty:not([hidden])").length===0');const before=await state(),data=await stored();assert.ok(before.open>0);
       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/pages-only-bookmark-tree-expanded-${width}.png`),await page.screenshot());
       await clickNative('[data-sidebar-view=bookmarks]');await page.waitFor(`${panel}.querySelectorAll('[data-bookmark-group][open]').length===0`);const after=await state();assert.deepEqual(after,{...before,open:0});assert.deepEqual(await stored(),data);
@@ -2124,7 +2124,7 @@ test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates cha
     assert.deepEqual(await titles('first'),['입문','1부','1장','1.1절']);assert.deepEqual(await titles('second'),['입문','1부','2장','2.1절']);assert.deepEqual(await titles('practice'),['실전','2부','1장','1.1절']);assert.deepEqual(await titles('legacy'),['목차 위치 미확인']);
     assert.equal(await page.evaluate(`${panel}.textContent.includes('빈 분류')||${panel}.textContent.includes('주석 없는')`),false);assert.deepEqual(await page.scriptEvaluate('window.renderedSections'),['v0:one']);assert.deepEqual(await stored(),original);
     await reveal('practice');await clickNative('[data-bookmark=practice]');await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v1:one'&&Math.abs(${doc}.querySelector('#reader-main').scrollTop-400)<2`);
-    await clickNative('#htmlmemo-native-add-bookmark');await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#note-text")');await page.evaluate('document.querySelector("#note-text").value="새 장에서 저장한 북마크"');await page.click('#dialog button[value=save]');
+    await clickNative('#librememo-native-add-bookmark');await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#note-text")');await page.evaluate('document.querySelector("#note-text").value="새 장에서 저장한 북마크"');await page.click('#dialog button[value=save]');
     await page.waitFor(`${panel}.querySelector('[data-sidebar-count=bookmarks]').textContent==='5'&&!document.querySelector('#dialog').open`);
     await page.waitFor(`(async()=>{const r=await(await import('./src/storage.js')).getDocument('bookmark-tree-document');return r.metadata.bookmarks.some(n=>n.title==='새 장에서 저장한 북마크')&&!document.querySelector('.tab-dirty:not([hidden])');})()`);
     const saved=await stored(),created=saved.bookmarks.find(n=>n.title==='새 장에서 저장한 북마크');assert.ok(created);assert.equal(created.section,'v1:one');assert.ok(Math.abs(created.top-400)<2);assert.deepEqual(saved.annotations,original.annotations);assert.deepEqual(saved.bookmarks.filter(n=>n.id!==created.id),original.bookmarks);assert.deepEqual(await titles(created.id),['실전','2부','1장','1.1절']);
@@ -2137,15 +2137,15 @@ test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates cha
     await page.waitFor('document.querySelectorAll(".tab-dirty:not([hidden])").length===0');const afterDelete=await stored();assert.deepEqual(afterDelete.annotations,original.annotations);assert.deepEqual(afterDelete.bookmarks,saved.bookmarks.filter(n=>n.id!=='second'));
     await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('bookmark-tree-export.html',{create:true})`);await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{try{return (await(await(await navigator.storage.getDirectory()).getFileHandle('bookmark-tree-export.html')).getFile()).size>0;}catch{return false;}})()`);
-    const exported=await page.evaluate(`(async()=>{const html=await(await(await(await navigator.storage.getDirectory()).getFileHandle('bookmark-tree-export.html')).getFile()).text(),d=new DOMParser().parseFromString(html,'text/html'),p=(await import('./src/document.js')).parseHTML(html,{},{allowScripts:true});return {bookmarks:p.metadata.bookmarks,annotations:p.metadata.annotations,ui:!!d.querySelector('[data-bookmark-group],[data-htmlmemo-doc-sidebar-ui]')};})()`);
+    const exported=await page.evaluate(`(async()=>{const html=await(await(await(await navigator.storage.getDirectory()).getFileHandle('bookmark-tree-export.html')).getFile()).text(),d=new DOMParser().parseFromString(html,'text/html'),p=(await import('./src/document.js')).parseHTML(html,{},{allowScripts:true});return {bookmarks:p.metadata.bookmarks,annotations:p.metadata.annotations,ui:!!d.querySelector('[data-bookmark-group],[data-librememo-doc-sidebar-ui]')};})()`);
     assert.deepEqual(exported,{...afterDelete,ui:false});assert.deepEqual(chrome.errors,[]);await writeFile(join(root,'test-results/pages-only-bookmark-tree.json'),JSON.stringify({cases:metrics,created:{section:created.section,top:created.top},reloadPreserved:true,exportPreserved:true,deletePruned:true,errors:chrome.errors},null,2));
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
 test('real Chrome: Pages-only native TOC links move the visible reader after bookmark views and repeated source hashes',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-toc-navigation-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-toc-navigation-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/toc-navigation.html'),'utf8');
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/toc-navigation.html'),'utf8');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js'),p=parseHTML(${JSON.stringify(source)},{},{allowScripts:true});p.metadata.view={zoom:1,autoFit:false};p.metadata.annotations=[{id:'toc-kept-note',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{quote:'첫 절의 확인 문장입니다.',start:0,end:14}}];p.metadata.bookmarks=[{id:'toc-kept-mark',title:'기존 북마크',top:120,left:0}];await putDocumentRevision({id:'toc-navigation-document',title:'목차 본문 이동 검증',name:'toc-navigation.html',created:Date.now(),modified:Date.now(),html:p.html,metadata:p.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=toc-navigation-document]")');await page.click('[data-open=toc-navigation-document]');
@@ -2169,9 +2169,9 @@ test('real Chrome: Pages-only native TOC links move the visible reader after boo
 
 
 test('real Chrome: Pages-only script-driven TOC, history navigation and scroll targets reach the visible reader',{timeout:120000},async()=>{
-  await prepareAssets();const temporary=await mkdtemp(join(tmpdir(),'htmlmemo-scripted-navigation-'));await cp(join(root,'public'),temporary,{recursive:true});const server=createServer(temporary);let chrome;
+  await prepareAssets();const temporary=await mkdtemp(join(tmpdir(),'librememo-scripted-navigation-'));await cp(join(root,'public'),temporary,{recursive:true});const server=createServer(temporary);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/scripted-navigation.html'),'utf8');
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/scripted-navigation.html'),'utf8');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js'),p=parseHTML(${JSON.stringify(source)},{},{allowScripts:true});p.metadata.view={zoom:1,autoFit:false};p.metadata.annotations=[{id:'script-kept-note',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{quote:'기존 주석 보존 문장입니다.',start:0,end:16,section:'v0:one'}}];p.metadata.bookmarks=[{id:'script-one',title:'첫 절 저장 위치',top:400,left:0,section:'v0:one'},{id:'script-two',title:'둘째 절 저장 위치',top:620,left:0,section:'v0:two'}];await putDocumentRevision({id:'script-navigation-document',title:'스크립트 목차 이동 검증',name:'scripted-navigation.html',created:100,modified:200,html:p.html,metadata:p.metadata});})()`);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=script-navigation-document]")');await page.click('[data-open=script-navigation-document]');
@@ -2199,9 +2199,9 @@ test('real Chrome: Pages-only script-driven TOC, history navigation and scroll t
 });
 
 test('real Chrome: Pages-only body links and previous-next source controls navigate the visible reader without disturbing bookmarks',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-source-navigation-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-source-navigation-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/source-navigation.html'),'utf8');
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/source-navigation.html'),'utf8');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js'),p=parseHTML(${JSON.stringify(source)},{},{allowScripts:true});p.metadata.view={zoom:1,autoFit:false};p.metadata.annotations=[{id:'source-kept-note',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{quote:'주석을 보존할 확인 문장입니다.',start:0,end:19,section:'v0:one'}}];p.metadata.bookmarks=[{id:'source-kept-one',title:'첫 절 저장 위치',top:400,left:0,section:'v0:one'},{id:'source-kept-two',title:'둘째 절 저장 위치',top:620,left:0,section:'v0:two'}];await putDocumentRevision({id:'source-navigation-document',title:'본문 링크와 이전 다음 절 검증',name:'source-navigation.html',created:Date.now(),modified:Date.now(),html:p.html,metadata:p.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=source-navigation-document]")');await page.click('[data-open=source-navigation-document]');
@@ -2253,11 +2253,11 @@ test('real Chrome: Pages-only body links and previous-next source controls navig
 });
 
 test('real Chrome: annotation tree keeps the confirmed opening and the deepest known partial location without rewriting notes',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-partial-location-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-partial-location-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,quote='첫머리 공통 문장입니다.';
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,quote='첫머리 공통 문장입니다.';
     const manifest={format:'memosuite-book-html-v1',title:'부분 위치 검증 책',volumes:[{label:'입문',sections:[
       {key:'v0:opening',id:'opening',title:'1부 시작',category:'1부 · 준비'},
       {key:'v0:one',id:'one',title:'(1.1) 첫 장',category:'1부 · 준비 › 첫걸음'},
@@ -2276,7 +2276,7 @@ test('real Chrome: annotation tree keeps the confirmed opening and the deepest k
         {...base,id:'partial-note',type:'note',text:'부까지만 확인되는 메모',anchor:'body',anchorTarget:{tag:'p',id:'missing-paragraph',rootId:'reader-content',path:[],quote:'현재 본문에는 없는 문장',section:'v1:removed'},points:[{x:.05,y:.1}]}];
       await putDocumentRevision({id:'partial-location-document',title:'부분 위치 검증 책',name:'partial-location.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=partial-location-document]")');await page.click('[data-open=partial-location-document]');
-    const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',panel=doc+'.querySelector("[data-htmlmemo-doc-sidebar-ui]")';
+    const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',panel=doc+'.querySelector("[data-librememo-doc-sidebar-ui]")';
     await page.waitFor(`${panel}?.querySelector('[data-sidebar-view=annotations]')&&!${frame}.hasAttribute('aria-hidden')`);
     const original=await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('partial-location-document')).metadata.annotations;})()`);
     const clickNative=async selector=>{await revealDocumentControl(page,selector);
@@ -2288,16 +2288,16 @@ test('real Chrome: annotation tree keeps the confirmed opening and the deepest k
     assert.deepEqual(await ancestorTitles('old-note'),['입문','1부 · 준비','1부 앞부분']);assert.deepEqual(await ancestorTitles('old-highlight'),['입문','1부 · 준비','1부 앞부분']);
     assert.deepEqual(await ancestorTitles('exact-note'),['입문','1부 · 준비','첫걸음','(1.2) 다음 장']);assert.deepEqual(await ancestorTitles('partial-note'),['실전','1부 · 활용','세부 위치 미확인']);
     assert.equal(await page.evaluate(`${panel}.textContent.includes('목차 위치 미확인')`),false);assert.deepEqual(await page.scriptEvaluate('window.renderedSections'),['v0:opening']);
-    await revealAnnotation(page,doc,'exact-note');await clickNative('[data-annotation=exact-note]');await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:two'&&${doc}.querySelector('[data-htmlmemo-id=exact-note]')`);
-    assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-htmlmemo-id=old-highlight],[data-htmlmemo-id=old-note]')`),false,'repeated wording must not repeat the opening annotations in a later chapter');
+    await revealAnnotation(page,doc,'exact-note');await clickNative('[data-annotation=exact-note]');await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:two'&&${doc}.querySelector('[data-librememo-id=exact-note]')`);
+    assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-librememo-id=old-highlight],[data-librememo-id=old-note]')`),false,'repeated wording must not repeat the opening annotations in a later chapter');
     assert.deepEqual(await ancestorTitles('old-note'),['입문','1부 · 준비','1부 앞부분']);
     await revealAnnotation(page,doc,'old-note');await clickNative('[data-annotation=old-note]');
-    await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:opening'&&${doc}.querySelector('[data-htmlmemo-id=old-note]')&&${doc}.querySelector('[data-htmlmemo-id=old-highlight]')&&!document.querySelector('#toast').hidden&&document.querySelector('#toast').textContent.includes('1부 앞부분')`);
+    await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:opening'&&${doc}.querySelector('[data-librememo-id=old-note]')&&${doc}.querySelector('[data-librememo-id=old-highlight]')&&!document.querySelector('#toast').hidden&&document.querySelector('#toast').textContent.includes('1부 앞부분')`);
     assert.equal(await page.evaluate('document.querySelector("#toast").classList.contains("error")'),false);
     await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/annotation-tree-partial-desktop.png'),await page.screenshot());
     await revealAnnotation(page,doc,'partial-note');await clickNative('[data-annotation=partial-note]');
     await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v1:opening'&&!document.querySelector('#toast').hidden&&document.querySelector('#toast').textContent.includes('1부 · 활용 내')`);
-    assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-htmlmemo-id=partial-note],[data-htmlmemo-id=old-note],[data-htmlmemo-id=old-highlight]')`),false);
+    assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-librememo-id=partial-note],[data-librememo-id=old-note],[data-librememo-id=old-highlight]')`),false);
     await page.waitFor('document.querySelectorAll(".tab-dirty:not([hidden])").length===0');
     assert.deepEqual(await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('partial-location-document')).metadata.annotations;})()`),original);
     await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await writeFile(join(root,'test-results/annotation-tree-partial-mobile.png'),await page.screenshot());
@@ -2307,11 +2307,11 @@ test('real Chrome: annotation tree keeps the confirmed opening and the deepest k
 });
 
 test('real Chrome: whole-book search shows live results and jumps to highlighted keywords in unopened chapters',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-book-search-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-book-search-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/book-search.html'),'utf8');
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/book-search.html'),'utf8');
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const parsed=parseHTML(${JSON.stringify(source)},{},{allowScripts:true});parsed.metadata.annotations=[{id:'search-note',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{section:'v1:one',quote:'멀리 있는 본문의 바람을 찾았습니다.',start:0,end:22}}];await putDocumentRevision({id:'whole-book-search',title:'책 전체 검색 검증',name:'book-search.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=whole-book-search]")');await page.click('[data-open=whole-book-search]');
@@ -2322,7 +2322,7 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
       await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
     };
     const enterQuery=async text=>{await clickNative('#reader-search');await page.evaluate(`${doc}.querySelector('#reader-search').select()`);await page.send('Input.insertText',{text});};
-    const activeHit=()=>page.evaluate(`(()=>{const d=${doc},h=d.defaultView.CSS.highlights.get('htmlmemo-book-search'),range=h&&[...h][0];if(!range)return null;const r=range.getBoundingClientRect(),m=d.querySelector('#reader-main').getBoundingClientRect();return {text:range.toString(),visible:r.top>=Math.max(0,m.top)&&r.bottom<=Math.min(m.bottom,d.defaultView.innerHeight),top:r.top,scroll:d.querySelector('#reader-main').scrollTop,status:d.querySelector('.sidebar-book-results [role=status]').textContent};})()`);
+    const activeHit=()=>page.evaluate(`(()=>{const d=${doc},h=d.defaultView.CSS.highlights.get('librememo-book-search'),range=h&&[...h][0];if(!range)return null;const r=range.getBoundingClientRect(),m=d.querySelector('#reader-main').getBoundingClientRect();return {text:range.toString(),visible:r.top>=Math.max(0,m.top)&&r.bottom<=Math.min(m.bottom,d.defaultView.innerHeight),top:r.top,scroll:d.querySelector('#reader-main').scrollTop,status:d.querySelector('.sidebar-book-results [role=status]').textContent};})()`);
     const original=await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('whole-book-search')).metadata.annotations;})()`);
     await mkdir(join(root,'test-results'),{recursive:true});
     for(const width of [1280,390]){
@@ -2332,7 +2332,7 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
       assert.equal(await page.evaluate(`${doc}.querySelector('.sidebar-book-results #reader-tree').getBoundingClientRect().height>0`),true);
       assert.equal(await page.evaluate(`[...${doc}.querySelectorAll('.sidebar-book-results details')].every(d=>d.open)`),true);
       const appZoom='.document-host:not([hidden]) [data-action=zoom]';await page.click(appZoom);await page.click('#zoom-reset');
-      const resultRow=()=>page.evaluate(`(()=>{const f=${frame},d=f.contentDocument,a=d.querySelector('.sidebar-book-results #reader-tree a'),r=a.getBoundingClientRect(),fr=f.getBoundingClientRect(),s=fr.width/f.offsetWidth;return {width:r.width*s,height:r.height*s,sidebarTop:fr.top+d.querySelector('#reader-nav').getBoundingClientRect().top*s,toolbarBottom:document.querySelector('.document-host:not([hidden]) [data-htmlmemo-reading-controls]').getBoundingClientRect().bottom,nav:{height:d.querySelector('#reader-nav').clientHeight,total:d.querySelector('#reader-nav').scrollHeight,width:d.querySelector('#reader-nav').clientWidth},tree:{height:d.querySelector('#reader-tree').clientHeight,total:d.querySelector('#reader-tree').scrollHeight,width:d.querySelector('#reader-tree').clientWidth,max:d.defaultView.getComputedStyle(d.querySelector('#reader-tree')).maxHeight},uiScale:d.documentElement.style.getPropertyValue('--htmlmemo-reader-ui-scale')};})()`),normalRow=await resultRow(),resultScales=[];
+      const resultRow=()=>page.evaluate(`(()=>{const f=${frame},d=f.contentDocument,a=d.querySelector('.sidebar-book-results #reader-tree a'),r=a.getBoundingClientRect(),fr=f.getBoundingClientRect(),s=fr.width/f.offsetWidth;return {width:r.width*s,height:r.height*s,sidebarTop:fr.top+d.querySelector('#reader-nav').getBoundingClientRect().top*s,toolbarBottom:document.querySelector('.document-host:not([hidden]) [data-librememo-reading-controls]').getBoundingClientRect().bottom,nav:{height:d.querySelector('#reader-nav').clientHeight,total:d.querySelector('#reader-nav').scrollHeight,width:d.querySelector('#reader-nav').clientWidth},tree:{height:d.querySelector('#reader-tree').clientHeight,total:d.querySelector('#reader-tree').scrollHeight,width:d.querySelector('#reader-tree').clientWidth,max:d.defaultView.getComputedStyle(d.querySelector('#reader-tree')).maxHeight},uiScale:d.documentElement.style.getPropertyValue('--librememo-reader-ui-scale')};})()`),normalRow=await resultRow(),resultScales=[];
       for(const percent of [25,200,100]){
         await page.click(appZoom);await page.evaluate(`(()=>{const input=document.querySelector('#zoom-value');input.value=${JSON.stringify(String(percent))};input.dispatchEvent(new Event('change',{bubbles:true}));})()`);await page.click('[data-popover-close]');await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
         const actual=await resultRow();assert.ok(Math.abs(actual.height-normalRow.height)<.5,JSON.stringify({width,percent,normalRow,actual}));assert.ok(Math.abs(actual.width-normalRow.width)<1.2,JSON.stringify({width,percent,normalRow,actual}));assert.ok(Math.abs(actual.sidebarTop-actual.toolbarBottom)<1,JSON.stringify({width,percent,actual}));resultScales.push({percent,...actual});
@@ -2343,7 +2343,7 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
       await clickNative('.sidebar-book-results a[href="#v1%3Aone"]');
       await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v1:one'&&${doc}.querySelector('.sidebar-book-results [role=status]').textContent==='이 장에서 1 / 2'`);
       let hit=await activeHit();assert.equal(hit.text,'바람');assert.equal(hit.visible,true);assert.ok(hit.scroll>500,'first keyword, not just the chapter heading, is brought into view');
-      assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-htmlmemo-id=search-note]')`),true);
+      assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-librememo-id=search-note]')`),true);
       await clickNative('[data-book-search-step="1"]');await page.waitFor(`${doc}.querySelector('.sidebar-book-results [role=status]').textContent==='이 장에서 2 / 2'`);const next=await activeHit();assert.equal(next.visible,true);assert.ok(next.scroll>hit.scroll+500);
       await clickNative('[data-book-search-step="1"]');await page.waitFor(`${doc}.querySelector('.sidebar-book-results [role=status]').textContent==='이 장에서 1 / 2'`);
       await clickNative('[data-book-search-step="-1"]');await page.waitFor(`${doc}.querySelector('.sidebar-book-results [role=status]').textContent==='이 장에서 2 / 2'`);
@@ -2357,7 +2357,7 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
       await enterQuery('없는키워드');await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='0개 장 검색됨'`);assert.equal(await page.evaluate(`${doc}.querySelectorAll('.sidebar-book-results a').length`),0);
       await enterQuery('바람');await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='3개 장 검색됨'`);
       await page.evaluate(`${doc}.querySelector('.sidebar-book-results a').focus()`);await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:one'&&${doc}.querySelector('.sidebar-book-results [role=status]').textContent==='이 장에서 1 / 2'`);
-      await clickNative('#reader-search-clear');await page.waitFor(`${doc}.querySelector('#reader-search').value===''&&${doc}.querySelector('.sidebar-book-results').hidden`);assert.equal(await page.evaluate(`${doc}.defaultView.CSS.highlights.has('htmlmemo-book-search')`),false);
+      await clickNative('#reader-search-clear');await page.waitFor(`${doc}.querySelector('#reader-search').value===''&&${doc}.querySelector('.sidebar-book-results').hidden`);assert.equal(await page.evaluate(`${doc}.defaultView.CSS.highlights.has('librememo-book-search')`),false);
       await clickNative('[data-sidebar-view=outline]');assert.equal(await page.evaluate(`${doc}.querySelector('#reader-tree').parentElement.id`),'reader-nav');assert.equal(await page.evaluate(`[...${doc}.querySelectorAll('#reader-tree details')].every(d=>!d.open)`),true);
       assert.deepEqual(await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('whole-book-search')).metadata.annotations;})()`),original);
     }
@@ -2365,16 +2365,16 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
     await clickNative('[data-sidebar-view=search]');await enterQuery('바람');await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='3개 장 검색됨'`);
     await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('book-search-export.html',{create:true});}`);await chooseDocumentExport(page,'html');
     await page.waitFor(`(async()=>{try{const root=await navigator.storage.getDirectory();return (await(await root.getFileHandle('book-search-export.html')).getFile()).size>0;}catch{return false;}})()`);
-    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await(await(await root.getFileHandle('book-search-export.html')).getFile()).text(),d=new DOMParser().parseFromString(html,'text/html');return {runtime:!!d.querySelector('[data-htmlmemo-doc-sidebar-ui],[data-htmlmemo-book-search-part],[data-htmlmemo-book-search-slot],[data-htmlmemo-book-search-open],.sidebar-book-results'),payloads:[0,1].every(i=>!!d.getElementById('book-volume-'+i)),input:!!d.querySelector('#reader-nav>#reader-search'),tree:!!d.querySelector('#reader-nav>#reader-tree'),notes:JSON.parse(d.getElementById('htmlmemo-data').textContent).annotations};})()`);
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await(await(await root.getFileHandle('book-search-export.html')).getFile()).text(),d=new DOMParser().parseFromString(html,'text/html');return {runtime:!!d.querySelector('[data-librememo-doc-sidebar-ui],[data-librememo-book-search-part],[data-librememo-book-search-slot],[data-librememo-book-search-open],.sidebar-book-results'),payloads:[0,1].every(i=>!!d.getElementById('book-volume-'+i)),input:!!d.querySelector('#reader-nav>#reader-search'),tree:!!d.querySelector('#reader-nav>#reader-tree'),notes:JSON.parse(d.getElementById('librememo-data').textContent).annotations};})()`);
     assert.deepEqual(exported,{runtime:false,payloads:true,input:true,tree:true,notes:original});assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
 test('real Chrome: sidebar view choices collapse the TOC only when reselecting the active outline',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-toc-reclick-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-toc-reclick-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const book=await readFile(join(root,'tests/fixtures/book-search.html'),'utf8'),source=book.replace('group.append(heading);','group.open=true;group.append(heading);')
       .replace('group.append(a);count++;',"const nested=document.createElement('details'),label=document.createElement('summary');nested.open=true;label.textContent=section.title+' 하위';nested.append(label,a);group.append(nested);count++;")
       .replace('</nav>','<div class="toc-group"><button id="custom-toggle" class="toc-toggle" aria-controls="custom-items" aria-expanded="true">▼ 부록</button><ul id="custom-items"><li><a href="#v0%3Aone">부록 링크</a></li></ul></div></nav>')
@@ -2389,7 +2389,7 @@ test('real Chrome: sidebar view choices collapse the TOC only when reselecting t
       const point=await page.evaluate(`(async()=>{const f=${frame},el=f.contentDocument.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:'nearest'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const b=f.getBoundingClientRect(),r=el.getBoundingClientRect(),scale=b.width/f.offsetWidth;return{x:b.left+(r.left+r.width/2)*scale,y:b.top+(r.top+r.height/2)*scale};})()`);
       await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
     };
-    const choose=async mode=>{await click(`[data-sidebar-view=${mode}]`);await page.waitFor(`${doc}.querySelector('#reader-nav').dataset.htmlmemoSidebarView===${JSON.stringify(mode)}`);};
+    const choose=async mode=>{await click(`[data-sidebar-view=${mode}]`);await page.waitFor(`${doc}.querySelector('#reader-nav').dataset.librememoSidebarView===${JSON.stringify(mode)}`);};
     const expansion=()=>page.evaluate(`[...${tree}.querySelectorAll('details')].map(g=>g.open)`),metrics=[];
     for(const width of [1280,390,320]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
@@ -2419,11 +2419,11 @@ test('real Chrome: sidebar view choices collapse the TOC only when reselecting t
 });
 
 test('real Chrome: native sidebar view choices are visible on open and preserve the original book tree and export',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-native-sidebar-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-native-sidebar-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,book=await readFile(join(root,'tests/fixtures/book.html'),'utf8');
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,book=await readFile(join(root,'tests/fixtures/book.html'),'utf8');
     // Model the source book's real drawer rule: the menu is useful below 761px,
     // but hidden on wider document viewports. Reader must not force it visible.
     const source=book.replace('</style>','.reader-head{display:flex;align-items:center;gap:8px;height:44px;flex:none}body{display:flex;flex-direction:column}.layout{flex:1;height:auto;min-height:0}.nav-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem}#reader-close{display:none}@media(min-width:761px){#reader-menu{display:none}}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}#reader-nav{display:none;position:fixed;top:24px;bottom:0;left:0;z-index:6;background:white}body.toc-open #reader-nav{display:block}#reader-close{display:block}}</style>')
@@ -2435,12 +2435,12 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const parsed=parseHTML(${JSON.stringify(source)},{title:'원본 목차 검증'},{allowScripts:true});parsed.metadata.annotations=[{id:'native-note',type:'note',text:'책의 메모',color:'#334155',width:3,opacity:1,points:[{x:30,y:120}]}];await putDocumentRevision({id:'native-sidebar-document',title:'원본 목차 검증',name:'native-book.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});const narrow=structuredClone(parsed.metadata);narrow.viewport.width=720;await putDocumentRevision({id:'native-narrow-sidebar-document',title:'좁은 목차 검증',name:'narrow-book.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:narrow});})()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=native-sidebar-document]")');await page.click('[data-open=native-sidebar-document]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
-    await page.waitFor(`${doc}?.querySelectorAll('[data-htmlmemo-doc-sidebar-ui] [data-sidebar-view]').length===4&&!${frame}.hasAttribute('aria-hidden')`);
+    await page.waitFor(`${doc}?.querySelectorAll('[data-librememo-doc-sidebar-ui] [data-sidebar-view]').length===4&&!${frame}.hasAttribute('aria-hidden')`);
     assert.equal(await page.evaluate('document.querySelector("#sidebar").hidden'),true);
-    assert.deepEqual(await page.evaluate(`[...${doc}.querySelectorAll('[data-htmlmemo-doc-sidebar-ui] [data-sidebar-view]')].map(button=>button.textContent)`),['','','1','0']);
-    assert.deepEqual(await page.evaluate(`[...${doc}.querySelectorAll('[data-htmlmemo-doc-sidebar-ui] [data-sidebar-view]')].map(button=>button.getAttribute('aria-label'))`),['목차','검색','주석 · 전체 1개','북마크 · 전체 0개']);
-    assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-htmlmemo-redundant-toc-title]')).display`),'none');
-    assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-redundant-toc-title]')===${doc}.querySelector('#reader-nav>.nav-head>strong')`),true);
+    assert.deepEqual(await page.evaluate(`[...${doc}.querySelectorAll('[data-librememo-doc-sidebar-ui] [data-sidebar-view]')].map(button=>button.textContent)`),['','','1','0']);
+    assert.deepEqual(await page.evaluate(`[...${doc}.querySelectorAll('[data-librememo-doc-sidebar-ui] [data-sidebar-view]')].map(button=>button.getAttribute('aria-label'))`),['목차','검색','주석 · 전체 1개','북마크 · 전체 0개']);
+    assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-librememo-redundant-toc-title]')).display`),'none');
+    assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-redundant-toc-title]')===${doc}.querySelector('#reader-nav>.nav-head>strong')`),true);
     assert.equal(await page.evaluate(`${doc}.querySelector('#reader-nav>.nav-head>strong').getBoundingClientRect().height`),0);
     assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-menu')).display`),'none');
     assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').getBoundingClientRect().height`),0);
@@ -2457,16 +2457,16 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
     const chooseNative=async view=>{
       for(let attempt=0;attempt<3;attempt++){
         await clickNative(`[data-sidebar-view=${view}]`);
-        try{await page.waitFor(`${doc}.querySelector('#reader-nav').dataset.htmlmemoSidebarView===${JSON.stringify(view)}`,2000);return;}catch(error){if(attempt===2)throw error;}
+        try{await page.waitFor(`${doc}.querySelector('#reader-nav').dataset.librememoSidebarView===${JSON.stringify(view)}`,2000);return;}catch(error){if(attempt===2)throw error;}
       }
     };
     for(const width of [1280,390]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
       if(width===390){await clickSettingsAction(page,'#settings-button');await page.evaluate(`(()=>{const n=document.querySelector('#appearance');n.value='dark';n.dispatchEvent(new Event('change',{bubbles:true}));})()`);await page.click('#dialog [data-dialog-close]');}
       await revealDocumentControl(page,'[data-sidebar-view=outline]');
-      const compact=await page.evaluate(`(()=>{const d=${doc},sidebar=d.querySelector('[data-htmlmemo-native-sidebar]'),panel=d.querySelector('[data-htmlmemo-doc-sidebar-ui]'),row=panel.querySelector('.sidebar-views');sidebar.scrollTop=0;const r=row.getBoundingClientRect(),s=sidebar.getBoundingClientRect(),style=d.defaultView.getComputedStyle(sidebar);const f=${frame},scale=f.getBoundingClientRect().width/f.clientWidth;return {height:Math.round(r.height*scale),buttons:[...row.querySelectorAll('[data-sidebar-view],[data-sidebar-close]')].map(b=>Math.round(b.getBoundingClientRect().height*scale)),topGap:Math.round((r.top-s.top-parseFloat(style.borderTopWidth))*scale),sidebarPadding:style.paddingTop,rowPadding:d.defaultView.getComputedStyle(row).paddingTop};})()`);
+      const compact=await page.evaluate(`(()=>{const d=${doc},sidebar=d.querySelector('[data-librememo-native-sidebar]'),panel=d.querySelector('[data-librememo-doc-sidebar-ui]'),row=panel.querySelector('.sidebar-views');sidebar.scrollTop=0;const r=row.getBoundingClientRect(),s=sidebar.getBoundingClientRect(),style=d.defaultView.getComputedStyle(sidebar);const f=${frame},scale=f.getBoundingClientRect().width/f.clientWidth;return {height:Math.round(r.height*scale),buttons:[...row.querySelectorAll('[data-sidebar-view],[data-sidebar-close]')].map(b=>Math.round(b.getBoundingClientRect().height*scale)),topGap:Math.round((r.top-s.top-parseFloat(style.borderTopWidth))*scale),sidebarPadding:style.paddingTop,rowPadding:d.defaultView.getComputedStyle(row).paddingTop};})()`);
       assert.equal(compact.height,25);assert.deepEqual(compact.buttons,[24,24,24,24,24]);assert.equal(compact.topGap,0);assert.equal(compact.sidebarPadding,'0px');assert.equal(compact.rowPadding,'0px');
-      assert.equal(await page.evaluate(`(()=>{const buttons=[...${doc}.querySelectorAll('[data-htmlmemo-doc-sidebar-ui] [data-sidebar-view]')];return buttons.every(button=>button.title&&button.querySelector('svg')&&/^\\d*$/.test(button.textContent))&&Math.max(...buttons.map(button=>button.getBoundingClientRect().top))-Math.min(...buttons.map(button=>button.getBoundingClientRect().top))<1;})()`),true);
+      assert.equal(await page.evaluate(`(()=>{const buttons=[...${doc}.querySelectorAll('[data-librememo-doc-sidebar-ui] [data-sidebar-view]')];return buttons.every(button=>button.title&&button.querySelector('svg')&&/^\\d*$/.test(button.textContent))&&Math.max(...buttons.map(button=>button.getBoundingClientRect().top))-Math.min(...buttons.map(button=>button.getBoundingClientRect().top))<1;})()`),true);
       await page.click('[data-action=more]');
       assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-more]")].map(b=>b.dataset.more)'),['circle','ellipse','arrow','strike','history','migrate','import-annotations','info']);
       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/sidebar-views-tools-native-${width}.png`),await page.screenshot());
@@ -2475,44 +2475,44 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
       for(const duplicate of ['검색','목차 · 북마크','주석','실행 취소','다시 실행','현재 위치 북마크','HTML 내보내기','사각형','주석 저장 이력'])assert.equal(topLabels.includes(duplicate),false);
       await page.click('#dialog [data-dialog-close]');
       await chooseNative('search');
-      assert.equal(await page.evaluate(`${doc}.querySelector('#htmlmemo-native-document-search').placeholder`),'불러온 부분에서 찾기');
+      assert.equal(await page.evaluate(`${doc}.querySelector('#librememo-native-document-search').placeholder`),'불러온 부분에서 찾기');
       assert.equal(await page.evaluate(`${doc}.querySelector('#book-search')===window.nativeBookSearch`),true);
-      assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').getBoundingClientRect().bottom<${doc}.querySelector('#htmlmemo-native-document-search').getBoundingClientRect().top`),true);
-      const fields=await page.evaluate(`(()=>{const d=${doc},upper=d.querySelector('#book-search'),lower=d.querySelector('#htmlmemo-native-document-search'),content=d.querySelector('[data-htmlmemo-doc-sidebar-ui] .sidebar-content'),host=d.querySelector('[data-htmlmemo-book-search]'),props=['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderRadius','boxSizing'],metrics=e=>{const s=d.defaultView.getComputedStyle(e),r=e.getBoundingClientRect();return {styles:props.map(p=>s[p]),width:r.width,height:r.height,left:r.left};},a=upper.getBoundingClientRect(),b=lower.getBoundingClientRect();return {upper:metrics(upper),lower:metrics(lower),topGap:Math.round((a.top-content.getBoundingClientRect().top)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),betweenGap:Math.round((b.top-a.bottom)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),separator:[host,d.querySelector('#book-search-ui')].map(e=>d.defaultView.getComputedStyle(e).borderBottomWidth)};})()`);
+      assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').getBoundingClientRect().bottom<${doc}.querySelector('#librememo-native-document-search').getBoundingClientRect().top`),true);
+      const fields=await page.evaluate(`(()=>{const d=${doc},upper=d.querySelector('#book-search'),lower=d.querySelector('#librememo-native-document-search'),content=d.querySelector('[data-librememo-doc-sidebar-ui] .sidebar-content'),host=d.querySelector('[data-librememo-book-search]'),props=['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderRadius','boxSizing'],metrics=e=>{const s=d.defaultView.getComputedStyle(e),r=e.getBoundingClientRect();return {styles:props.map(p=>s[p]),width:r.width,height:r.height,left:r.left};},a=upper.getBoundingClientRect(),b=lower.getBoundingClientRect();return {upper:metrics(upper),lower:metrics(lower),topGap:Math.round((a.top-content.getBoundingClientRect().top)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),betweenGap:Math.round((b.top-a.bottom)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),separator:[host,d.querySelector('#book-search-ui')].map(e=>d.defaultView.getComputedStyle(e).borderBottomWidth)};})()`);
       assert.deepEqual(fields.upper,fields.lower,'both fields use the lower field metrics despite source ID styles');assert.equal(fields.upper.styles[1],'12px');
       assert.equal(fields.topGap,10);assert.equal(fields.betweenGap,fields.topGap);assert.deepEqual(fields.separator,['0px','0px']);
-      await doubleClickNative('#htmlmemo-native-search-count');assert.equal(await page.evaluate('document.querySelector("#app").classList.contains("reader-focus")'),false);
+      await doubleClickNative('#librememo-native-search-count');assert.equal(await page.evaluate('document.querySelector("#app").classList.contains("reader-focus")'),false);
       await writeFile(join(root,`test-results/sidebar-views-search-empty-native-${width}.png`),await page.screenshot());
       await clickNative('#book-search');await page.evaluate(`${doc}.querySelector('#book-search').select()`);await page.send('Input.insertText',{text:'용어 전체'});
       await page.waitFor(`${doc}.querySelector('#book-search-results').textContent==='전체 검색: 용어 전체'`);
-      await clickNative('#htmlmemo-native-document-search');
-      await page.evaluate(`${doc}.querySelector('#htmlmemo-native-document-search').select()`);
+      await clickNative('#librememo-native-document-search');
+      await page.evaluate(`${doc}.querySelector('#librememo-native-document-search').select()`);
       await page.send('Input.insertText',{text:'Introduction'});await page.waitFor(`${doc}.querySelectorAll('[data-search-index]').length===6`);
-      await verifyLoadedSearchEnds(page,doc,'htmlmemo-native-',6,clickNative,'native-'+width);
+      await verifyLoadedSearchEnds(page,doc,'librememo-native-',6,clickNative,'native-'+width);
       await writeFile(join(root,`test-results/sidebar-views-search-native-${width}.png`),await page.screenshot());
       assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-tree')).display`),'block');
       await chooseNative('annotations');assert.equal(await page.evaluate(`${doc}.querySelector('[data-annotation=native-note] .annotation-main').textContent`),'책의 메모');await revealAnnotation(page,doc,'native-note');await clickNative('[data-annotation=native-note]');
-      await chooseNative('search');assert.equal(await page.evaluate(`${doc}.querySelector('#htmlmemo-native-document-search').value`),'Introduction');assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').value`),'용어 전체');
+      await chooseNative('search');assert.equal(await page.evaluate(`${doc}.querySelector('#librememo-native-document-search').value`),'Introduction');assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').value`),'용어 전체');
       await clickNative('#book-search-clear');await page.waitFor(`${doc}.querySelector('#book-search').value===''`);
       await chooseNative('outline');assert.equal(await page.evaluate(`${doc}.querySelector('#reader-tree')===window.nativeSidebarTree`),true);
       assert.notEqual(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-tree')).display`),'none');
-      assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-htmlmemo-redundant-toc-title]')).display`),'none');
-      assert.equal(await page.evaluate(`${doc}.querySelectorAll('[data-htmlmemo-doc-sidebar-ui]').length`),1);
+      assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-librememo-redundant-toc-title]')).display`),'none');
+      assert.equal(await page.evaluate(`${doc}.querySelectorAll('[data-librememo-doc-sidebar-ui]').length`),1);
       const groupOpen=await page.evaluate(`${doc}.querySelector('#reader-tree details').open`);
       await doubleClickNative('#reader-nav',true);assert.equal(await page.evaluate('document.querySelector("#app").classList.contains("reader-focus")'),false);
       await doubleClickNative('#reader-tree details:first-child summary');assert.equal(await page.evaluate('document.querySelector("#app").classList.contains("reader-focus")'),false);
       assert.equal(await page.evaluate(`${doc}.querySelector('#reader-tree details').open`),groupOpen,'native TOC disclosure still handles both clicks');
       // Full screen leaves only the document: an open book sidebar closes and returns on exit.
       // At phone width revealing the body first closes the drawer, which then stays closed.
-      const nativeSidebarWidth=`(()=>{const d=${doc},s=d.querySelector('[data-htmlmemo-native-sidebar]'),r=s.getBoundingClientRect(),w=d.defaultView.innerWidth;return d.defaultView.getComputedStyle(s).display==='none'?0:Math.max(0,Math.min(r.right,w)-Math.max(r.left,0));})()`;
+      const nativeSidebarWidth=`(()=>{const d=${doc},s=d.querySelector('[data-librememo-native-sidebar]'),r=s.getBoundingClientRect(),w=d.defaultView.innerWidth;return d.defaultView.getComputedStyle(s).display==='none'?0:Math.max(0,Math.min(r.right,w)-Math.max(r.left,0));})()`;
       await revealDocumentControl(page,'#reader-main');const sidebarOpen=await page.evaluate(nativeSidebarWidth)>100;assert.equal(sidebarOpen,width===1280);
       await doubleClickNative('#reader-main',true);await page.waitFor(`document.querySelector("#app").classList.contains("reader-focus")&&${nativeSidebarWidth}<=16&&document.querySelector(".chrome").getBoundingClientRect().height>0`);
       await doubleClickNative('#reader-main',true);
       try{await page.waitFor(`!document.querySelector("#app").classList.contains("reader-focus")&&!document.fullscreenElement&&(${nativeSidebarWidth}>100)===${sidebarOpen}`);}
-      catch(error){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/sidebar-views-native-focus-exit-failure-${width}.png`),await page.screenshot());throw Error(error.message+' '+await page.evaluate(`JSON.stringify({focus:document.querySelector("#app").classList.contains("reader-focus"),full:!!document.fullscreenElement,width:${nativeSidebarWidth},inner:innerWidth,compact:${doc}.documentElement.hasAttribute('data-htmlmemo-compact-ui'),open:${doc}.documentElement.hasAttribute('data-htmlmemo-sidebar-open'),tocOpen:${doc}.body.classList.contains('toc-open')})`));}
+      catch(error){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/sidebar-views-native-focus-exit-failure-${width}.png`),await page.screenshot());throw Error(error.message+' '+await page.evaluate(`JSON.stringify({focus:document.querySelector("#app").classList.contains("reader-focus"),full:!!document.fullscreenElement,width:${nativeSidebarWidth},inner:innerWidth,compact:${doc}.documentElement.hasAttribute('data-librememo-compact-ui'),open:${doc}.documentElement.hasAttribute('data-librememo-sidebar-open'),tocOpen:${doc}.body.classList.contains('toc-open')})`));}
       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/sidebar-views-native-${width}.png`),await page.screenshot());
     }
-    await clickNative('[data-sidebar-view=bookmarks]');await clickNative('#htmlmemo-native-add-bookmark');
+    await clickNative('[data-sidebar-view=bookmarks]');await clickNative('#librememo-native-add-bookmark');
     await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#note-text")');
     await page.evaluate('document.querySelector("#note-text").value="목차에서 남긴 북마크"');await page.click('#dialog button[value=save]');
     await page.waitFor(`${doc}.querySelectorAll('[data-bookmark]').length===1&&document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
@@ -2526,19 +2526,19 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
     await page.waitFor(`${doc}.querySelector('.panel-empty')?.textContent.includes('아직 주석')`);
     assert.equal(await page.evaluate(`${doc}.querySelector('[data-sidebar-count=annotations]').textContent`),'0');
     await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('native-sidebar-export.html',{create:true});`);await chooseDocumentExport(page,'html');
-    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();let file;for(let i=0;i<50;i++){try{file=await(await root.getFileHandle('native-sidebar-export.html')).getFile();if(file.size)break;}catch{}await new Promise(resolve=>setTimeout(resolve,50));}const html=await file.text(),doc=new DOMParser().parseFromString(html,'text/html');return {runtime:!!doc.querySelector('[data-htmlmemo-doc-sidebar-ui],[data-htmlmemo-native-sidebar],[data-htmlmemo-sidebar-view],[data-htmlmemo-redundant-toc-title],[data-htmlmemo-book-search],[data-htmlmemo-book-search-part],[data-htmlmemo-book-search-slot],#htmlmemo-doc-sidebar-style'),volumes:[0,1,2].every(i=>!!doc.getElementById('book-volume-'+i)),notes:JSON.parse(doc.getElementById('htmlmemo-data').textContent).annotations.length,title:doc.querySelector('#reader-nav>.nav-head>strong').textContent,menu:!!doc.getElementById('reader-menu'),close:!!doc.getElementById('reader-close'),search:doc.querySelector('#reader-nav>form')?.id,searchBeforeTree:doc.querySelector('#book-search-ui')?.nextElementSibling?.id,searchHandler:!!doc.querySelector('#book-search')?.getAttribute('oninput')};})()`);
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();let file;for(let i=0;i<50;i++){try{file=await(await root.getFileHandle('native-sidebar-export.html')).getFile();if(file.size)break;}catch{}await new Promise(resolve=>setTimeout(resolve,50));}const html=await file.text(),doc=new DOMParser().parseFromString(html,'text/html');return {runtime:!!doc.querySelector('[data-librememo-doc-sidebar-ui],[data-librememo-native-sidebar],[data-librememo-sidebar-view],[data-librememo-redundant-toc-title],[data-librememo-book-search],[data-librememo-book-search-part],[data-librememo-book-search-slot],#librememo-doc-sidebar-style'),volumes:[0,1,2].every(i=>!!doc.getElementById('book-volume-'+i)),notes:JSON.parse(doc.getElementById('librememo-data').textContent).annotations.length,title:doc.querySelector('#reader-nav>.nav-head>strong').textContent,menu:!!doc.getElementById('reader-menu'),close:!!doc.getElementById('reader-close'),search:doc.querySelector('#reader-nav>form')?.id,searchBeforeTree:doc.querySelector('#book-search-ui')?.nextElementSibling?.id,searchHandler:!!doc.querySelector('#book-search')?.getAttribute('oninput')};})()`);
     assert.deepEqual(exported,{runtime:false,volumes:true,notes:0,title:'목차',menu:true,close:true,search:'book-search-ui',searchBeforeTree:'reader-tree',searchHandler:true});assert.equal(await page.evaluate('document.querySelector("#sidebar").hidden'),true);
     await page.click('#library-tab');await page.waitFor('!!document.querySelector("[data-open=native-narrow-sidebar-document]")');await page.click('[data-open=native-narrow-sidebar-document]');
     await page.waitFor(`${doc}?.defaultView.innerWidth===720&&!${frame}.hasAttribute('aria-hidden')`);
     assert.notEqual(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-menu')).display`),'none');
-    await clickNative('#htmlmemo-native-close-sidebar');
+    await clickNative('#librememo-native-close-sidebar');
     assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-nav')).display`),'none');
     await clickNative('#reader-menu');await page.waitFor(`${doc}.querySelector('#reader-menu').getAttribute('aria-expanded')==='true'`);
     assert.notEqual(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-nav')).display`),'none');
-    assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-htmlmemo-redundant-toc-title]')).display`),'none');
-    assert.notEqual(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#htmlmemo-native-close-sidebar')).display`),'none');
+    assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-librememo-redundant-toc-title]')).display`),'none');
+    assert.notEqual(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#librememo-native-close-sidebar')).display`),'none');
     await writeFile(join(root,'test-results/sidebar-views-controls-narrow.png'),await page.screenshot());
-    await clickNative('#htmlmemo-native-close-sidebar');await page.waitFor(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-nav')).display==='none'`);
+    await clickNative('#librememo-native-close-sidebar');await page.waitFor(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-nav')).display==='none'`);
     await clickNative('#reader-menu');await page.waitFor(`${doc}.querySelector('#reader-menu').getAttribute('aria-expanded')==='true'`);
     // A header with only the book's legacy menu uses the complete app row.
     // Once its drawer covers that source header, close from the visible row.
@@ -2548,11 +2548,11 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
 });
 
 test('real Chrome: long-document search index is lazy, reused, mutation-aware and responsive',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-search-index-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-search-index-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(()=>{const chunk='Long document content for indexed literal search. '.repeat(16),rows=Array.from({length:12000},(_,i)=>'<p>'+i+' '+chunk+'</p>').join(''),html='<html lang="ko"><head><title>긴 문서 검색 검증</title><style>body{margin:0;font:16px/1.7 sans-serif}main{padding:24px}p{margin:8px 0}</style></head><body><main><p id="first">First cache-needle. 한글 검색. cross<em>node</em>. special[x].</p>'+rows+'<p id="last">Last cache-needle.</p><p id="unicode">İ then unicode-tail.</p></main></body></html>',file=new File([html],'long-search.html',{type:'text/html'}),transfer=new DataTransfer();window.searchFixtureBytes=file.size;transfer.items.add(file);document.querySelector('#file-input').files=transfer.files;document.querySelector('#file-input').dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await page.waitFor(`${frame}?.style.visibility==='visible'&&!document.querySelector('.tab-dirty:not([hidden])')&&!document.querySelector('#sidebar').hidden`,60000);
@@ -2584,7 +2584,7 @@ test('real Chrome: long-document search index is lazy, reused, mutation-aware an
     assert.equal(await page.evaluate('window.searchMetrics.walks'),0,'opening the search view still waits for a query before building its index');
     const search=async(query,total)=>{
       await page.evaluate(`(()=>{window.searchLookupStart=window.searchMetrics.lookups.length;const input=document.querySelector('#document-search');input.value=${JSON.stringify(query)};input.dispatchEvent(new Event('input'));})()`);
-      await page.waitFor(`window.searchMetrics.lookups.length>window.searchLookupStart&&window.searchMetrics.lookups.at(-1).query===${JSON.stringify(query)}&&document.querySelector('#search-count').textContent===${JSON.stringify(total?'1 / '+total+'개 결과':'검색 결과가 없습니다.')}&&[...${doc}.querySelectorAll('[data-htmlmemo-search]')].map(mark=>mark.textContent).join('')===${JSON.stringify(total?query:'')}`,30000);
+      await page.waitFor(`window.searchMetrics.lookups.length>window.searchLookupStart&&window.searchMetrics.lookups.at(-1).query===${JSON.stringify(query)}&&document.querySelector('#search-count').textContent===${JSON.stringify(total?'1 / '+total+'개 결과':'검색 결과가 없습니다.')}&&[...${doc}.querySelectorAll('[data-librememo-search]')].map(mark=>mark.textContent).join('')===${JSON.stringify(total?query:'')}`,30000);
     };
     await search('cache-needle',2);assert.equal(await page.evaluate('window.searchMetrics.walks'),1);await verifyLoadedSearchEnds(page,'document','',2,selector=>page.click(selector),'index-1280');
     for(const [query,total] of [['crossnode',1],['special[x]',1],['한글 검색',1],['unicode-tail',1],['missing-token',0],['cache-needle',2]])await search(query,total);
@@ -2592,12 +2592,12 @@ test('real Chrome: long-document search index is lazy, reused, mutation-aware an
     await page.click('#close-sidebar');await page.click('[data-action=more]');await page.click('[data-more=sidebar]');await page.waitFor('document.querySelector("#document-search").value===""');await search('cache-needle',2);assert.equal(await page.evaluate('window.searchMetrics.walks'),1,'closing the panel clears its draft, not its reusable document index');
     for(const width of [1280,390,320]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});await search('cache-needle',2);
-      await page.click('#search-next');assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-search]').textContent`),'cache-needle');await page.click('#search-prev');
+      await page.click('#search-next');assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-search]').textContent`),'cache-needle');await page.click('#search-prev');
       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/search-index-${width}.png`),await page.screenshot());
     }
     assert.equal(await page.evaluate('window.searchMetrics.walks'),1);assert.equal(await page.evaluate('window.searchMetrics.normalizations'),0);
     const mutation=await page.evaluate(`(()=>{const cache=window.searchTestCache,d=${doc},before=window.searchMetrics.walks;d.querySelector('#last').textContent='updated-new-token';const matches=cache.query('updated-new-token').results;return {walks:window.searchMetrics.walks-before,count:matches.length,old:cache.query('cache-needle').results.length};})()`);
-    assert.deepEqual(mutation,{walks:1,count:1,old:1},'takeRecords catches source changes even before the observer callback runs');await search('updated-new-token',1);assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-search]').textContent`),'updated-new-token');
+    assert.deepEqual(mutation,{walks:1,count:1,old:1},'takeRecords catches source changes even before the observer callback runs');await search('updated-new-token',1);assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-search]').textContent`),'updated-new-token');
     const performanceResult=await page.evaluate(`(async()=>{
       const d=${doc},{textIndex}=await import('./src/document.js'),cache=window.searchTestCache,queries=['cache-needle','crossnode','special[x]','missing-token'],measurements=[];
       for(const query of queries){const start=performance.now(),index=textIndex(d),text=index.text.toLocaleLowerCase(),needle=query.toLocaleLowerCase(),expected=[];let found=text.indexOf(needle);while(found!==-1&&expected.length<3000){expected.push({start:found,end:found+query.length});found=text.indexOf(needle,found+Math.max(1,needle.length));}const oldMs=performance.now()-start,next=performance.now(),actual=cache.query(query).results.map(({start,end})=>({start,end}));measurements.push({query,legacyOnePassMs:oldMs,cachedMs:performance.now()-next,same:JSON.stringify(actual)===JSON.stringify(expected)});}
@@ -2610,16 +2610,16 @@ test('real Chrome: long-document search index is lazy, reused, mutation-aware an
 });
 
 test('real Chrome: sidebar view choices stay available for HTML without a TOC or headings',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-no-toc-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-no-toc-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const raw=await page.evaluate(`(async()=>{const {parseHTML,serializeHTML}=await import('./src/document.js'),p=parseHTML('<html lang="ko"><head><title>목차 없는 HTML</title><style>body{margin:0;padding:32px;font:18px/1.8 system-ui}p{max-width:700px}#bottom{margin-top:1400px}</style></head><body><p id="target">목차 없이도 검색어를 찾고 주석과 북마크를 확인합니다.</p><p id="bottom">다음 검색어도 찾습니다.</p></body></html>');p.metadata.annotations=[{id:'no-toc-note',type:'note',text:'목차가 없어도 남아 있는 메모',color:'#334155',width:3,opacity:1,points:[{x:40,y:100}]}];p.metadata.bookmarks=[{id:'no-toc-mark',title:'읽던 위치',top:350,left:0}];return serializeHTML(new DOMParser().parseFromString(p.html,'text/html'),p.metadata);})()`);
     const input=async(contents=raw,name='no-toc.html')=>page.evaluate(`(()=>{const t=new DataTransfer();t.items.add(new File([${JSON.stringify(contents)}],${JSON.stringify(name)},{type:'text/html'}));const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready=frame+'?.style.visibility==="visible"&&!document.querySelector(".tab-dirty:not([hidden])")';
     await input();await page.waitFor(ready+'&&!document.querySelector("#sidebar").hidden');
     const tabId=await page.evaluate('document.querySelector(".tab.document.active").dataset.tab'),record=await page.evaluate(`(async()=>{return (await(await import('./src/storage.js')).listDocuments())[0];})()`);
-    assert.equal(await page.evaluate(`${doc}.querySelectorAll('h1,h2,h3,h4,h5,h6,nav,aside').length`),0);assert.equal(await page.evaluate(`${doc}.querySelector('[data-htmlmemo-doc-sidebar-ui]')`),null);assert.equal(await page.evaluate('document.activeElement.id==="document-search"'),false);
+    assert.equal(await page.evaluate(`${doc}.querySelectorAll('h1,h2,h3,h4,h5,h6,nav,aside').length`),0);assert.equal(await page.evaluate(`${doc}.querySelector('[data-librememo-doc-sidebar-ui]')`),null);assert.equal(await page.evaluate('document.activeElement.id==="document-search"'),false);
     const original=await page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(record.id)});return {html:r.html,annotations:r.metadata.annotations,bookmarks:r.metadata.bookmarks};})()`);
     await mkdir(join(root,'test-results'),{recursive:true});
     for(const width of [1280,390,320]){
@@ -2646,11 +2646,11 @@ test('real Chrome: sidebar view choices stay available for HTML without a TOC or
 });
 
 test('real Chrome: sidebar view choices preserve search drafts, navigate saved notes and keep bookmarks editable',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-sidebar-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-sidebar-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');
@@ -2702,18 +2702,18 @@ test('real Chrome: sidebar view choices preserve search drafts, navigate saved n
 });
 
 test('real Chrome: sidebar view choices preserve word and sentence selection with blank-only fullscreen',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-text-clicks-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-text-clicks-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const english='A second sentence with nested formatting!',korean='두 번째 문장입니다!',wrapped='A longer sentence with wrapping across several visible lines and its original punctuation intact!';
     const source='<html lang="ko"><head><title>Text click fixture</title><style>html,body{height:100%;margin:0;overflow:hidden;font:18px/1.7 sans-serif}.layout{display:grid;grid-template-columns:220px 1fr;height:100%}nav,main{padding:12px;overflow:auto}p{max-width:620px}#wrapped{width:250px}#blank{height:220px}</style></head><body><div class="layout"><nav id="reader-nav"><h2>목차</h2><div id="reader-tree"><p>Sidebar text</p><a href="#english">Part</a></div></nav><main id="reader-main"><article id="reader-content"><p id="english">First sentence. A <em>second</em> sentence with <strong>nested formatting</strong>! Last sentence?</p><p id="korean">첫 문장입니다. <em>두 번째</em> 문장입니다! 마지막 문장입니다.</p><p id="wrapped">A longer sentence with <em>wrapping</em> across several visible lines and its original punctuation intact! A separate sentence.</p><button id="source-control">Control</button><div id="blank"></div></article></main></div></body></html>';
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js'),parsed=parseHTML(${JSON.stringify(source)});await putDocumentRevision({id:'text-click-document',title:'Text click fixture',name:'text-clicks.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=text-click-document]")');await page.click('[data-open=text-click-document]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
-    await page.waitFor(`${doc}?.querySelector('[data-htmlmemo-doc-sidebar-ui]')&&${doc}.querySelector('#english')&&!${frame}.hasAttribute('aria-hidden')`);
+    await page.waitFor(`${doc}?.querySelector('[data-librememo-doc-sidebar-ui]')&&${doc}.querySelector('#english')&&!${frame}.hasAttribute('aria-hidden')`);
     const clickAt=async(selector,count,{word='',corner=false}={})=>{await revealDocumentControl(page,selector);
       await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
       const point=await page.evaluate(`(async()=>{const f=${frame},d=f.contentDocument,e=d.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'nearest'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));let r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;const word=${JSON.stringify(word)};if(word){const w=d.createTreeWalker(e,NodeFilter.SHOW_TEXT);let found=false;while(w.nextNode()){const n=w.currentNode,at=n.textContent.indexOf(word);if(at<0)continue;const range=d.createRange();range.setStart(n,at);range.setEnd(n,at+word.length);r=range.getClientRects()[0];x=r.left+r.width/2;y=r.top+r.height/2;found=true;break;}if(!found)throw Error('Missing text point: '+word);}else if(${corner}){x=r.right-3;y=r.bottom-2;}const b=f.getBoundingClientRect(),z=b.width/f.clientWidth,xx=b.left+x*z,yy=b.top+y*z,inner=d.elementFromPoint(x,y),outer=document.elementFromPoint(xx,yy);return {x:xx,y:yy,hit:e.contains(inner)&&outer===f,width:innerWidth,focused:document.querySelector('#app').classList.contains('reader-focus'),inner:inner?.outerHTML.slice(0,220),outer:outer?.outerHTML.slice(0,220)};})()`);
@@ -2739,22 +2739,22 @@ test('real Chrome: sidebar view choices preserve word and sentence selection wit
       await clickAt('#blank',2);await page.waitFor('!document.querySelector("#app").classList.contains("reader-focus")&&!document.fullscreenElement');
     }
     await clickAt('#english em',3,{word:'second'});await page.waitFor(`${doc}.getSelection().toString().trim()===${JSON.stringify(english)}`);await page.click('[data-action=highlight]');
-    await page.waitFor(`${doc}.querySelector('[data-htmlmemo-mark]')&&document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
+    await page.waitFor(`${doc}.querySelector('[data-librememo-mark]')&&document.querySelector('#status-left').textContent.includes('자동 저장됨')`);
     const saved=await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js'),r=await getDocument('text-click-document');return r.metadata.annotations.map(a=>({type:a.type,quote:a.textAnchor.quote}));})()`);
     assert.deepEqual(saved,[{type:'highlight',quote:english}]);assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
 test('real Chrome: Pages-only first-run folder welcome is automatic, readable and recoverable',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-first-run-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-first-run-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome,unsupported;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome({firstRun:true});const page=chrome.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.firstRunPickerCalls=0;window.showDirectoryPicker=async options=>{window.firstRunPickerCalls++;window.firstRunOptions=options;throw new DOMException('Cancelled','AbortError');};window.storageProtection={checks:0,requests:0,saved:false};Object.defineProperties(navigator.storage,{persisted:{configurable:true,value:async()=>{window.storageProtection.checks++;return false;}},persist:{configurable:true,value:async()=>{window.storageProtection.requests++;window.storageProtection.saved=document.querySelector('#data-folder-status').textContent==='폴더 저장 완료';return false;}}});`});
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});await page.navigate(url);
     const welcome='document.querySelector("#dialog").open&&!!document.querySelector("[data-folder-welcome]")';await page.waitFor(welcome,45000);
-    const state=await page.evaluate(`({calls:window.firstRunPickerCalls,focus:document.activeElement.id,label:document.querySelector('#dialog').getAttribute('aria-labelledby'),steps:document.querySelectorAll('.folder-welcome-steps li').length,seen:localStorage.getItem('htmlmemo-data-folder-welcome-v1'),text:document.querySelector('[data-folder-welcome]').textContent})`);
+    const state=await page.evaluate(`({calls:window.firstRunPickerCalls,focus:document.activeElement.id,label:document.querySelector('#dialog').getAttribute('aria-labelledby'),steps:document.querySelectorAll('.folder-welcome-steps li').length,seen:localStorage.getItem('librememo-data-folder-welcome-v1'),text:document.querySelector('[data-folder-welcome]').textContent})`);
     assert.equal(state.calls,0);assert.equal(state.focus,'create-storage-folder');assert.equal(state.label,'dialog-title');assert.equal(state.steps,3);assert.equal(state.seen,null);
     assert.deepEqual(await page.evaluate('window.storageProtection'),{checks:0,requests:0,saved:false},'opening the app never asks for this permission');
     for(const text of ['Documents','하위','원하는 이름','허용','자동 저장','이 폴더 전체','설정'])assert.ok(state.text.includes(text),text);
@@ -2768,23 +2768,23 @@ test('real Chrome: Pages-only first-run folder welcome is automatic, readable an
     }
     await page.click('.folder-welcome-existing summary');assert.equal(await page.evaluate('document.querySelector(".folder-welcome-existing").open'),true);assert.match(await page.evaluate('document.querySelector(".folder-welcome-existing").textContent'),/전용 폴더 자체.*자동 복원/);
     await page.click('#create-storage-folder');await page.waitFor('!document.querySelector("#create-storage-folder").disabled&&document.querySelector("#folder-connection-status").textContent.includes("취소")');assert.equal(await page.evaluate('window.firstRunPickerCalls'),1);assert.equal(await page.evaluate(welcome),true);
-    assert.deepEqual(await page.evaluate('window.firstRunOptions'),{id:'htmlmemo-storage-parent-v1',mode:'readwrite',startIn:'documents'});
-    await page.evaluate(`window.showDirectoryPicker=async()=>{throw new DOMException('Denied','NotAllowedError');}`);await page.click('#select-storage-folder');await page.waitFor('!document.querySelector("#select-storage-folder").disabled&&document.querySelector("#folder-connection-status").textContent.includes("쓰기를 허용")');assert.equal(await page.evaluate('localStorage.getItem("htmlmemo-data-folder-welcome-v1")'),null);
+    assert.deepEqual(await page.evaluate('window.firstRunOptions'),{id:'librememo-storage-parent-v1',mode:'readwrite',startIn:'documents'});
+    await page.evaluate(`window.showDirectoryPicker=async()=>{throw new DOMException('Denied','NotAllowedError');}`);await page.click('#select-storage-folder');await page.waitFor('!document.querySelector("#select-storage-folder").disabled&&document.querySelector("#folder-connection-status").textContent.includes("쓰기를 허용")');assert.equal(await page.evaluate('localStorage.getItem("librememo-data-folder-welcome-v1")'),null);
     assert.deepEqual(await page.evaluate('window.storageProtection'),{checks:0,requests:0,saved:false},'cancelled or denied setup never asks for protection');
     assert.equal(await page.evaluate('document.querySelector("#folder-welcome-later")'),null);assert.ok(await page.evaluate('document.querySelector("#cancel-folder-setup")'));
     for(const type of ['keyDown','keyUp'])await page.send('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
-    await page.waitFor('document.documentElement.dataset.storageSetup==="paused"&&!document.querySelector("#dialog").open');assert.equal(await page.evaluate('document.querySelector("#app").hidden'),true);assert.equal(await page.evaluate('localStorage.getItem("htmlmemo-data-folder-welcome-v1")'),null);
+    await page.waitFor('document.documentElement.dataset.storageSetup==="paused"&&!document.querySelector("#dialog").open');assert.equal(await page.evaluate('document.querySelector("#app").hidden'),true);assert.equal(await page.evaluate('localStorage.getItem("librememo-data-folder-welcome-v1")'),null);
     await page.click('#folder-setup-resume');await page.waitFor(welcome);
     await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:2,y:2,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:2,y:2,button:'left',clickCount:1});assert.equal(await page.evaluate(welcome),true);
     await page.evaluate('document.querySelector("#dialog").close()');await page.waitFor('document.documentElement.dataset.storageSetup==="paused"&&!document.querySelector("#dialog").open');await page.click('#folder-setup-resume');await page.waitFor(welcome);
-    await page.evaluate(`localStorage.setItem('htmlmemo-data-folder-welcome-v1','1')`);await page.navigate(url);await page.waitFor(welcome);
+    await page.evaluate(`localStorage.setItem('librememo-data-folder-welcome-v1','1')`);await page.navigate(url);await page.waitFor(welcome);
     assert.equal(await page.evaluate('document.documentElement.dataset.storageSetup'),'required');
     await page.evaluate(`window.showDirectoryPicker=async()=> (await navigator.storage.getDirectory()).getDirectoryHandle('Documents',{create:true});document.querySelector('#storage-folder-name').value='내 LibreMemo 서재'`);await page.click('#create-storage-folder');await page.waitFor('!document.querySelector("#dialog").open&&document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');
     await page.waitFor('window.storageProtection.requests===1');assert.deepEqual(await page.evaluate('window.storageProtection'),{checks:1,requests:1,saved:true},'denied optional protection still leaves a complete folder backup');
     assert.equal(await page.evaluate('!!document.querySelector("#data-folder-card,#library-data-folder")'),false,'connecting a folder does not reintroduce the library banner');
-    const saved=await page.evaluate(`(async()=>{const {getSetting}=await import('./src/storage.js'),handle=await getSetting('folder');return {name:handle.name,seen:localStorage.getItem('htmlmemo-data-folder-welcome-v1'),manifest:JSON.parse(await(await(await handle.getFileHandle('HTMLMemo-library.json')).getFile()).text())};})()`);assert.equal(saved.name,'내 LibreMemo 서재');assert.equal(saved.seen,'1');assert.equal(saved.manifest.documents.length,0);
-    const movedSettings=await page.evaluate(`(async()=>{const handle=await(await import('./src/storage.js')).getSetting('folder'),d=await handle.getDirectoryHandle('HTMLMemo-data');return JSON.parse(await(await(await d.getFileHandle(${JSON.stringify(saved.manifest.settings.name)})).getFile()).text());})()`);assert.equal(movedSettings.entries['htmlmemo-data-folder-welcome-v1'],undefined);
-    await page.evaluate(`localStorage.removeItem('htmlmemo-data-folder-welcome-v1')`);await page.navigate(url);await page.waitFor('document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');assert.equal(await page.evaluate('document.querySelector("#dialog").open'),false);assert.equal(await page.evaluate('window.firstRunPickerCalls'),0);
+    const saved=await page.evaluate(`(async()=>{const {getSetting}=await import('./src/storage.js'),handle=await getSetting('folder');return {name:handle.name,seen:localStorage.getItem('librememo-data-folder-welcome-v1'),manifest:JSON.parse(await(await(await handle.getFileHandle('LibreMemo-library.json')).getFile()).text())};})()`);assert.equal(saved.name,'내 LibreMemo 서재');assert.equal(saved.seen,'1');assert.equal(saved.manifest.documents.length,0);
+    const movedSettings=await page.evaluate(`(async()=>{const handle=await(await import('./src/storage.js')).getSetting('folder'),d=await handle.getDirectoryHandle('LibreMemo-data');return JSON.parse(await(await(await d.getFileHandle(${JSON.stringify(saved.manifest.settings.name)})).getFile()).text());})()`);assert.equal(movedSettings.entries['librememo-data-folder-welcome-v1'],undefined);
+    await page.evaluate(`localStorage.removeItem('librememo-data-folder-welcome-v1')`);await page.navigate(url);await page.waitFor('document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');assert.equal(await page.evaluate('document.querySelector("#dialog").open'),false);assert.equal(await page.evaluate('window.firstRunPickerCalls'),0);
     assert.deepEqual(await page.evaluate('window.storageProtection'),{checks:0,requests:0,saved:false},'automatically resuming a saved folder does not prompt on page load');
     for(const width of [1280,390]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
@@ -2809,7 +2809,7 @@ test('real Chrome: Pages-only first-run folder welcome is automatic, readable an
       await unsupported.page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});assert.equal(await unsupported.page.evaluate(`(()=>{const d=document.querySelector('#dialog'),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1;})()`),true);await writeFile(join(root,`test-results/pages-only-chrome-required-${width}.png`),await unsupported.page.screenshot());
     }
     const requiredState=()=>unsupported.page.evaluate(`({open:document.querySelector('#dialog').open,message:document.querySelector('#chrome-required-message').textContent,url:document.querySelector('#chrome-app-url').value,normalImportEnabled:typeof document.querySelector('#hero-import').onclick==='function',dismissButtons:document.querySelectorAll('#folder-welcome-later,[data-dialog-close]').length})`),beforeReload=await requiredState(),copied=await unsupported.page.evaluate('window.copiedChromeURLs');
-    await unsupported.page.evaluate(`localStorage.setItem('htmlmemo-data-folder-welcome-v1','1')`);await unsupported.page.navigate(url);await unsupported.page.waitFor(blocked);assert.equal(await unsupported.page.evaluate('document.querySelector("#hero-import").onclick'),null);
+    await unsupported.page.evaluate(`localStorage.setItem('librememo-data-folder-welcome-v1','1')`);await unsupported.page.navigate(url);await unsupported.page.waitFor(blocked);assert.equal(await unsupported.page.evaluate('document.querySelector("#hero-import").onclick'),null);
     await writeFile(join(root,'test-results/pages-only-chrome-required.json'),JSON.stringify({simulation:'missing folder picker in real Chrome',beforeReload,afterReload:await requiredState(),copied,screenWidths:[1280,390,320],errors:unsupported.errors},null,2));
     assert.deepEqual(chrome.errors,[]);assert.deepEqual(unsupported.errors,[]);
   }catch(error){if(chrome){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-first-run-failure.png'),await chrome.page.screenshot());await writeFile(join(root,'test-results/pages-only-first-run-failure.json'),JSON.stringify({message:error.message,state:await chrome.page.evaluate('({dialog:document.querySelector("#dialog")?.outerHTML,status:document.querySelector("#data-folder-status")?.textContent})')},null,2));}throw error;}
@@ -2817,11 +2817,11 @@ test('real Chrome: Pages-only first-run folder welcome is automatic, readable an
 });
 
 test('real Chrome: Pages-only data folder copies imported originals and restores all data on a fresh device',{timeout:150000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-data-folder-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-data-folder-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let sender,recipient;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));sender=await launchChrome();const page=sender.page;
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector(".chrome[data-page=library]")');
     const small='<!doctype html><html><head><meta charset="utf-8"><title>Downloads source</title></head><body><p id="target">Hello from Downloads.</p></body></html>';
     const large='<!doctype html><html><head><meta charset="utf-8"><title>Mail source</title><style>html,body{height:100vh;margin:0;overflow:hidden}body{font:18px/1.8 system-ui}main{height:100vh;overflow:auto;padding:32px;box-sizing:border-box}section{height:4000px}</style></head><body><main><p id="target">Hello from received HTML.</p><section>Read on</section></main><!--'+'x'.repeat(4*1024*1024)+'--></body></html>';
@@ -2830,7 +2830,7 @@ test('real Chrome: Pages-only data folder copies imported originals and restores
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready=`${frame}?.style.visibility==='visible'&&!document.querySelector('.tab-dirty:not([hidden])')`;
     await page.waitFor(`document.querySelectorAll('.tab.document').length===2&&${ready}`);
     await page.evaluate(`(()=>{const d=${doc},text=d.querySelector('#target').firstChild,range=d.createRange();range.setStart(text,0);range.setEnd(text,5);d.getSelection().removeAllRanges();d.getSelection().addRange(range);d.dispatchEvent(new Event('selectionchange'));})()`);await page.click('#toolbar [data-action=highlight]');
-    await page.waitFor(`${doc}.querySelector('[data-htmlmemo-mark]')&&${ready}`);
+    await page.waitFor(`${doc}.querySelector('[data-librememo-mark]')&&${ready}`);
     await page.click('#sidebar [data-sidebar-view=bookmarks]');await page.click('#add-bookmark');await page.waitFor('document.querySelector("#note-text")');await page.evaluate('document.querySelector("#note-text").value="다른 기기에서도 이어서"');await page.click('#dialog button[value=save]');await page.waitFor(ready);
     await page.evaluate(`window.showDirectoryPicker=async options=>{window.dataFolderPicker={mode:options.mode,startIn:typeof options.startIn==='string'?options.startIn:options.startIn.name};return (await navigator.storage.getDirectory()).getDirectoryHandle('LibreMemo-portable',{create:true});};`);
     await clickSettingsAction(page,'#settings-folder');await page.click('#select-storage-folder');await page.waitFor('document.querySelector("#dialog[open] h2")?.textContent==="LibreMemo 설정"&&document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');
@@ -2846,24 +2846,24 @@ test('real Chrome: Pages-only data folder copies imported originals and restores
     const archive='MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="folder-test-boundary"\r\n\r\n--folder-test-boundary\r\nContent-Type: text/html; charset=utf-8\r\nContent-Location: https://source.example/archive.html\r\n\r\n<!doctype html><html><head><title>Archived page</title></head><body><p id="target">Saved MHTML body</p></body></html>\r\n--folder-test-boundary--\r\n';
     await page.evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(archive)}],'dropped.mhtml',{type:'multipart/related'}));window.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,cancelable:true}));})()`);
     await page.waitFor(`document.querySelectorAll('.tab.document').length===3&&${ready}&&document.querySelector('#data-folder-status').textContent==='폴더 저장 완료'`);
-    const snapshot=await page.evaluate(`(async()=>{const s=await import('./src/storage.js'),directory=await s.getSetting('folder'),manifest=JSON.parse(await(await(await directory.getFileHandle('HTMLMemo-library.json')).getFile()).text()),data=await directory.getDirectoryHandle('HTMLMemo-data'),originals=[];for(const entry of manifest.documents){const state=JSON.parse(await(await(await data.getFileHandle(entry.state.name)).getFile()).text()),history=JSON.parse(await(await(await data.getFileHandle(entry.history.name)).getFile()).text());originals.push({name:state.record.name,text:await(await(await data.getFileHandle(entry.original.name)).getFile()).text(),annotations:state.record.metadata.annotations.length,bookmarks:state.record.metadata.bookmarks.length,revisions:history.revisions.length,view:state.record.metadata.view,source:entry.source.name});}return {originals,settings:JSON.parse(await(await(await data.getFileHandle(manifest.settings.name)).getFile()).text()),exports:window.unexpectedExports};})()`);
+    const snapshot=await page.evaluate(`(async()=>{const s=await import('./src/storage.js'),directory=await s.getSetting('folder'),manifest=JSON.parse(await(await(await directory.getFileHandle('LibreMemo-library.json')).getFile()).text()),data=await directory.getDirectoryHandle('LibreMemo-data'),originals=[];for(const entry of manifest.documents){const state=JSON.parse(await(await(await data.getFileHandle(entry.state.name)).getFile()).text()),history=JSON.parse(await(await(await data.getFileHandle(entry.history.name)).getFile()).text());originals.push({name:state.record.name,text:await(await(await data.getFileHandle(entry.original.name)).getFile()).text(),annotations:state.record.metadata.annotations.length,bookmarks:state.record.metadata.bookmarks.length,revisions:history.revisions.length,view:state.record.metadata.view,source:entry.source.name});}return {originals,settings:JSON.parse(await(await(await data.getFileHandle(manifest.settings.name)).getFile()).text()),exports:window.unexpectedExports};})()`);
     assert.equal(snapshot.exports,0);assert.equal(snapshot.originals.length,3);
     for(const [name,raw] of [['downloaded.html',small],['received.html',large],['dropped.mhtml',archive]])assert.equal(snapshot.originals.find(r=>r.name===name).text,raw);
-    const marked=snapshot.originals.find(r=>r.name==='received.html');assert.equal(marked.annotations,1);assert.equal(marked.bookmarks,1);assert.ok(marked.revisions>=2);assert.ok(marked.view.scrollTop>100);assert.equal(snapshot.settings.entries.msuite_tts_rate,'1.25');assert.equal(JSON.parse(snapshot.settings.entries['htmlmemo-preferences-v1']).theme,'dark');
+    const marked=snapshot.originals.find(r=>r.name==='received.html');assert.equal(marked.annotations,1);assert.equal(marked.bookmarks,1);assert.ok(marked.revisions>=2);assert.ok(marked.view.scrollTop>100);assert.equal(snapshot.settings.entries.msuite_tts_rate,'1.25');assert.equal(JSON.parse(snapshot.settings.entries['librememo-preferences-v1']).theme,'dark');
     await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();await root.removeEntry('Downloads',{recursive:true});await root.removeEntry('Mail',{recursive:true});})()`);await page.navigate(url);await page.waitFor('document.querySelectorAll("[data-open]").length===3&&document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');
-    await page.evaluate(`(async()=>{const s=await import('./src/storage.js'),record=(await s.listDocuments()).find(r=>r.name==='received.html');document.querySelector('[data-open="'+record.id+'"]').click();})()`);await page.waitFor(`${ready}&&${doc}.querySelector('[data-htmlmemo-mark]')`);
+    await page.evaluate(`(async()=>{const s=await import('./src/storage.js'),record=(await s.listDocuments()).find(r=>r.name==='received.html');document.querySelector('[data-open="'+record.id+'"]').click();})()`);await page.waitFor(`${ready}&&${doc}.querySelector('[data-librememo-mark]')`);
     await page.evaluate(`window.showSaveFilePicker=async()=>{window.manualExports=(window.manualExports||0)+1;return (await navigator.storage.getDirectory()).getFileHandle('only-for-sharing.html',{create:true});};`);await chooseDocumentExport(page,'html');await page.waitFor('document.querySelector("#toast").textContent.includes("주석/북마크와 원문을 포함한 HTML")');
-    assert.equal(await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await(await(await root.getFileHandle('only-for-sharing.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('htmlmemo-data').textContent).annotations.length;})()`),1);
+    assert.equal(await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),html=await(await(await root.getFileHandle('only-for-sharing.html')).getFile()).text();return JSON.parse(new DOMParser().parseFromString(html,'text/html').getElementById('librememo-data').textContent).annotations.length;})()`),1);
     await page.waitFor('document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');
     const files=await page.evaluate(`(async()=>{const directory=await(await import('./src/storage.js')).getSetting('folder'),files=[];async function walk(dir,prefix=''){for await(const [name,handle] of dir.entries()){if(handle.kind==='directory')await walk(handle,prefix+name+'/');else{const file=await handle.getFile(),data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(r.error);r.readAsDataURL(file);});files.push({path:prefix+name,data});}}}await walk(directory);return files;})()`);
-    assert.ok(files.some(f=>f.path==='HTMLMemo-library.json'));assert.ok(files.some(f=>f.path==='새 기기로 옮기는 방법.txt'));assert.ok(!files.some(f=>f.path==='only-for-sharing.html'));
+    assert.ok(files.some(f=>f.path==='LibreMemo-library.json'));assert.ok(files.some(f=>f.path==='새 기기로 옮기는 방법.txt'));assert.ok(!files.some(f=>f.path==='only-for-sharing.html'));
     // The only transferred material is the selected folder's files, not either browser's databases.
     recipient=await launchChrome();const next=recipient.page;await next.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await next.navigate(url);await next.waitFor('document.querySelector(".chrome[data-page=library]")');assert.equal(await next.evaluate(`(async()=>{return (await(await import('./src/storage.js')).listDocuments()).length;})()`),0);
     await next.evaluate(`(async()=>{const directory=await(await navigator.storage.getDirectory()).getDirectoryHandle('옮겨 온 LibreMemo',{create:true});for(const item of ${JSON.stringify(files)}){const path=item.path.split('/'),name=path.pop();let parent=directory;for(const segment of path)parent=await parent.getDirectoryHandle(segment,{create:true});const handle=await parent.getFileHandle(name,{create:true}),writer=await handle.createWritable();await writer.write(Uint8Array.from(atob(item.data),c=>c.charCodeAt(0)));await writer.close();}window.showDirectoryPicker=async()=>directory;})()`);
     await next.click('#data-folder-status');await next.click('#select-storage-folder');await next.waitFor('!document.querySelector("#dialog").open&&document.querySelectorAll("[data-open]").length===3&&document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');
     const restored=await next.evaluate(`(async()=>{const s=await import('./src/storage.js'),records=await s.listDocuments(),record=records.find(r=>r.name==='received.html'),content=await s.getDocument(record.id);return {count:records.length,annotations:record.metadata.annotations,bookmarks:record.metadata.bookmarks,view:record.metadata.view,history:(await s.listRevisions(record.id)).length,original:await content.originalFile.text(),theme:document.documentElement.dataset.theme,rate:localStorage.getItem('msuite_tts_rate'),handles:records.some(r=>r.originalHandle||r.fileHandle)};})()`);
     assert.equal(restored.count,3);assert.equal(restored.annotations.length,1);assert.equal(restored.bookmarks.length,1);assert.ok(restored.history>=2);assert.ok(restored.view.scrollTop>100);assert.equal(restored.original,large);assert.equal(restored.theme,'dark');assert.equal(restored.rate,'1.25');assert.equal(restored.handles,false);
-    await next.evaluate(`(async()=>{const r=(await(await import('./src/storage.js')).listDocuments()).find(r=>r.name==='received.html');document.querySelector('[data-open="'+r.id+'"]').click();})()`);await next.waitFor(`${ready}&&${doc}.querySelector('[data-htmlmemo-mark]')`);
+    await next.evaluate(`(async()=>{const r=(await(await import('./src/storage.js')).listDocuments()).find(r=>r.name==='received.html');document.querySelector('[data-open="'+r.id+'"]').click();})()`);await next.waitFor(`${ready}&&${doc}.querySelector('[data-librememo-mark]')`);
     await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-data-folder-restored-1280.png'),await next.screenshot());
     for(const width of [1280,320]){
       await next.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});await next.click('#data-folder-status');await next.click('[data-folder-guide] summary');
@@ -2879,11 +2879,11 @@ test('real Chrome: Pages-only data folder copies imported originals and restores
 });
 
 test('real Chrome: folder setup explains subfolders and preserves connections through cancellation and retry',{timeout:45000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-folder-setup-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-folder-setup-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page;
-    const url=process.env.HTMLMEMO_FOLDER_TEST_URL||process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_FOLDER_TEST_URL||process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await clickSettingsAction(page,'#settings-button');await page.evaluate(`(()=>{const appearance=document.querySelector('#appearance');appearance.value='dark';appearance.dispatchEvent(new Event('change'));document.querySelector('#dialog').close();})()`);
     // The OS restricted-folder dialog is not automated. Simulated picker outcomes
@@ -2901,7 +2901,7 @@ test('real Chrome: folder setup explains subfolders and preserves connections th
     }
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page.click('#select-storage-folder');await page.waitFor('!document.querySelector("#select-storage-folder").disabled && document.querySelector("#folder-connection-status").textContent.includes("변경하지")');
-    assert.deepEqual(await page.evaluate('window.folderOptions'),{id:'htmlmemo-storage-v2',mode:'readwrite',startIn:'LibreMemo browser fixture'});
+    assert.deepEqual(await page.evaluate('window.folderOptions'),{id:'librememo-storage-v2',mode:'readwrite',startIn:'LibreMemo browser fixture'});
     await page.evaluate('window.cancelFolder=false');await page.click('#select-storage-folder');await page.waitFor('document.querySelector("#dialog[open] h2")?.textContent==="LibreMemo 설정"&&document.querySelector("#settings-folder")?.textContent==="관리"');assert.equal(await page.evaluate('document.querySelector("#status-left").textContent.includes("LibreMemo 자동 저장")'),true);
     assert.equal(await page.evaluate(`(async()=>{const {getSetting}=await import('./src/storage.js'),directory=await getSetting('folder');if(!(directory instanceof FileSystemDirectoryHandle))throw Error('Directory handle was not preserved');const file=await directory.getFileHandle('check.txt',{create:true}),writer=await file.createWritable();await writer.write('LibreMemo directory check');await writer.close();return (await file.getFile()).text();})()`),'LibreMemo directory check');
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("LibreMemo 자동 저장")');
@@ -2929,7 +2929,7 @@ function editionHTML(title, sections, annotations = null, bookmarks = []) {
   const metadata = annotations && {version:FORMAT_VERSION,title,viewport:{width:1100,height:800},view:{zoom:1,autoFit:false,scrollTop:0,scrollLeft:0},annotations,bookmarks};
   const runtime = 'const m=JSON.parse(document.getElementById("book-manifest").textContent),bodies=JSON.parse(document.getElementById("test-bodies").textContent),keys=m.volumes.flatMap(v=>v.sections.map(s=>s.key)),content=document.getElementById("reader-content");'
     + 'function show(){const wanted=decodeURIComponent(location.hash.slice(1)),key=keys.includes(wanted)?wanted:keys[0];content.innerHTML=bodies[key];content.dataset.section=key;document.documentElement.dataset.readerReady="true";}addEventListener("hashchange",show);show();';
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title>${metadata ? `<script id="htmlmemo-data" type="application/json">${JSON.stringify(metadata)}</script>` : ''}<style>p{margin:16px 0;line-height:1.7}</style></head><body>`
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title>${metadata ? `<script id="librememo-data" type="application/json">${JSON.stringify(metadata)}</script>` : ''}<style>p{margin:16px 0;line-height:1.7}</style></head><body>`
     + `<nav id="reader-nav"><div id="reader-tree">${sections.map(s => `<a href="#${encodeURIComponent(s.key)}">${s.title}</a>`).join(' ')}</div></nav><main id="reader-main"><div id="reader-section-label"></div><div id="reader-status"></div><article id="reader-content"></article></main>`
     + `<script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script><script type="application/octet-stream" id="book-volume-0">${payload}</script>`
     + `<script id="test-bodies" type="application/json">${JSON.stringify(bodies)}</script><script>${runtime}</script></body></html>`;
@@ -2943,7 +2943,7 @@ function sidebarEditionHTML(...args){
 }
 
 test('real Chrome: Pages-only annotations and bookmarks move to a new edition without changing the old book',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-edition-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-edition-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   const install='에이전트를 설치하고 터미널에서 처음 실행해 봅니다.',removed='이 문단은 다음 판에서 통째로 지워집니다.',result='명령을 실행한 뒤에는 결과를 꼭 확인합니다.';
   const oldEdition=sidebarEditionHTML('편집되는 책',[
@@ -2969,13 +2969,13 @@ test('real Chrome: Pages-only annotations and bookmarks move to a new edition wi
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
     chrome=await launchChrome();const page=chrome.page;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
     await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();for(const [name,html] of Object.entries(${JSON.stringify({'edition-1.html':oldEdition,'edition-2.html':newEdition})})){const handle=await root.getFileHandle(name,{create:true});const writer=await handle.createWritable();await writer.write(html);await writer.close();}
       window.pick=name=>{window.showOpenFilePicker=async()=>[await root.getFileHandle(name)];};})()`);
     const frame='document.querySelector(".document-host:not([hidden]) iframe")';
     await page.evaluate('window.pick("edition-1.html")');await clickLibraryImport(page);
-    await page.waitFor(`${frame}?.contentDocument?.querySelectorAll('[data-htmlmemo-mark]').length >= 2 && !document.querySelector('#toolbar').hidden && document.querySelector("#status-left").textContent.includes("자동 저장됨")`,20000);
+    await page.waitFor(`${frame}?.contentDocument?.querySelectorAll('[data-librememo-mark]').length >= 2 && !document.querySelector('#toolbar').hidden && document.querySelector("#status-left").textContent.includes("자동 저장됨")`,20000);
     const original=await page.evaluate(`(async()=>{const s=await import('./src/storage.js'),r=await s.getDocument((await s.listDocuments())[0].id);return {id:r.id,metadata:r.metadata,html:r.html};})()`);
     await page.evaluate('window.pick("edition-2.html")');
     await page.click('[data-action=more]');{const reach=await page.evaluate('(()=>{const b=document.querySelector("[data-more=migrate]");b.scrollIntoView({block:"center"});const r=b.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {ok:b.contains(hit),rect:[r.x,r.y,r.width,r.height].map(Math.round),view:[innerWidth,innerHeight],hit:hit&&(hit.id||hit.className||hit.localName),popover:(()=>{const p=document.querySelector("#tool-popover").getBoundingClientRect();return [p.x,p.y,p.width,p.height].map(Math.round);})()};})()');assert.ok(reach.ok,'the menu item is reachable: '+JSON.stringify(reach));}await page.click('[data-more=migrate]');
@@ -3005,9 +3005,9 @@ test('real Chrome: Pages-only annotations and bookmarks move to a new edition wi
     assert.equal(await page.evaluate(`(async()=>{return (await(await import('./src/storage.js')).getDocument(${JSON.stringify(original.id)})).html;})()`),original.html);
     // The new edition shows each annotation in its own section.
     await page.evaluate(`${frame}.contentWindow.location.hash='#'+encodeURIComponent('v0:setup')`);
-    await page.waitFor(`${frame}.contentDocument.querySelector('[data-htmlmemo-mark]')?.textContent===${JSON.stringify(install2)} && !!${frame}.contentDocument.querySelector('#htmlmemo-annotation-layer [data-htmlmemo-id="install-pen"]')`,15000);
+    await page.waitFor(`${frame}.contentDocument.querySelector('[data-librememo-mark]')?.textContent===${JSON.stringify(install2)} && !!${frame}.contentDocument.querySelector('#librememo-annotation-layer [data-librememo-id="install-pen"]')`,15000);
     await page.evaluate(`${frame}.contentWindow.location.hash='#'+encodeURIComponent('v0:check')`);
-    await page.waitFor(`${frame}.contentDocument.querySelector('[data-htmlmemo-mark]')?.textContent===${JSON.stringify(result)} && !${frame}.contentDocument.querySelector('#htmlmemo-annotation-layer [data-htmlmemo-id="install-pen"]')`,15000);
+    await page.waitFor(`${frame}.contentDocument.querySelector('[data-librememo-mark]')?.textContent===${JSON.stringify(result)} && !${frame}.contentDocument.querySelector('#librememo-annotation-layer [data-librememo-id="install-pen"]')`,15000);
     const doc=`${frame}.contentDocument`,clickBookmark=selector=>clickDocumentControl(page,selector);
     await clickBookmark('[data-sidebar-view=bookmarks]');await revealBookmark(page,doc,'chapter-bookmark',clickBookmark);await clickBookmark('[data-bookmark=chapter-bookmark]');await page.waitFor(`${doc}.getElementById('reader-content').dataset.section==='v0:appendix'&&document.querySelector('#toast').textContent.includes('해당 장 시작')`);
     await revealBookmark(page,doc,movedMark.id,clickBookmark);await clickBookmark(`[data-bookmark="${movedMark.id}"]`);await page.waitFor(`${doc}.getElementById('reader-content').dataset.section==='v0:check'&&Math.abs(${doc}.getElementById('moved-bookmark').getBoundingClientRect().top)<5`);
@@ -3024,7 +3024,7 @@ test('real Chrome: Pages-only annotations and bookmarks move to a new edition wi
 });
 
 test('real Chrome: Pages-only precise bookmarks retain the saved text point across editions and reflow',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-precise-bookmark-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-precise-bookmark-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   const long=Array.from({length:90},(_,i)=>`${i+1}번째 기록을 살펴보며 정확한 본문 위치를 확인합니다. 각 문장은 서로 다른 번호를 가집니다.`).join(' '),repeat='같은 문장이 반복되어도 읽던 곳을 기억합니다. 중요한 부분은 따로 확인합니다.';
   const body=(tag,id,text,font=20)=>`<${tag} id="${id}" style="max-width:640px;font:${font}px/1.8 system-ui">${text}</${tag}><div style="height:1000px"></div>`;
@@ -3038,7 +3038,7 @@ test('real Chrome: Pages-only precise bookmarks retain the saved text point acro
     {key:'v0:moved',id:'moved',title:'옮겨진 본문',markdown:long,html:'<h1>옮겨진 본문</h1><p>앞에 추가한 문단입니다.</p>'+body('div','long',long.replaceAll(' 기록','\n  기록').replace('45번째','<strong>45번째</strong>'),26)},
     {key:'v0:repeat',id:'repeat',title:'반복 문장',markdown:repeat+' '+repeat,html:'<p>새 설명입니다.</p>'+repeated}],[]);
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();for(const [name,html] of Object.entries(${JSON.stringify({'precise-old.html':oldEdition,'precise-new.html':newEdition})})){const f=await root.getFileHandle(name,{create:true}),w=await f.createWritable();await w.write(html);await w.close();}window.pick=name=>{window.showOpenFilePicker=async()=>[await root.getFileHandle(name)];};})()`);
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
@@ -3050,7 +3050,7 @@ test('real Chrome: Pages-only precise bookmarks retain the saved text point acro
       await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');await clickDocumentControl(page,'.bookmark-add-button');await page.waitFor('document.querySelector("#note-text")');await page.evaluate(`document.querySelector('#note-text').value=${JSON.stringify(title)}`);await page.click('#dialog button[value=save]');await page.waitFor(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(originalID)});return r.metadata.bookmarks.some(m=>m.title===${JSON.stringify(title)});})()`);
     };
     await save('#long','45번째','긴 문단 중간');
-    await page.evaluate(`${frame}.contentWindow.location.hash='#'+encodeURIComponent('v0:repeat')`);await page.waitFor(`${doc}.getElementById('repeat-two')?.hasAttribute('data-htmlmemo-anchor')`);await save('#repeat-two','같은','두 번째 반복 문장');
+    await page.evaluate(`${frame}.contentWindow.location.hash='#'+encodeURIComponent('v0:repeat')`);await page.waitFor(`${doc}.getElementById('repeat-two')?.hasAttribute('data-librememo-anchor')`);await save('#repeat-two','같은','두 번째 반복 문장');
     const original=await record(originalID);await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-precise-bookmarks-captured.json'),JSON.stringify(original.metadata.bookmarks,null,2));assert.equal(original.metadata.bookmarks.length,2);assert.ok(original.metadata.bookmarks.every(m=>m.locationVersion===2&&m.textAnchor.quote&&m.textPoint>=0));assert.ok(original.metadata.bookmarks[0].textAnchor.start>1000);
     await page.evaluate(`${frame}.contentWindow.location.hash='#'+encodeURIComponent('v0:end')`);await page.waitFor(`${doc}.getElementById('reader-content').dataset.section==='v0:end'`);
     await page.evaluate('window.pick("precise-new.html")');await page.click('#toolbar [data-action=more]');await page.click('[data-more=migrate]');await page.waitFor('document.querySelector("#dialog[open] .migrate-summary")',30000);
@@ -3073,9 +3073,9 @@ test('real Chrome: Pages-only precise bookmarks retain the saved text point acro
 });
 
 test('real Chrome: Pages-only shared sidebar opens on the left, resizes and restores its portable width',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-sidebar-left-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-sidebar-left-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     await page.evaluate(`(async()=>{const {parseHTML}=await import('./src/document.js'),{putDocumentRevision}=await import('./src/storage.js'),p=parseHTML('<html><head><title>Left sidebar</title><style>body{margin:0;font:18px/1.7 system-ui}main{padding:24px;height:1800px;box-sizing:border-box}</style></head><body><main><p id="target">Find target here. Another target remains searchable.</p></main></body></html>',{viewport:{width:1000,height:900}});p.metadata.annotations=[{id:'kept-note',type:'note',text:'Keep this annotation',color:'#334155',width:3,opacity:1,points:[{x:100,y:240}]}];p.metadata.bookmarks=[{id:'kept-bookmark',title:'Saved place',top:200,left:0}];await putDocumentRevision({id:'sidebar-left-fixture',title:'Left sidebar',name:'left-sidebar.html',created:1000,modified:2000,html:p.html,metadata:p.metadata});})()`);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=sidebar-left-fixture]")');await page.click('[data-open=sidebar-left-fixture]');
@@ -3113,14 +3113,14 @@ test('real Chrome: Pages-only shared sidebar opens on the left, resizes and rest
     const portable=await page.evaluate(`(async()=>{const {loadPreferences,serializeSettings,parseSettings}=await import('./src/preferences.js');return parseSettings(serializeSettings(loadPreferences(localStorage))).preferences.sidebarWidth;})()`);assert.equal(portable,332);
     await page.navigate(url);await page.waitFor('document.querySelector("[data-open=sidebar-left-fixture]")');await page.click('[data-open=sidebar-left-fixture]');await page.waitFor(ready);await check(332);assert.equal(await pref(),332);assert.deepEqual(await saved(),original);
     await writeFile(join(root,'test-results/pages-only-sidebar-left.json'),JSON.stringify({leftSidebar:true,desktopWidths:[300,440,424,8,424,640,300,8,300,400,300,316,300,332],mobileWidths:{390:[300,240,280,240,8,240],320:[280]},stripState,stripPortable,stripReload:true,stripMouseRestore:true,stripTouchRestore:true,readerSpaceFollowsWidth:true,searchInputPreserved:true,keyboard:true,escapeCancel:true,doubleClickReset:true,touchResize:true,touchCancel:true,reopen:true,reload:true,portableWidth:portable,sourceAndNotesPreserved:true,finalLayout:await layout(),errors:chrome.errors},null,2));assert.deepEqual(chrome.errors,[]);
-  }catch(error){if(chrome){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-sidebar-left-failure.json'),JSON.stringify({message:error.message,stack:error.stack,errors:chrome.errors,state:await chrome.page.evaluate('({width:document.querySelector("#sidebar")?.getBoundingClientRect().width,hidden:document.querySelector("#sidebar")?.hidden,resizing:document.documentElement.hasAttribute("data-app-sidebar-resizing"),saved:localStorage.getItem("htmlmemo-preferences-v1"),toast:document.querySelector("#toast")?.textContent})').catch(()=>null)},null,2));await writeFile(join(root,'test-results/pages-only-sidebar-left-failure.png'),await chrome.page.screenshot());}throw error;}
+  }catch(error){if(chrome){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-sidebar-left-failure.json'),JSON.stringify({message:error.message,stack:error.stack,errors:chrome.errors,state:await chrome.page.evaluate('({width:document.querySelector("#sidebar")?.getBoundingClientRect().width,hidden:document.querySelector("#sidebar")?.hidden,resizing:document.documentElement.hasAttribute("data-app-sidebar-resizing"),saved:localStorage.getItem("librememo-preferences-v1"),toast:document.querySelector("#toast")?.textContent})').catch(()=>null)},null,2));await writeFile(join(root,'test-results/pages-only-sidebar-left-failure.png'),await chrome.page.screenshot());}throw error;}
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
 test('real Chrome: Pages-only TTS diagram paint stays thin and leaves SVG glyphs intact',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-tts-diagram-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-diagram-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     const html='<!doctype html><html lang="en"><head><title>TTS diagrams</title><style>html,body{height:100%;margin:0;font:20px/1.6 system-ui;color:#172337;background:#fff}main{height:100%;overflow:auto;padding:320px 24px 24px;box-sizing:border-box}article{min-height:6000px}svg{display:block;width:600px;max-width:100%;border:1px solid #d6e0ee;margin:20px 0;background:#fafbff}.mixed{display:flex;align-items:center;gap:4px}.mixed svg{display:inline-block;width:100px;height:30px;margin:0}</style></head><body><main><article><p id="before">Normal paragraph before diagram.</p><svg viewBox="0 0 120 24"><rect x="2" y="2" width="116" height="20" rx="2" fill="#f0f5ff" stroke="#aabbd2" stroke-width=".2"/><text id="native-label" x="6" y="15" font-size="5" fill="#172337">Native <tspan>diagram label.</tspan></text></svg><svg viewBox="0 0 120 24"><foreignObject x="6" y="2" width="110" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="font:5px/1.6 system-ui"><p id="foreign-label" style="margin:0">HTML diagram label.</p></div></foreignObject></svg><div class="mixed"><span>Mixed </span><svg viewBox="0 0 100 30"><text id="mixed-label" x="0" y="22" font-size="20">diagram</text></svg><span> sentence.</span></div><p id="after">Normal paragraph after diagram.</p></article></main></body></html>';
     await page.evaluate(`(async()=>{const {parseHTML}=await import('./src/document.js'),{putDocumentRevision}=await import('./src/storage.js'),p=parseHTML(${JSON.stringify(html)}, {}, {allowScripts:true});p.metadata.view.zoom=1;p.metadata.view.autoFit=false;await putDocumentRevision({id:'tts-diagram-fixture',title:'TTS diagrams',name:'tts-diagrams.html',created:1000,modified:2000,html:p.html,metadata:p.metadata});})()`);
@@ -3128,28 +3128,28 @@ test('real Chrome: Pages-only TTS diagram paint stays thin and leaves SVG glyphs
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument',ready=`${frame}?.style.visibility==='visible'&&${doc}.querySelector('#native-label')`;
     await page.waitFor(ready);if(await page.evaluate('!document.querySelector("#sidebar").hidden'))await page.click('#close-sidebar');
     await page.evaluate(`(()=>{window.diagramSpeech=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};const engine=new EventTarget();engine.getVoices=()=>[];engine.cancel=()=>{};engine.speak=u=>{window.diagramSpeech.push(u);u.onstart?.();};Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});})()`);
-    const originalSVG=await page.evaluate(`[...${doc}.querySelectorAll('svg:not(#htmlmemo-annotation-layer)')].map(s=>s.outerHTML)`),originalText=await page.evaluate(`${doc}.querySelector('article').textContent`),settle=()=>page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+    const originalSVG=await page.evaluate(`[...${doc}.querySelectorAll('svg:not(#librememo-annotation-layer)')].map(s=>s.outerHTML)`),originalText=await page.evaluate(`${doc}.querySelector('article').textContent`),settle=()=>page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const stored=()=>page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument('tts-diagram-fixture');return {html:r.file?await r.file.text():r.html,annotations:r.metadata.annotations,bookmarks:r.metadata.bookmarks};})()`),originalStored=await stored();
     const last=()=>page.evaluate('window.diagramSpeech.at(-1)?.text'),next=()=>page.click('.mstts-player [aria-label="다음 문장"]'),play=()=>page.click('.mstts-player [aria-label="소리내어 읽기"]');
-    const geometry=selector=>page.evaluate(`(()=>{const d=${doc},el=d.querySelector(${JSON.stringify(selector)}),range=d.createRange();range.selectNodeContents(el);const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0),boxes=[...d.querySelectorAll('[data-htmlmemo-tts-paint]>div')],zoom=parseFloat(${frame}.style.transform.slice(6)),paints=[...(${frame}.contentWindow.CSS.highlights.get('mstts')||[])];return {zoom,rects:rects.map(r=>({left:r.left,top:r.top,width:r.width})),boxes:boxes.map(b=>{const r=b.getBoundingClientRect(),s=d.defaultView.getComputedStyle(b);return {left:r.left,top:r.top,width:r.width,line:Math.abs(parseFloat(s.boxShadow.match(/-?[0-9.]+px/g)?.[1]||'0'))*zoom,pointer:s.pointerEvents};}),svgHighlight:paints.some(r=>r.startContainer.parentElement.closest('svg')||r.endContainer.parentElement.closest('svg')),prose:paints.map(r=>r.toString()),hit:boxes.length?d.elementFromPoint(boxes[0].getBoundingClientRect().left+1,boxes[0].getBoundingClientRect().top+1)?.closest('[data-htmlmemo-tts-paint]')!==null:false};})()`);
+    const geometry=selector=>page.evaluate(`(()=>{const d=${doc},el=d.querySelector(${JSON.stringify(selector)}),range=d.createRange();range.selectNodeContents(el);const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0),boxes=[...d.querySelectorAll('[data-librememo-tts-paint]>div')],zoom=parseFloat(${frame}.style.transform.slice(6)),paints=[...(${frame}.contentWindow.CSS.highlights.get('mstts')||[])];return {zoom,rects:rects.map(r=>({left:r.left,top:r.top,width:r.width})),boxes:boxes.map(b=>{const r=b.getBoundingClientRect(),s=d.defaultView.getComputedStyle(b);return {left:r.left,top:r.top,width:r.width,line:Math.abs(parseFloat(s.boxShadow.match(/-?[0-9.]+px/g)?.[1]||'0'))*zoom,pointer:s.pointerEvents};}),svgHighlight:paints.some(r=>r.startContainer.parentElement.closest('svg')||r.endContainer.parentElement.closest('svg')),prose:paints.map(r=>r.toString()),hit:boxes.length?d.elementFromPoint(boxes[0].getBoundingClientRect().left+1,boxes[0].getBoundingClientRect().top+1)?.closest('[data-librememo-tts-paint]')!==null:false};})()`);
     const check=async selector=>{await settle();const g=await geometry(selector);assert.ok(g.boxes.length,g);assert.equal(g.svgHighlight,false);for(const box of g.boxes){assert.ok(Math.abs(box.line-1)<.12,JSON.stringify(g));assert.equal(box.pointer,'none');assert.ok(g.rects.some(r=>Math.abs(box.left-r.left)<1.1&&Math.abs(box.top-r.top)<1.1&&Math.abs(box.width-r.width)<1.1),JSON.stringify(g));}return g;};
     const metrics=[];await mkdir(join(root,'test-results'),{recursive:true});
     for(const [width,zoom] of [[1280,.5],[1280,1],[1280,2],[390,.33]]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
       // The app closes popovers on resize. Let that event finish before opening zoom.
       await settle();
-      await page.evaluate(`document.querySelector('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=zoom]').click()`);await page.waitFor('document.querySelector("#zoom-value")&&!document.querySelector("#tool-popover").hidden');await page.evaluate(`(()=>{const input=document.querySelector('#zoom-value');input.value=${JSON.stringify(String(zoom*100))};input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-popover-close]').click();${doc}.querySelector('main').scrollTop=0;})()`);await settle();
-      await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');await play();assert.equal(await last(),'Normal paragraph before diagram.');assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#before'),'::highlight(mstts)').textDecorationLine`),'underline');assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#before'),'::highlight(mstts)').textDecorationThickness`),'2px');
+      await page.evaluate(`document.querySelector('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=zoom]').click()`);await page.waitFor('document.querySelector("#zoom-value")&&!document.querySelector("#tool-popover").hidden');await page.evaluate(`(()=>{const input=document.querySelector('#zoom-value');input.value=${JSON.stringify(String(zoom*100))};input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-popover-close]').click();${doc}.querySelector('main').scrollTop=0;})()`);await settle();
+      await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');await play();assert.equal(await last(),'Normal paragraph before diagram.');assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#before'),'::highlight(mstts)').textDecorationLine`),'underline');assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#before'),'::highlight(mstts)').textDecorationThickness`),'2px');
       await next();assert.equal(await last(),'Native diagram label.');const native=await check('#native-label');await writeFile(join(root,`test-results/pages-only-tts-diagram-native-${width}-${zoom}.png`),await page.screenshot());
       await page.evaluate(`${doc}.querySelector('main').scrollTop+=30`);const scrolled=await check('#native-label');assert.ok(Math.abs(scrolled.boxes[0].top-native.boxes[0].top+30)<1.1);
       await page.evaluate(`(()=>{const d=${doc},sheet=new d.defaultView.CSSStyleSheet();sheet.replaceSync('#native-label{font-size:7px}');d.adoptedStyleSheets=[...d.adoptedStyleSheets,sheet];window.diagramFontSheet=sheet;})()`);const resized=await check('#native-label');assert.ok(resized.boxes.reduce((n,r)=>n+r.width,0)>scrolled.boxes.reduce((n,r)=>n+r.width,0));await page.evaluate(`${doc}.adoptedStyleSheets=${doc}.adoptedStyleSheets.filter(s=>s!==window.diagramFontSheet)`);await check('#native-label');
-      if(!metrics.length){await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('tts-diagram-export.html',{create:true});};`);await chooseDocumentExport(page,'html');await page.waitFor(`(async()=>{try{return(await(await(await navigator.storage.getDirectory()).getFileHandle('tts-diagram-export.html')).getFile()).size>0;}catch{return false;}})()`);const exported=await page.evaluate(`(async()=>await(await(await(await navigator.storage.getDirectory()).getFileHandle('tts-diagram-export.html')).getFile()).text())()`);assert.doesNotMatch(exported,/data-htmlmemo-tts-paint/);}
+      if(!metrics.length){await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('tts-diagram-export.html',{create:true});};`);await chooseDocumentExport(page,'html');await page.waitFor(`(async()=>{try{return(await(await(await navigator.storage.getDirectory()).getFileHandle('tts-diagram-export.html')).getFile()).size>0;}catch{return false;}})()`);const exported=await page.evaluate(`(async()=>await(await(await(await navigator.storage.getDirectory()).getFileHandle('tts-diagram-export.html')).getFile()).text())()`);assert.doesNotMatch(exported,/data-librememo-tts-paint/);}
       await page.click('.mstts-player [aria-label="일시정지"]');await check('#native-label');await play();assert.equal(await last(),'Native diagram label.');await next();assert.equal(await last(),'HTML diagram label.');const foreign=await check('#foreign-label');await writeFile(join(root,`test-results/pages-only-tts-diagram-foreign-${width}-${zoom}.png`),await page.screenshot());
-      await next();assert.equal(await last(),'Mixed diagram sentence.');const mixed=await check('#mixed-label');assert.equal(mixed.prose.join(''),'Mixed  sentence.');await next();assert.equal(await last(),'Normal paragraph after diagram.');assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-htmlmemo-tts-paint]')`),false);
-      await page.click('.mstts-player [aria-label="정지"]');assert.equal(await page.evaluate(`${frame}.contentWindow.CSS.highlights.has('mstts')`),false);await page.click('.mstts-player [aria-label="플레이어 닫기"]');assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-htmlmemo-tts-paint]')`),false);
+      await next();assert.equal(await last(),'Mixed diagram sentence.');const mixed=await check('#mixed-label');assert.equal(mixed.prose.join(''),'Mixed  sentence.');await next();assert.equal(await last(),'Normal paragraph after diagram.');assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-librememo-tts-paint]')`),false);
+      await page.click('.mstts-player [aria-label="정지"]');assert.equal(await page.evaluate(`${frame}.contentWindow.CSS.highlights.has('mstts')`),false);await page.click('.mstts-player [aria-label="플레이어 닫기"]');assert.equal(await page.evaluate(`!!${doc}.querySelector('[data-librememo-tts-paint]')`),false);
       metrics.push({width,zoom,native,scrolled,resized,foreign,mixed});
     }
-    assert.deepEqual(await page.evaluate(`[...${doc}.querySelectorAll('svg:not(#htmlmemo-annotation-layer)')].map(s=>s.outerHTML)`),originalSVG);assert.equal(await page.evaluate(`${doc}.querySelector('article').textContent`),originalText);assert.deepEqual(await stored(),originalStored);assert.deepEqual(chrome.errors,[]);
+    assert.deepEqual(await page.evaluate(`[...${doc}.querySelectorAll('svg:not(#librememo-annotation-layer)')].map(s=>s.outerHTML)`),originalSVG);assert.equal(await page.evaluate(`${doc}.querySelector('article').textContent`),originalText);assert.deepEqual(await stored(),originalStored);assert.deepEqual(chrome.errors,[]);
     await writeFile(join(root,'test-results/pages-only-tts-diagram.json'),JSON.stringify({cases:metrics,proseUnderlineUnchanged:true,svgExcludedFromCustomHighlights:true,exportClean:true,sourceAndNotesPreserved:true,errors:chrome.errors},null,2));
   }catch(error){if(chrome){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-tts-diagram-failure.png'),await chrome.page.screenshot());await writeFile(join(root,'test-results/pages-only-tts-diagram-failure.json'),JSON.stringify({message:error.message,stack:error.stack,errors:chrome.errors,state:await chrome.page.evaluate('({speech:window.diagramSpeech?.map(u=>u.text),toast:document.querySelector("#toast")?.textContent})').catch(()=>null)},null,2));}throw error;}
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
@@ -3161,7 +3161,7 @@ test('real Chrome: Pages-only UI font sizes persist and reach both kinds of side
   try {
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     chrome=await launchChrome();
-    const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
+    const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
     const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")';
     const doc=frame+'.contentDocument',ready=frame+'?.style.visibility==="visible"';
     const cssSize=selector=>page.evaluate('(()=>{const n='+selector+';return parseFloat(n.ownerDocument.defaultView.getComputedStyle(n).fontSize)})()');
@@ -3192,7 +3192,7 @@ test('real Chrome: Pages-only UI font sizes persist and reach both kinds of side
     assert.ok(Math.abs(await cssSize(outer('#add-bookmark'))-15.72)<.05);
     const source=await readFile(join(root,'tests/fixtures/source-toolbar.html'),'utf8');
     await page.evaluate('(()=>{const t=new DataTransfer();t.items.add(new File(['+JSON.stringify(source)+'],"UI-font-book.html",{type:"text/html"}));const n=document.querySelector("#file-input");n.files=t.files;n.dispatchEvent(new Event("change",{bubbles:true}));})()');
-    await page.waitFor(ready+'&&'+doc+'.querySelector("[data-htmlmemo-native-sidebar] a")');
+    await page.waitFor(ready+'&&'+doc+'.querySelector("[data-librememo-native-sidebar] a")');
     assert.ok(Math.abs(await cssSize(inside('#reader-nav>a'))-18.84)<.05);
     assert.ok(Math.abs(await cssSize(inside('#reader-larger'))-13.32)<.05);
     const nativeBody=await cssSize(inside('main p'));
@@ -3217,7 +3217,7 @@ test('real Chrome: Pages-only UI font sizes persist and reach both kinds of side
     await field('all',200);
     assert.ok(await page.evaluate('(()=>{const d=document.querySelector("#dialog"),p=d.querySelector(".ui-font-panel"),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&p.scrollWidth<=p.clientWidth+1})()'));
     await page.click('#ui-font-reset');assert.equal(await page.evaluate('document.querySelector("#ui-font-search").value'),'100');
-    assert.equal(await page.evaluate('!!document.querySelector("#htmlmemo-ui-font-style")'),false);
+    assert.equal(await page.evaluate('!!document.querySelector("#librememo-ui-font-style")'),false);
     assert.deepEqual(chrome.errors,[]);
   } finally {
     await chrome?.close();await new Promise(resolve=>server.close(resolve));
@@ -3230,7 +3230,7 @@ test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     chrome=await launchChrome();
-    const page=chrome.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
+    const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
     const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")',book=frame+'.contentDocument';
     const input='[data-outline-edit-input]',pencil='[data-outline-rename]',saved='document.querySelector("#data-folder-status")?.textContent==="폴더 저장 완료"';
     const key=async(key,code)=>{
@@ -3276,7 +3276,7 @@ test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and
       await page.waitFor(inside(row)+'.textContent==='+JSON.stringify(name));
       assert.equal(await page.evaluate(book+'.querySelector("main h1,article h1,h1").textContent'),original);
       await click(row);assert.equal(await page.evaluate('!!'+inside(input)),false);
-      await click(pencil);await click(native?row+' [data-htmlmemo-toc-edit]':row);
+      await click(pencil);await click(native?row+' [data-librememo-toc-edit]':row);
       await page.waitFor(inside(input)+'?.value==='+JSON.stringify(name));
       await page.send('Input.insertText',{text:'취소할 이름'});await key('Escape',27);
       assert.equal(await page.evaluate(inside(row)+'.textContent'),name);

@@ -60,7 +60,7 @@ export class DirectSyncConnection{
   }
   async offer(){
     if(this.closed||this.opened)return;this.initiator=true;const pc=this.pc,attempt=this.attempt;if(!pc)return;
-    if(!this.channel)this.attach(pc.createDataChannel('htmlmemo-sync-v2',{ordered:true}),pc);
+    if(!this.channel)this.attach(pc.createDataChannel('librememo-sync-v2',{ordered:true}),pc);
     const description=await pc.createOffer();if(!this.active(pc))return;await pc.setLocalDescription(description);if(this.active(pc))await this.signal({kind:'offer',attempt,description:pc.localDescription.toJSON()});
   }
   async receive(message){

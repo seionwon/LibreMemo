@@ -84,34 +84,34 @@ test('date formatters are constructed once per locale/style, not once per card',
 });
 
 test('500 strokes sharing a paragraph measure its origin, box and font once per drawing pass',()=>{
-  const doc=documentFor('<html><head></head><body><p data-htmlmemo-anchor="n0">Shared paragraph.</p></body></html>'),p=doc.querySelector('p'),reader=Object.create(Reader.prototype);
+  const doc=documentFor('<html><head></head><body><p data-librememo-anchor="n0">Shared paragraph.</p></body></html>'),p=doc.querySelector('p'),reader=Object.create(Reader.prototype);
   let origins=0,boxes=0,fonts=0,visibility=0,queries=0,height=100,fontSize=18;
   Object.assign(reader,{doc,naturalWidth:960,naturalHeight:800,metadata:{annotations:Array.from({length:500},(_,i)=>({id:'pen'+i,type:'pen',anchor:'n0',penBasis:{width:400,height:100,fontSize:18},points:[{x:.1,y:.2},{x:.3,y:.4}],color:'#ef4444',opacity:1,width:3}))}});
   reader.ensureAnnotationLayerHost=()=>null;reader.layerOrigin=()=>{origins++;return {left:0,top:0,scrollHost:null};};reader.drawingFontSize=()=>{fonts++;return fontSize;};
   p.getBoundingClientRect=()=>{boxes++;return {left:10,top:20,width:400,height};};p.getClientRects=()=>{visibility++;return [{}];};
-  const query=doc.querySelector.bind(doc);doc.querySelector=selector=>{if(selector.startsWith('[data-htmlmemo-anchor='))queries++;return query(selector);};
-  reader.renderDrawingLayer();assert.deepEqual({origins,boxes,fonts,visibility,queries},{origins:1,boxes:1,fonts:1,visibility:1,queries:1});assert.equal(reader.layer.querySelectorAll('[data-htmlmemo-id]').length,500);assert.equal(reader.layer.querySelectorAll('[data-htmlmemo-hit]').length,500);
+  const query=doc.querySelector.bind(doc);doc.querySelector=selector=>{if(selector.startsWith('[data-librememo-anchor='))queries++;return query(selector);};
+  reader.renderDrawingLayer();assert.deepEqual({origins,boxes,fonts,visibility,queries},{origins:1,boxes:1,fonts:1,visibility:1,queries:1});assert.equal(reader.layer.querySelectorAll('[data-librememo-id]').length,500);assert.equal(reader.layer.querySelectorAll('[data-librememo-hit]').length,500);
   const first=reader.layer.firstElementChild;reader.renderDrawingLayer();assert.strictEqual(reader.layer.firstElementChild,first);assert.equal(boxes,2,'measurements are not retained across passes');
   height=400;fontSize=36;reader.renderDrawingLayer();assert.equal(reader.layer.firstElementChild.getAttribute('d'),'M90.00,60.00 L250.00,100.00');
   p.remove();reader.renderDrawingLayer();assert.equal(reader.layer.children.length,0);assert.equal(reader.metadata.annotations.length,500);
 });
 test('a few drawing anchors avoid a whole-book index; many distinct anchors share a single sweep',()=>{
-  const doc=documentFor('<html><head></head><body>'+Array.from({length:50},(_,i)=>`<p data-htmlmemo-anchor="n${i}">Paragraph ${i}</p>`).join('')+'</body></html>'),reader=Object.create(Reader.prototype);reader.doc=doc;
+  const doc=documentFor('<html><head></head><body>'+Array.from({length:50},(_,i)=>`<p data-librememo-anchor="n${i}">Paragraph ${i}</p>`).join('')+'</body></html>'),reader=Object.create(Reader.prototype);reader.doc=doc;
   let singles=0,sweeps=0;const single=doc.querySelector.bind(doc),all=doc.querySelectorAll.bind(doc);
-  doc.querySelector=s=>{if(s.startsWith('[data-htmlmemo-anchor='))singles++;return single(s);};doc.querySelectorAll=s=>{if(s==='[data-htmlmemo-anchor]')sweeps++;return all(s);};
+  doc.querySelector=s=>{if(s.startsWith('[data-librememo-anchor='))singles++;return single(s);};doc.querySelectorAll=s=>{if(s==='[data-librememo-anchor]')sweeps++;return all(s);};
   const context=reader.drawingTargetContext();for(let i=0;i<3;i++)assert.ok(reader.resolveDrawingTarget({anchor:'n'+i},context));assert.equal(sweeps,0);
   for(let i=0;i<50;i++)assert.ok(reader.resolveDrawingTarget({anchor:'n'+i},context));assert.equal(singles,7);assert.equal(sweeps,1);
 });
 test('many drawing targets validate a shared quote once and never reuse it after source replacement',()=>{
-  const doc=documentFor('<html><head></head><body><p data-htmlmemo-anchor="n0">Shared target.</p></body></html>'),reader=Object.create(Reader.prototype);reader.doc=doc;
+  const doc=documentFor('<html><head></head><body><p data-librememo-anchor="n0">Shared target.</p></body></html>'),reader=Object.create(Reader.prototype);reader.doc=doc;
   const p=doc.querySelector('p'),target=reader.describeDrawingTarget(p),annotations=Array.from({length:500},(_,i)=>({id:'a'+i,anchor:'n0',anchorTarget:target}));
   let quotes=0;const original=reader.drawingTargetQuote.bind(reader);reader.drawingTargetQuote=node=>{quotes++;return original(node);};
   const context=reader.drawingTargetContext();for(const a of annotations)assert.strictEqual(reader.resolveDrawingTarget(a,context),p);assert.equal(quotes,1);
   p.textContent='Changed by the source';const next=reader.drawingTargetContext();for(const a of annotations)assert.equal(reader.resolveDrawingTarget(a,next),null);assert.equal(quotes,2);
 });
 test('annotation contexts look up thousands of marks in one DOM sweep, retaining overlapping marks',()=>{
-  const doc=documentFor('<html><head></head><body><h1>첫 장</h1><p>'+Array.from({length:1000},(_,i)=>`<mark data-htmlmemo-mark data-htmlmemo-id="a${i}">문장 ${i}</mark>`).join('')+'</p></body></html>'),reader=Object.create(Reader.prototype);reader.doc=doc;
+  const doc=documentFor('<html><head></head><body><h1>첫 장</h1><p>'+Array.from({length:1000},(_,i)=>`<mark data-librememo-mark data-librememo-id="a${i}">문장 ${i}</mark>`).join('')+'</p></body></html>'),reader=Object.create(Reader.prototype);reader.doc=doc;
   reader.metadata={annotations:Array.from({length:1000},(_,i)=>({id:'a'+i,type:'highlight',textAnchor:{quote:'문장 '+i}}))};reader.isInsideTocOrTopbar=()=>false;
-  let sweeps=0,lookups=0;const query=doc.querySelectorAll.bind(doc),single=doc.querySelector.bind(doc);doc.querySelectorAll=s=>{if(s==='[data-htmlmemo-id]')sweeps++;return query(s);};doc.querySelector=s=>{if(s.includes('[data-htmlmemo-id='))lookups++;return single(s);};
+  let sweeps=0,lookups=0;const query=doc.querySelectorAll.bind(doc),single=doc.querySelector.bind(doc);doc.querySelectorAll=s=>{if(s==='[data-librememo-id]')sweeps++;return query(s);};doc.querySelector=s=>{if(s.includes('[data-librememo-id='))lookups++;return single(s);};
   const contexts=reader.annotationContexts();assert.equal(contexts.size,1000);assert.equal(contexts.get('a999').heading,'첫 장');assert.equal(contexts.get('a999').quote,'문장 999');assert.equal(sweeps,1);assert.equal(lookups,0);
 });

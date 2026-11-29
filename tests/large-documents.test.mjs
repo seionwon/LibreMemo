@@ -13,7 +13,7 @@ test('a 50,001-page local book retains its last page and safe standalone metadat
   const doc = new Parser().parseFromString(parsed.html, 'text/html');
   assert.equal(doc.querySelectorAll('section').length, 50001);
   assert.equal(doc.querySelector('#page-50000 h2').textContent, '페이지 50001');
-  assert.equal(doc.querySelector('#page-50000').getAttribute('data-htmlmemo-anchor'), 'n150000');
+  assert.equal(doc.querySelector('#page-50000').getAttribute('data-librememo-anchor'), 'n150000');
   assert.equal(doc.querySelectorAll('script').length, 1);
   assert.equal(JSON.parse(doc.getElementById(DATA_ID).textContent).title, '큰 책');
   assert.ok(!parsed.html.includes('steal()'));
@@ -58,7 +58,7 @@ test('a fifty-million-pixel book uses a bounded iframe and restores reading posi
 
 test('native scrolling keeps drawing anchors in document coordinates and exported notes reopen', () => {
   const r = nativeReader();
-  r.doc = documentFor('<html><head></head><body><p data-htmlmemo-anchor="n0">본문</p></body></html>');
+  r.doc = documentFor('<html><head></head><body><p data-librememo-anchor="n0">본문</p></body></html>');
   Object.defineProperty(r.doc, 'defaultView', {value:{scrollX:40,scrollY:12000},configurable:true});
   const target = r.doc.querySelector('p');target.getBoundingClientRect = () => ({left:10,top:100,width:200,height:80});
   assert.deepEqual(r.elementAnchor(target), {key:'n0',x:50,y:12100,width:200,height:80});
@@ -89,15 +89,15 @@ test('native preparation yields between batches, retains annotation anchors, and
   const doc=documentFor('<html><head><title>Batched book</title></head><body>'+ '<p onclick="bad()">Page</p>'.repeat(4000)+'</body></html>');
   let tick=false;setTimeout(()=>{tick=true;},0);
   const prepared=await prepareLoadedHTML(doc);assert.equal(tick,true);assert.equal(prepared.metadata.title,'Batched book');
-  assert.equal(doc.body.lastElementChild.getAttribute('data-htmlmemo-anchor'),'n3999');assert.ok(!prepared.html.includes('onclick'));
+  assert.equal(doc.body.lastElementChild.getAttribute('data-librememo-anchor'),'n3999');assert.ok(!prepared.html.includes('onclick'));
   await assert.rejects(prepareLoadedHTML(documentFor('<html><head></head><body>Cancelled</body></html>'),{},()=>true),{name:'AbortError'});
 });
 
 test('late generated content receives stable anchors without unnecessary annotation autosaves',async()=>{
-  const r=Object.create(Reader.prototype);r.doc=documentFor('<html><head></head><body><p>Late content</p><p data-htmlmemo-anchor="existing">Keep</p></body></html>');r.dynamicAnchor=0;r.metadata={execution:{allowScripts:true},annotations:[]};
+  const r=Object.create(Reader.prototype);r.doc=documentFor('<html><head></head><body><p>Late content</p><p data-librememo-anchor="existing">Keep</p></body></html>');r.dynamicAnchor=0;r.metadata={execution:{allowScripts:true},annotations:[]};
   let saved=0,rendered=0;r.measure=()=>{};r.render=()=>{rendered++;};r.callbacks={onChange(){saved++;}};
-  await r.refreshDynamicDocument();assert.equal(r.doc.querySelector('p').getAttribute('data-htmlmemo-anchor'),'js0');assert.equal(r.doc.body.lastElementChild.getAttribute('data-htmlmemo-anchor'),'existing');assert.equal(saved,0);assert.equal(rendered,1);
-  await r.refreshDynamicDocument();assert.equal(r.doc.querySelector('p').getAttribute('data-htmlmemo-anchor'),'js0');assert.equal(r.dynamicAnchor,1);
+  await r.refreshDynamicDocument();assert.equal(r.doc.querySelector('p').getAttribute('data-librememo-anchor'),'js0');assert.equal(r.doc.body.lastElementChild.getAttribute('data-librememo-anchor'),'existing');assert.equal(saved,0);assert.equal(rendered,1);
+  await r.refreshDynamicDocument();assert.equal(r.doc.querySelector('p').getAttribute('data-librememo-anchor'),'js0');assert.equal(r.dynamicAnchor,1);
 });
 
 test('a packed JavaScript book expands its gzip payload and the generated paragraphs become annotatable',async()=>{
@@ -108,6 +108,6 @@ test('a packed JavaScript book expands its gzip payload and the generated paragr
   vm.runInContext(doc.querySelector('script').textContent,context);await context.finished;
   assert.equal(doc.querySelector('#expanded').textContent,'압축에서 복원된 본문');
   const r=Object.create(Reader.prototype);r.doc=doc;r.metadata=parsed.metadata;r.dynamicAnchor=0;r.measure=()=>{};r.render=()=>{};r.callbacks={};await r.refreshDynamicDocument();
-  assert.ok(doc.querySelector('#expanded').hasAttribute('data-htmlmemo-anchor'));
+  assert.ok(doc.querySelector('#expanded').hasAttribute('data-librememo-anchor'));
   const saved=serializeHTML(doc,r.metadata);assert.equal(parseHTML(saved).metadata.execution.allowScripts,true);assert.ok(saved.includes(packed));assert.ok(saved.includes('압축에서 복원된 본문'));
 });

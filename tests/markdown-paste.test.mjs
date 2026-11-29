@@ -30,9 +30,9 @@ test('a supplied title is preserved and generated heading IDs remain unique and 
   const long=page('# '+('긴 제목'.repeat(100)));assert.equal(long.title.length,300);assert.equal(long.querySelectorAll('h1').length,1);
 });
 test('technical heading names never collide with annotation metadata or book runtime elements',()=>{
-  const text='# htmlmemo-data\n\n본문을 보존합니다.\n\n## reader-tree\n\n## reader-content\n\n## htmlmemo-annotation-layer\n\n[이동](#reader-content)';
+  const text='# librememo-data\n\n본문을 보존합니다.\n\n## reader-tree\n\n## reader-content\n\n## librememo-annotation-layer\n\n[이동](#reader-content)';
   const snapshot=pastedPage({text}),parsed=parseHTML(snapshot.html),doc=documentFor(parsed.html);
-  assert.deepEqual(parsed.metadata.warnings,[]);assert.equal(parsed.metadata.annotations.length,0);assert.equal(doc.querySelector('#htmlmemo-data'),null);assert.equal(doc.querySelector('#reader-tree'),null);assert.equal(doc.querySelector('#reader-content'),null);assert.equal(doc.querySelector('#md-htmlmemo-data').textContent,'htmlmemo-data');assert.equal(doc.querySelector('#md-reader-content').textContent,'reader-content');assert.equal(doc.querySelector('a').getAttribute('href'),'#md-reader-content');assert.ok(doc.body.textContent.includes('본문을 보존합니다.'));
+  assert.deepEqual(parsed.metadata.warnings,[]);assert.equal(parsed.metadata.annotations.length,0);assert.equal(doc.querySelector('#librememo-data'),null);assert.equal(doc.querySelector('#reader-tree'),null);assert.equal(doc.querySelector('#reader-content'),null);assert.equal(doc.querySelector('#md-librememo-data').textContent,'librememo-data');assert.equal(doc.querySelector('#md-reader-content').textContent,'reader-content');assert.equal(doc.querySelector('a').getAttribute('href'),'#md-reader-content');assert.ok(doc.body.textContent.includes('본문을 보존합니다.'));
 });
 test('relative links use the actual source, and unsupported or credential URLs cannot become links',()=>{
   const text='[다음](../next?q=1) [메일](mailto:reader@example.com) [전화](tel:+821012345678) [보류](custom:open) [비밀](https://user:password@example.com/)';

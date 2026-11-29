@@ -47,21 +47,21 @@ export function uiFontStyle(settings) {
   }
   // Embedded books keep their own body, root font size, canvas and annotation geometry.
   let css = ':root{'+vars.join(';')+'}';
-  if (sizes.reader !== 100) css += '[data-htmlmemo-doc-topbar] .reader-position{font-size:calc(12.48 * var(--lm-font-reader))!important}';
+  if (sizes.reader !== 100) css += '[data-librememo-doc-topbar] .reader-position{font-size:calc(12.48 * var(--lm-font-reader))!important}';
   if (sizes.outline !== 100) {
-    const item = '[data-htmlmemo-native-sidebar] :is(a,summary,[role=treeitem],[aria-expanded]):not([data-htmlmemo-doc-sidebar-ui] *)';
+    const item = '[data-librememo-native-sidebar] :is(a,summary,[role=treeitem],[aria-expanded]):not([data-librememo-doc-sidebar-ui] *)';
     css += item+'{font-size:calc(12 * var(--lm-font-outline))!important;line-height:1.6!important}'+item+' :is(span,strong,small){font-size:inherit!important}';
   }
   return css;
 }
 export function applyUIFontStyle(doc, css) {
   if (!doc?.head) return;
-  let style = doc.getElementById('htmlmemo-ui-font-style');
+  let style = doc.getElementById('librememo-ui-font-style');
   if (!css) { style?.remove(); return; }
   if (!style) {
     style = doc.createElement('style');
-    style.id = 'htmlmemo-ui-font-style';
-    style.setAttribute('data-htmlmemo-ui','');
+    style.id = 'librememo-ui-font-style';
+    style.setAttribute('data-librememo-ui','');
     style.textContent = css;
     doc.head.append(style);
   } else if (style.textContent !== css) style.textContent = css;

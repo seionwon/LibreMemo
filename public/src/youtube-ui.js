@@ -83,17 +83,17 @@ export const setSkipSeconds=value=>savePref('skip',value);
 // time parsing; it is clipped and the short clock is drawn from data-clock.
 const DOC_STYLE='.subtitle-cue{display:flex;align-items:baseline;gap:.55em;padding:.12em .35em;border-bottom:0}'
   +'.subtitle-time{position:relative;flex:none;width:5.2ch;height:1.5em;margin:0;overflow:hidden;white-space:nowrap;color:transparent;cursor:pointer;border-radius:4px;user-select:none}'
-  +'[data-htmlmemo-yt-long] .subtitle-time{width:7.2ch}'
-  +'.subtitle-time::before{content:attr(data-clock);position:absolute;inset:0;color:var(--htmlmemo-reader-muted,#667085);line-height:1.5em;text-align:right}'
+  +'[data-librememo-yt-long] .subtitle-time{width:7.2ch}'
+  +'.subtitle-time::before{content:attr(data-clock);position:absolute;inset:0;color:var(--librememo-reader-muted,#667085);line-height:1.5em;text-align:right}'
   +'.subtitle-time:hover::before{text-decoration:underline}'
   +'.subtitle-text{flex:1;min-width:0;margin:0}'
-  +'[data-htmlmemo-yt-now]{background:rgba(229,57,53,.08);box-shadow:inset 3px 0 #e53935;border-radius:4px}'
-  +'[data-htmlmemo-yt-now] .subtitle-time::before{color:#d32f2f;font-weight:600}';
+  +'[data-librememo-yt-now]{background:rgba(229,57,53,.08);box-shadow:inset 3px 0 #e53935;border-radius:4px}'
+  +'[data-librememo-yt-now] .subtitle-time::before{color:#d32f2f;font-weight:600}';
 
 const SCENE_CONTROLS_STYLE=`
 .youtube-notes-row{align-items:flex-start;flex-wrap:wrap}
 .youtube-scene-menu{max-width:100%;margin:0;padding:0;border:0}
-.youtube-scene-menu summary{display:flex;align-items:center;justify-content:center;margin-left:auto;width:38px;min-height:38px;box-sizing:border-box;border:1px solid var(--htmlmemo-reader-line,#d0d7e2);border-radius:8px;cursor:pointer;list-style:none}
+.youtube-scene-menu summary{display:flex;align-items:center;justify-content:center;margin-left:auto;width:38px;min-height:38px;box-sizing:border-box;border:1px solid var(--librememo-reader-line,#d0d7e2);border-radius:8px;cursor:pointer;list-style:none}
 .youtube-scene-menu summary::-webkit-details-marker{display:none}
 .youtube-scene-menu summary:hover,.youtube-scene-menu[open] summary,.youtube-scene-menu [aria-pressed=true]{background:rgba(100,116,139,.14)}
 .youtube-scene-menu[open] > div{display:grid;gap:4px;padding-top:4px}
@@ -210,7 +210,7 @@ export class YouTubePane {
     }
     let box=this.notes;
     if(!box?.isConnected){
-      box=doc.createElement('div');box.setAttribute('data-htmlmemo-ui','video-notes');
+      box=doc.createElement('div');box.setAttribute('data-librememo-ui','video-notes');
       const article=doc.querySelector('[data-subtitles],[data-youtube-empty]');if(article)article.before(box);else doc.body.append(box);this.notes=box;
       const style=doc.createElement('style');style.textContent=VIDEO_NOTES_CSS+SCENE_CONTROLS_STYLE;this.notesStyle=style;
       box.addEventListener('toggle',()=>this.reader.measure?.(),true);
@@ -307,11 +307,11 @@ export class YouTubePane {
   }
   indexCues(){
     const doc=this.reader.doc;if(!doc)return;
-    if(!doc.getElementById('htmlmemo-youtube-style')){const style=doc.createElement('style');style.id='htmlmemo-youtube-style';style.textContent=DOC_STYLE;doc.head.append(style);}
+    if(!doc.getElementById('librememo-youtube-style')){const style=doc.createElement('style');style.id='librememo-youtube-style';style.textContent=DOC_STYLE;doc.head.append(style);}
     doc.removeEventListener('click',this.onDocClick);doc.addEventListener('click',this.onDocClick);
     doc.removeEventListener('pointerdown',this.onDocPointerDown,true);doc.addEventListener('pointerdown',this.onDocPointerDown,true);
     this.cues=[...doc.querySelectorAll('.subtitle-cue')].map(el=>{const time=el.querySelector('.subtitle-time'),t=cueTimes(time?.textContent);if(t&&time.dataset.clock!==clock(t.start))time.dataset.clock=clock(t.start);return t&&{el,start:t.start,end:t.end,text:(el.querySelector('.subtitle-text')?.textContent||'').trim()};}).filter(Boolean).sort((a,b)=>a.start-b.start);
-    doc.querySelector('[data-subtitles]')?.toggleAttribute('data-htmlmemo-yt-long',this.cues.some(c=>c.start>=3600));
+    doc.querySelector('[data-subtitles]')?.toggleAttribute('data-librememo-yt-long',this.cues.some(c=>c.start>=3600));
   }
   async mount(){
     let YT;try{YT=await loadYouTubeAPI();}catch(error){this.message(error.message);return;}
@@ -443,9 +443,9 @@ export class YouTubePane {
     this.$('clock').textContent=this.clockText(t);
     const index=cueAt(this.cues,t);
     if(index!==this.current||force){
-      this.cues[this.current]?.el.removeAttribute('data-htmlmemo-yt-now');this.current=index;
+      this.cues[this.current]?.el.removeAttribute('data-librememo-yt-now');this.current=index;
       const cue=this.cues[index];
-      if(cue){cue.el.setAttribute('data-htmlmemo-yt-now','');this.$('now').textContent=cue.text;}else this.$('now').textContent='';
+      if(cue){cue.el.setAttribute('data-librememo-yt-now','');this.$('now').textContent=cue.text;}else this.$('now').textContent='';
       // Following keeps the playing line in the middle of the subtitle area.
       if(cue&&this.follow&&(this.playing||force)&&Date.now()>this.quietUntil)this.reveal(true);
     }
@@ -466,8 +466,8 @@ export class YouTubePane {
    */
   ensureCenterSpace(){
     const doc=this.reader.doc,body=doc?.body;if(!body||!this.reader.viewport)return;
-    let space=doc.getElementById('htmlmemo-yt-center-space');
-    if(!space){space=doc.createElement('div');space.id='htmlmemo-yt-center-space';for(const name of ['data-htmlmemo-ui','data-htmlmemo-preview','aria-hidden'])space.setAttribute(name,name==='aria-hidden'?'true':'');space.style.cssText='display:block;margin:0;padding:0;border:0;pointer-events:none';}
+    let space=doc.getElementById('librememo-yt-center-space');
+    if(!space){space=doc.createElement('div');space.id='librememo-yt-center-space';for(const name of ['data-librememo-ui','data-librememo-preview','aria-hidden'])space.setAttribute(name,name==='aria-hidden'?'true':'');space.style.cssText='display:block;margin:0;padding:0;border:0;pointer-events:none';}
     if(space.parentNode!==body||body.lastElementChild!==space)body.append(space);
     const px=Math.round((this.reader.viewport.clientHeight||0)/2/this.frameScale())+'px';
     if(space.style.height!==px){space.style.height=px;this.reader.measure?.();}
@@ -487,9 +487,9 @@ export class YouTubePane {
    */
   centerMargins(){
     const doc=this.reader.doc;if(!doc?.head)return;
-    const {top,bottom}=this.visibleCuts(),scale=this.frameScale(),css=`[data-htmlmemo-yt-now]{scroll-margin:${Math.round(top/scale)}px 0 ${Math.round(bottom/scale)}px}`;
-    let style=doc.getElementById('htmlmemo-yt-center-style');
-    if(!style){style=doc.createElement('style');style.id='htmlmemo-yt-center-style';style.setAttribute('data-htmlmemo-ui','');style.setAttribute('data-htmlmemo-preview','');doc.head.append(style);}
+    const {top,bottom}=this.visibleCuts(),scale=this.frameScale(),css=`[data-librememo-yt-now]{scroll-margin:${Math.round(top/scale)}px 0 ${Math.round(bottom/scale)}px}`;
+    let style=doc.getElementById('librememo-yt-center-style');
+    if(!style){style=doc.createElement('style');style.id='librememo-yt-center-style';style.setAttribute('data-librememo-ui','');style.setAttribute('data-librememo-preview','');doc.head.append(style);}
     if(style.textContent!==css)style.textContent=css;
   }
   /** Height of one subtitle line on screen, with its row spacing. */
@@ -597,7 +597,7 @@ export class YouTubePane {
     try{this.player?.destroy?.();}catch{}
     for(const type of ['wheel','touchmove','keydown'])this.reader.viewport?.removeEventListener(type,this.onUserScroll);
     const doc=this.reader.doc;
-    if(doc){doc.removeEventListener('click',this.onDocClick);doc.removeEventListener('pointerdown',this.onDocPointerDown,true);doc.getElementById('htmlmemo-youtube-style')?.remove();doc.querySelectorAll('[data-htmlmemo-yt-now]').forEach(el=>el.removeAttribute('data-htmlmemo-yt-now'));}
+    if(doc){doc.removeEventListener('click',this.onDocClick);doc.removeEventListener('pointerdown',this.onDocPointerDown,true);doc.getElementById('librememo-youtube-style')?.remove();doc.querySelectorAll('[data-librememo-yt-now]').forEach(el=>el.removeAttribute('data-librememo-yt-now'));}
     this.pane.remove();this.tab.host.classList.remove('has-youtube');
   }
 }

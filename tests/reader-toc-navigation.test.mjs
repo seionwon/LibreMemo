@@ -5,7 +5,7 @@ import {IsolatedRuntime} from '../public/src/isolated-runtime.js';
 import {documentFor,installDOM} from './dom.mjs';
 
 function navigation({isolated=true}={}){
-  installDOM();const doc=documentFor('<html><head></head><body><nav id="toc"><a href="#chapter" data-htmlmemo-runtime-id="r1">첫 장</a><a href="#%EC%A0%88" data-htmlmemo-runtime-id="r2">다음 절</a><details><summary><a href="#children" data-htmlmemo-runtime-id="r3">분류</a></summary><div id="children">하위 목차</div></details></nav><main><h1 id="chapter">첫 장</h1><h2 id="절">다음 절</h2><a href="#chapter" data-htmlmemo-runtime-id="r4">본문 링크</a></main></body></html>');
+  installDOM();const doc=documentFor('<html><head></head><body><nav id="toc"><a href="#chapter" data-librememo-runtime-id="r1">첫 장</a><a href="#%EC%A0%88" data-librememo-runtime-id="r2">다음 절</a><details><summary><a href="#children" data-librememo-runtime-id="r3">분류</a></summary><div id="children">하위 목차</div></details></nav><main><h1 id="chapter">첫 장</h1><h2 id="절">다음 절</h2><a href="#chapter" data-librememo-runtime-id="r4">본문 링크</a></main></body></html>');
   const sent=[],jumps=[],r=Object.create(Reader.prototype);Object.assign(r,{doc,viewport:doc.createElement('div'),metadata:{annotations:[],bookmarks:[],execution:{allowScripts:isolated}},callbacks:{},linkHistory:[],tool:'select',zoom:1,scrollTop:0,scrollLeft:0});
   // Keep the real reader and isolation click listeners; geometry and observers
   // are outside this event-routing check.
@@ -25,7 +25,7 @@ test('isolated source TOC links reach confirmed content anchors while preserving
 test('ordinary HTML anchor navigation and source-prevented body links retain their existing behavior',()=>{
   const plain=navigation({isolated:false});plain.click('nav a[href="#chapter"]');assert.deepEqual(plain.jumps,['chapter']);
   const isolated=navigation();isolated.click('main a');assert.deepEqual(isolated.jumps,[],'the TOC exception must not override source-owned body interactions');assert.equal(isolated.sent.at(-1).id,'r4');
-  const search=navigation(),host=search.doc.createElement('section');host.setAttribute('data-htmlmemo-ui','');host.addEventListener('click',event=>event.preventDefault(),true);search.doc.querySelector('nav').append(host);host.append(search.doc.querySelector('nav a'));search.click('section a');assert.deepEqual(search.jumps,[],'app-owned whole-book search retains its own keyword navigation');assert.deepEqual(search.sent,[{type:'click',id:'r1',navigate:false}]);
+  const search=navigation(),host=search.doc.createElement('section');host.setAttribute('data-librememo-ui','');host.addEventListener('click',event=>event.preventDefault(),true);search.doc.querySelector('nav').append(host);host.append(search.doc.querySelector('nav a'));search.click('section a');assert.deepEqual(search.jumps,[],'app-owned whole-book search retains its own keyword navigation');assert.deepEqual(search.sent,[{type:'click',id:'r1',navigate:false}]);
 });
 test('confirmed source navigation reaches body anchors and chapter buttons without replaying a cancelled click',async()=>{
   const a=navigation();
@@ -45,7 +45,7 @@ test('scripted scrolling reaches only connected body targets and preserves navig
   const a=navigation(),target=a.doc.querySelector('main h1');a.r.scrollTop=420;a.r.scrollLeft=12;
   assert.equal(a.r.navigateSourceTarget(target),true);assert.deepEqual(a.jumps,['chapter']);assert.deepEqual(a.r.linkHistory,[{top:420,left:12}]);
   for(const node of [a.doc.querySelector('nav a'),a.doc.head,a.doc.createElement('p')])assert.equal(a.r.navigateSourceTarget(node),false);
-  const panel=a.doc.createElement('div');panel.setAttribute('data-htmlmemo-ui','');panel.append(target);a.doc.body.append(panel);assert.equal(a.r.navigateSourceTarget(target),false);
+  const panel=a.doc.createElement('div');panel.setAttribute('data-librememo-ui','');panel.append(target);a.doc.body.append(panel);assert.equal(a.r.navigateSourceTarget(target),false);
   a.r.preparing=true;assert.equal(a.r.navigateSourceTarget(a.doc.querySelector('main h2')),false);assert.deepEqual(a.jumps,['chapter']);
 });
 

@@ -137,8 +137,8 @@ test('5 customization axes, procedural textures/frames, favorites pinning and se
   assert.deepEqual(parseSettings(serializeSettings(stored)).preferences, stored);
   assert.match(describeDesignTheme(stored.designTheme), /쿠퍼티노 프로스트 글래스.*★2/);
 
-  const baseEntries = {[`htmlmemo-preferences-v1`]: JSON.stringify(normalizePreferences())};
-  const customEntries = {[`htmlmemo-preferences-v1`]: JSON.stringify(stored)};
+  const baseEntries = {[`librememo-preferences-v1`]: JSON.stringify(normalizePreferences())};
+  const customEntries = {[`librememo-preferences-v1`]: JSON.stringify(stored)};
   const diffs = syncSettingsDifferences({entries: baseEntries}, {entries: customEntries}).map(r => r.label);
   assert.ok(diffs.includes('화면 테마'));
   assert.ok(diffs.includes('디자인 테마'));

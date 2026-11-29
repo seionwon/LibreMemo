@@ -10,8 +10,8 @@ const report={scope:'Public ntfy encrypted attachment exchange; generated test s
 let timer;
 const done=[];const waits=[0,1].map(i=>new Promise((resolve,reject)=>done[i]={resolve,reject}));
 const services=[0,1].map(i=>new SyncService({adapter:{
- async getSyncTargetIds(){},async getBackupData(_ids,exclude=[]){return {format:'HTMLMemo.synthetic-check',run,items:[...sides[i]].filter(([id])=>!exclude.includes(id))};},
- async mergeBackupData(data){assert.equal(data.format,'HTMLMemo.synthetic-check');assert.equal(data.run,run);for(const [id,value] of data.items)sides[i].set(id,value);return data.items.map(([id])=>id);}
+ async getSyncTargetIds(){},async getBackupData(_ids,exclude=[]){return {format:'LibreMemo.synthetic-check',run,items:[...sides[i]].filter(([id])=>!exclude.includes(id))};},
+ async mergeBackupData(data){assert.equal(data.format,'LibreMemo.synthetic-check');assert.equal(data.run,run);for(const [id,value] of data.items)sides[i].set(id,value);return data.items.map(([id])=>id);}
 },onDataReceived:()=>{},onStatusChange(state,message){states[i].push(state);if(state==='completed')done[i].resolve();if(state==='error')done[i].reject(Error(message));}}));
 try{
  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Public relay verification timed out')),45000);});

@@ -5,7 +5,7 @@ import {currentSection,textIndex,resolveTextAnchor,rangeFromOffsets} from './doc
 
 // The imported HTML can itself contain an application shell. Read its prose pane,
 // never its navigation, including navigation nested inside <main>.
-const READING_CHROME = 'nav, aside, [role="navigation"], [role="complementary"], [role="menu"], [role="menubar"], [role="toolbar"], #htmlmemo-annotation-layer, .toc, #toc, .sidebar, #sidebar, .book-toc, #book-toc, .book-sidebar, #book-sidebar, .table-of-contents, #table-of-contents, [data-toc], [data-sidebar]';
+const READING_CHROME = 'nav, aside, [role="navigation"], [role="complementary"], [role="menu"], [role="menubar"], [role="toolbar"], #librememo-annotation-layer, .toc, #toc, .sidebar, #sidebar, .book-toc, #book-toc, .book-sidebar, #book-sidebar, .table-of-contents, #table-of-contents, [data-toc], [data-sidebar]';
 export function isReadAloudChrome(element) { return !!element?.closest(READING_CHROME); }
 export function readAloudRoot(doc) {
   const selectors=['[data-tts-root]', '[data-book-content]', '.wm-doc', 'main, [role="main"]', '#main-content, #book-content, .main-content, .book-content', 'article'];
@@ -53,13 +53,13 @@ export function createReadAloud(reader) {
           if(Math.min(bottom,hBottom)-Math.max(top,hTop)>=40){top=Math.max(top,hTop);bottom=Math.min(bottom,hBottom);}
         }
       }
-      const pageTop=D.getElementById?.('htmlmemo-page-top'),ptr=pageTop?.getBoundingClientRect?.();
+      const pageTop=D.getElementById?.('librememo-page-top'),ptr=pageTop?.getBoundingClientRect?.();
       if(ptr&&ptr.height>0){const ptBottom=frame.top+ptr.bottom*zoom;if(bottom-Math.max(top,ptBottom)>=40)top=Math.max(top,ptBottom);}
-      const pageBottom=D.getElementById?.('htmlmemo-page-bottom'),pbr=pageBottom?.getBoundingClientRect?.();
+      const pageBottom=D.getElementById?.('librememo-page-bottom'),pbr=pageBottom?.getBoundingClientRect?.();
       if(pbr&&pbr.height>0&&pbr.top>0){const pbTop=frame.top+pbr.top*zoom;if(Math.min(bottom,pbTop)-top>=40)bottom=Math.min(bottom,pbTop);}
       if(typeof R?.getComputedStyle==='function'&&D.querySelectorAll){
         const vpW=vp.width||reader.viewport.clientWidth||0;
-        const bars=D.querySelectorAll('[data-htmlmemo-doc-topbar], header, nav, [role="banner"], [role="navigation"], .topbar, #topbar, .navbar, #navbar');
+        const bars=D.querySelectorAll('[data-librememo-doc-topbar], header, nav, [role="banner"], [role="navigation"], .topbar, #topbar, .navbar, #navbar');
         for(const barEl of bars){
           if(root?.contains?.(barEl)||barEl.closest?.('[hidden], [aria-hidden="true"]'))continue;
           const st=R.getComputedStyle(barEl);
@@ -88,7 +88,7 @@ export function createReadAloud(reader) {
   var LANG_LABEL = { ko: '한국어', en: 'English', ja: '日本語', 'zh-CN': '简体中文', 'zh-TW': '繁體中文',
     es: 'Español', fr: 'Français', de: 'Deutsch', ru: 'Русский', pt: 'Português', it: 'Italiano' };
   var RATES = [0.8, 1, 1.25, 1.5, 2];
-  var RATE_KEY = 'msuite_tts_rate', LANG_KEY = 'htmlmemo_tts_lang_' + reader.metadata.id;
+  var RATE_KEY = 'msuite_tts_rate', LANG_KEY = 'librememo_tts_lang_' + reader.metadata.id;
   var voiceKey = function (l) { return 'msuite_tts_voice_' + l; };
   var ls = function (k) { try { return W.localStorage.getItem(k); } catch (e) { return null; } };
   var lsSet = function (k, v) { try { W.localStorage.setItem(k, v); reader.callbacks?.onPreferenceChange?.(); } catch (e) { /* private mode */ } };
@@ -371,7 +371,7 @@ export function createReadAloud(reader) {
   // A code BOX (pre) stays silent — reading a whole listing aloud is noise. INLINE code is NOT
   // skipped: it is part of the sentence ("현재 src에 있다면" must not lose the word), so only a
   // <code> that sits inside a <pre> is rejected (see acceptNode).
-  var SKIP = 'script, style, noscript, button, input, textarea, select, [hidden], #htmlmemo-annotation-layer, [data-memo-panel], [data-tts-skip], pre, .toc, .mstts-player, .wm-nav-btn, .wm-pdf-float, .office-slide > h2, .office-page > h2';
+  var SKIP = 'script, style, noscript, button, input, textarea, select, [hidden], #librememo-annotation-layer, [data-memo-panel], [data-tts-skip], pre, .toc, .mstts-player, .wm-nav-btn, .wm-pdf-float, .office-slide > h2, .office-page > h2';
   // A skipped island may still hold the one thing that IS prose (a widget's finished piece),
   // marked [data-tts-keep]. The NEAREST marker decides — same rule as the in-app player, kept in
   // sync with it.
@@ -601,7 +601,7 @@ export function createReadAloud(reader) {
     if(ranges[1].length){
       // Native SVG Custom Highlights can paint over/clip glyphs even without a
       // decoration. Draw outside SVG so viewBox scaling cannot thicken the line.
-      diagramRanges=ranges[1];diagramPaint=D.createElement('div');diagramPaint.setAttribute('data-htmlmemo-ui','');diagramPaint.setAttribute('data-htmlmemo-tts-paint','');diagramPaint.setAttribute('aria-hidden','true');
+      diagramRanges=ranges[1];diagramPaint=D.createElement('div');diagramPaint.setAttribute('data-librememo-ui','');diagramPaint.setAttribute('data-librememo-tts-paint','');diagramPaint.setAttribute('aria-hidden','true');
       diagramPaint.style.cssText='all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483646!important;';D.documentElement.append(diagramPaint);drawDiagramPaint();
       if(R.ResizeObserver){diagramResize=new R.ResizeObserver(refreshDiagramPaint);const targets=new Set(diagramRanges.flatMap(range=>[range.startContainer.parentElement,range.endContainer.parentElement]));for(const target of targets)diagramResize.observe(target);}
     }

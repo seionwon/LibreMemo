@@ -3249,7 +3249,7 @@ export const HELP_TOPICS = [
    {
     "title": "Making a backup copy",
     "bullets": [
-     "On computers and Android, confirm the save is complete in Settings → Data folder, then copy the whole connected dedicated folder to another storage device. Keep the management files in the folder, such as HTMLMemo-library.json and HTMLMemo-data, as well.",
+     "On computers and Android, confirm the save is complete in Settings → Data folder, then copy the whole connected dedicated folder to another storage device. Keep the management files in the folder, such as LibreMemo-library.json and LibreMemo-data, as well.",
      "On iPhone and iPad, before clearing site data or deleting the home screen app, sync the documents you need with another device or export them as .librememo files. Restore any documents you want to keep from the Trash first.",
      "Check that your Library and important annotations open on the new device before cleaning up data on the old one."
     ]

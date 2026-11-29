@@ -11,7 +11,7 @@ import { createServer } from '../scripts/server.mjs';
 import { launchChrome } from './chrome.mjs';
 import { FORMAT_VERSION } from '../public/src/model.js';
 test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>{
-  await prepareAssets();await mkdir(join(root,'test-results'),{recursive:true});const folder=await mkdtemp(join(tmpdir(),'htmlmemo-web-test-'));await cp(join(root,'public'),folder,{recursive:true});await cp(join(root,'tests/fixtures'),join(folder,'fixtures'),{recursive:true});
+  await prepareAssets();await mkdir(join(root,'test-results'),{recursive:true});const folder=await mkdtemp(join(tmpdir(),'librememo-web-test-'));await cp(join(root,'public'),folder,{recursive:true});await cp(join(root,'tests/fixtures'),join(folder,'fixtures'),{recursive:true});
   const server=createServer(folder);let chrome;
   try{
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});const url=`http://127.0.0.1:${server.address().port}/`;chrome=await launchChrome();const page=chrome.page;
@@ -24,13 +24,13 @@ test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>
       await page.evaluate(`window.showSaveFilePicker=async()=>{const root=await navigator.storage.getDirectory();return root.getFileHandle('picked-document.html',{create:true});};`);
       await chooseDocumentExport(page,'html');await page.waitFor('!document.querySelector("#toolbar").hidden && document.querySelector("#status-left").textContent.includes("자동 저장됨")');
       await chooseDocumentExport(page,'html');await page.waitFor(`(async()=>{try{const root=await navigator.storage.getDirectory();return (await(await root.getFileHandle('picked-document.html')).getFile()).size>0;}catch{return false;}})()`);
-      const html=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();return (await (await root.getFileHandle('picked-document.html')).getFile()).text();})()`);assert.match(html,/data:image\/svg\+xml;base64/);assert.match(html,/htmlmemo-data/);assert.ok(!html.includes('fixtureLoaded'));
+      const html=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();return (await (await root.getFileHandle('picked-document.html')).getFile()).text();})()`);assert.match(html,/data:image\/svg\+xml;base64/);assert.match(html,/librememo-data/);assert.ok(!html.includes('fixtureLoaded'));
     });
     await t.test('compact toolbar opens without speech and retains all playback controls',async()=>{try {
       await page.evaluate(`window.__speechCalls=[];window.__utterances=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;this.rate=1;this.pitch=1;this.volume=1;this.voice=null;}};const engine=new EventTarget();engine.getVoices=()=>[{voiceURI:'ko-test',name:'Google 한국어',lang:'ko-KR',localService:false},{voiceURI:'junk',name:'eSpeak',lang:'ko-KR',localService:true},{voiceURI:'en-test',name:'Google English',lang:'en-US',localService:false}];engine.cancel=()=>window.__speechCalls.push(['cancel']);engine.speak=u=>{window.__utterances.push(u);window.__speechCalls.push(['speak',u.text,u.lang,u.rate]);u.onstart?.();};void Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});`);
       await page.evaluate(`(()=>{const d=document.querySelector('.document-host:not([hidden]) iframe').contentDocument;const sidebar=d.createElement('aside');sidebar.textContent='읽으면 안 되는 사이드바 목차.';d.body.prepend(sidebar);const toc=d.createElement('nav');toc.textContent='읽으면 안 되는 본문 안 목차.';d.querySelector('main').prepend(toc);})()`);
       assert.equal(await page.evaluate('!!document.querySelector("#toolbar [data-action=speak],#toolbar [data-action=zoom]")'),false);
-      await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');
+      await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
       await page.waitFor('!!document.querySelector("[data-memo-readaloud]")');
       assert.deepEqual(await page.evaluate('window.__speechCalls'),[]);
       assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".mstts-player > button")].map(b=>b.textContent)'),['▶','⏮','⏭','1×','⚙','⏹','✕']);
@@ -70,7 +70,7 @@ test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>
       assert.equal(await page.evaluate('!!document.querySelector(".mstts-player")'),true);
       await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
       assert.equal(await page.evaluate('!!document.querySelector(".mstts-player")'),false);
-      await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');
+      await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
       assert.equal(await page.evaluate(`document.querySelector('.mstts-player [aria-label="읽는 속도"]').textContent`),'1.25×');
       await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
       await page.click('.mstts-player [aria-label="낭독 설정"]');
@@ -84,7 +84,7 @@ test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>
       await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:grip.x+32,y:150,button:'left',clickCount:1});
       const moved=await page.evaluate('document.querySelector(".mstts-player").getBoundingClientRect().top');
       assert.ok(moved<200);
-      await page.click('.mstts-player [aria-label="플레이어 닫기"]');await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');
+      await page.click('.mstts-player [aria-label="플레이어 닫기"]');await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
       assert.equal(await page.evaluate('document.querySelector(".mstts-player").getBoundingClientRect().top'),moved);
       await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
       await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'f',code:'KeyF',windowsVirtualKeyCode:70});await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'f',code:'KeyF',windowsVirtualKeyCode:70});
@@ -96,7 +96,7 @@ test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>
       await page.evaluate('window.__utterances.at(-1).onend()');assert.equal(await page.evaluate('window.__utterances.length'),count);
       await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
       await page.waitFor('!document.querySelector("#app").classList.contains("reader-focus")');
-      await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');await page.click('#library-tab');
+      await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');await page.click('#library-tab');
       assert.equal(await page.evaluate('!!document.querySelector(".mstts-player")'),false);
       assert.equal(await page.evaluate('window.__utterances.some(u=>u.text.includes("읽으면 안 되는"))'),false);
       assert.equal(chrome.errors.length,0,chrome.errors.join('\n'));
@@ -110,7 +110,7 @@ test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>
       await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
       await page.evaluate(`(()=>{window.__utterances=[];const t=new DataTransfer();t.items.add(new File([${JSON.stringify(html)}],'tts-top-line.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
       await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe")?.contentDocument?.title==="TTS 최상단 줄 검증"&&document.querySelector(".document-host:not([hidden]) iframe")?.style.visibility==="visible"');
-      await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');
+      await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
       await page.waitFor('!!document.querySelector(".mstts-player")');
       await page.click('.mstts-player [aria-label="소리내어 읽기"]');
       await page.waitFor('window.__utterances.length===1');

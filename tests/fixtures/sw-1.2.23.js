@@ -1,13 +1,13 @@
-const CACHE = 'htmlmemo-v44';
+const CACHE = 'librememo-v44';
 const VERSION = 'development';
 const DIGESTS = {};
 const SHELL = ['./','./index.html','./styles.css','./manifest.webmanifest','./example.html','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./shared/capture.js','./src/app.js','./src/updates.js','./src/help.js','./src/help-content.js','./src/web.js','./src/document.js','./src/search-index.js','./src/local-files.js','./src/mhtml.js','./src/migrate.js','./src/model.js','./src/reader.js','./src/isolated-runtime.js','./src/read-aloud.js','./src/storage.js','./src/data-folder.js','./src/library-folders.js','./src/folder-tree.js','./src/utils.js','./src/preferences.js','./src/distribution.js','./src/bundler.js','./src/zip.js','./src/install.js','./src/version.js','./src/sync-service.js','./src/sync-crypto.js','./src/sync-adapter.js','./src/sync-ui.js','./src/sync-device-service.js','./src/sync-peer.js','./src/sync-stream.js','./src/sync-temp.js','./src/sync-qr.js','./vendor/html5-qrcode.min.js','./vendor/html5-qrcode-LICENSE.txt','./vendor/qrcodegen-LICENSE.txt','./distribution.json'];
-const BASE=new URL('./',self.location.href),STORE=CACHE+':'+BASE.pathname,CONTROL='htmlmemo-control-v1:'+BASE.pathname;
+const BASE=new URL('./',self.location.href),STORE=CACHE+':'+BASE.pathname,CONTROL='librememo-control-v1:'+BASE.pathname;
 const identity={cache:STORE,version:VERSION};
-const key=name=>new URL('.htmlmemo-update/'+name,BASE).href;
+const key=name=>new URL('.librememo-update/'+name,BASE).href;
 async function read(name){return(await(await caches.open(CONTROL)).match(key(name)))?.json();}
 async function write(name,value){await(await caches.open(CONTROL)).put(key(name),new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}}));}
-const locked=action=>self.navigator?.locks?.request?self.navigator.locks.request('htmlmemo-app-update:'+BASE.pathname,action):action();
+const locked=action=>self.navigator?.locks?.request?self.navigator.locks.request('librememo-app-update:'+BASE.pathname,action):action();
 const application=url=>{try{const u=new URL(url);return u.origin===BASE.origin&&(u.pathname===BASE.pathname||u.pathname===BASE.pathname+'index.html');}catch{return false;}};
 // This checksum detects incomplete/mixed deployments; HTTPS supplies source authentication.
 function checksum(bytes){let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return(crc^0xffffffff)>>>0;}
@@ -35,7 +35,7 @@ async function prune(){
     if(await self.clients.get(request.url.slice(key('client/').length)))keep.add((await(await control.match(request)).json()).cache);
     else await control.delete(request);
   }
-  for(const name of await caches.keys())if(name.startsWith('htmlmemo-')&&name.endsWith(':'+BASE.pathname)&&!keep.has(name))await caches.delete(name);
+  for(const name of await caches.keys())if(name.startsWith('librememo-')&&name.endsWith(':'+BASE.pathname)&&!keep.has(name))await caches.delete(name);
 }
 self.addEventListener('install',event=>event.waitUntil(prepare()));
 self.addEventListener('activate',event=>event.waitUntil(locked(prune).then(()=>self.clients.claim())));
@@ -54,13 +54,13 @@ self.addEventListener('fetch',event=>{
   })());
 });
 self.addEventListener('message',event=>{
-  if(!event.ports?.[0]||!['HTMLMEMO_UPDATE_INFO','HTMLMEMO_UPDATE_APPLY'].includes(event.data?.type))return;
+  if(!event.ports?.[0]||!['LIBREMEMO_UPDATE_INFO','LIBREMEMO_UPDATE_APPLY'].includes(event.data?.type))return;
   event.waitUntil((async()=>{
     try{
       const client=event.source?.id&&await self.clients.get(event.source.id);
       if(!client||!application(client.url)||client.frameType&&client.frameType!=='top-level')throw Error('앱 창에서만 업데이트할 수 있습니다.');
       const current=await chosen(client.id),latest=await read('latest');
-      if(event.data.type==='HTMLMEMO_UPDATE_INFO'){
+      if(event.data.type==='LIBREMEMO_UPDATE_INFO'){
         await pin(client.id,current);
         event.ports[0].postMessage({ok:true,available:latest?.cache===STORE&&current.cache!==STORE,version:VERSION,currentVersion:current.version,build:CACHE});
       }else{

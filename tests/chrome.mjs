@@ -21,7 +21,7 @@ export class CDP {
   // Read test instrumentation in the opaque source, never copy source globals
   // into the app or grant production RPC access to arbitrary properties.
   async scriptEvaluate(expression){
-    const name=await this.evaluate('document.querySelector(".document-host:not([hidden]) iframe[data-htmlmemo-runtime-runner]")?.name');
+    const name=await this.evaluate('document.querySelector(".document-host:not([hidden]) iframe[data-librememo-runtime-runner]")?.name');
     if(!name)throw Error('No active isolated runtime');
     let context;
     for(const candidate of this.contexts.values()){
@@ -55,7 +55,7 @@ export async function launchChrome({firstRun=false}={}){
   const paths=[process.env.CHROME_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].filter(Boolean);let executable;
   for(const path of paths){try{await access(path);executable=path;break;}catch{/* try next platform */}}
   if(!executable)throw new Error('Chrome is required for browser tests. Set CHROME_PATH to its executable.');
-  const profile=await mkdtemp(join(tmpdir(),'htmlmemo-chrome-'));
+  const profile=await mkdtemp(join(tmpdir(),'librememo-chrome-'));
   const child=spawn(executable,['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--remote-debugging-port=0','--lang=ko-KR',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
   let output='';let endpoint;
   // A fresh CI runner can take longer to start its first browser than later
@@ -96,7 +96,7 @@ export async function launchChrome({firstRun=false}={}){
     };
   }
   const errors=[];page.on('Runtime.exceptionThrown',e=>errors.push(e.exceptionDetails.exception?.description||e.exceptionDetails.text));
-  if(process.env.HTMLMEMO_CHROME_DIAGNOSTICS==='1')page.on('Page.javascriptDialogOpening',event=>console.error('Test browser JavaScript dialog:',event.type));
+  if(process.env.LIBREMEMO_CHROME_DIAGNOSTICS==='1')page.on('Page.javascriptDialogOpening',event=>console.error('Test browser JavaScript dialog:',event.type));
   return {page,errors,process:child,profile,async close(){await page.close();child.kill('SIGTERM');await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(5000)]);if(child.exitCode===null)child.kill('SIGKILL');await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});}};
 }
 

@@ -51,7 +51,7 @@ async function readResource(url,fetchPage){
 // Direct requests only: no proxy, extension, login cookies or CORS bypass.
 // DOMParser keeps fetched scripts inert; capture removes active content and
 // packages only resources that the destination site permits us to read.
-export async function readWebPage(url,{fetchPage=globalThis.fetch,capture=globalThis.HTMLMemoCapture?.captureDocument}={}){
+export async function readWebPage(url,{fetchPage=globalThis.fetch,capture=globalThis.LibreMemoCapture?.captureDocument}={}){
   const resource=await readResource(url,fetchPage);
   if(resource.type&&!/^(text\/html|application\/xhtml\+xml)\b/i.test(resource.type))throw new Error(t('HTML 웹페이지가 아닙니다. 내 서재의 파일 가져오기를 사용해주세요.'));
   const header=new TextDecoder().decode(resource.bytes.subarray(0,4096));

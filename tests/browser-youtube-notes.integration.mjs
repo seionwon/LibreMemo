@@ -10,7 +10,7 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
   await prepareAssets();const server=createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
   await mkdir(root+'/test-results',{recursive:true});
   try{
-    browser=await launchChrome();const {page}=browser,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
+    browser=await launchChrome();const {page}=browser,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.evaluate('('+installYouTubeFixture.toString()+')()');
     const fill=async(selector,value)=>page.evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     const state=()=>page.evaluate(`(async()=>{const s=await import('./src/storage.js'),list=await s.listDocuments(),r=list.find(r=>r.metadata.youtube);return r?{id:r.id,count:list.length,annotations:r.metadata.annotations,bookmarks:r.metadata.bookmarks,body:(await s.getDocument(r.id)).html}:null;})()`);
@@ -52,7 +52,7 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
     await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-scene-row]").length===1');
     let saved=await state();assert.equal(saved.count,1);assert.equal(saved.annotations.length,1);assert.equal(saved.annotations[0].videoAnchor.seconds,83);const first=saved.annotations[0].id,original=saved.body;
     assert.equal(await inFrame('!!d.querySelector(".youtube-notes script")'),false);assert.equal(await page.evaluate('!!window.unsafeNote'),false);assert.notEqual(await page.evaluate('window.__ytPlayers.at(-1).state'),1);
-    assert.equal(await inFrame('d.querySelectorAll("#htmlmemo-annotation-layer [data-htmlmemo-id]").length'),0,'time notes are not drawn at fake document coordinates');
+    assert.equal(await inFrame('d.querySelectorAll("#librememo-annotation-layer [data-librememo-id]").length'),0,'time notes are not drawn at fake document coordinates');
     await page.waitFor('window.__ytPlayers.at(-1).fixtureReady');await page.evaluate('window.__ytPlayers.at(-1).t=140.9;window.__ytPlayers.at(-1).playVideo()');await page.click('[data-yt=note]');assert.equal(await page.evaluate('document.querySelector("[data-scene-time]").value'),'2:20');assert.equal(await page.evaluate('window.__ytPlayers.at(-1).state'),2);
     await fill('[data-scene-text]','두 번째 시점');await page.click('[data-scene-save]');await page.waitFor('!document.querySelector("#dialog").open');saved=await state();assert.equal(saved.annotations.length,2);const second=saved.annotations.find(a=>a.id!==first).id;
     await sceneAction(second,'edit');await fill('[data-scene-time]','1:35');await fill('[data-scene-text]','수정한 장면');await page.click('[data-scene-save]');await page.waitFor('!document.querySelector("#dialog").open');
@@ -89,7 +89,7 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
       const d=document.querySelector('.document-host:not([hidden]) iframe.document-frame').contentDocument,html=serializeHTML(d,r.metadata);
       const exported=new DOMParser().parseFromString(html,'text/html'),again=parseHTML(html);
       const archive=await readDocumentArchive(await createDocumentArchive({name:r.name,original:new Blob([r.html]),metadata:r.metadata}));
-      return {times:again.metadata.annotations.map(a=>a.videoAnchor.seconds).sort((a,b)=>a-b),links:exported.querySelectorAll('[data-htmlmemo-video-notes] a').length,
+      return {times:again.metadata.annotations.map(a=>a.videoAnchor.seconds).sort((a,b)=>a-b),links:exported.querySelectorAll('[data-librememo-video-notes] a').length,
         lists:exported.querySelectorAll('.youtube-notes').length,liveControls:!!exported.querySelector('[data-scene-menu],[data-scene-loop]'),
         archiveVideo:archive.metadata.youtube.videoId,archiveCount:archive.metadata.annotations.length};
     })()`);

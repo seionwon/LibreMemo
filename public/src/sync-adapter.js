@@ -7,7 +7,7 @@ import {mergeLibraryFolders,validateFolders} from './library-folders.js';
 import {PREFERENCES_KEY,PRESET_PALETTES,normalizePreferences} from './preferences.js';
 import {describeDesignTheme} from './app-themes.js';
 
-export const DEVICE_SYNC_FORMAT='HTMLMemo.sync';
+export const DEVICE_SYNC_FORMAT='LibreMemo.sync';
 export const DEVICE_SYNC_LIMIT=1300000;
 export const DEVICE_SYNC_STREAM_LIMIT=2*1024*1024*1024;
 const idOK=id=>typeof id==='string'&&/^[\w-]{1,80}$/.test(id);
@@ -66,11 +66,11 @@ async function sameStoredContent(previous,value){
 }
 
 export function normalizeSyncSettings(value){
-  const {entries}=validateSettings(value),preferences=normalizePreferences(entries[PREFERENCES_KEY]?JSON.parse(entries[PREFERENCES_KEY]):{theme:entries['htmlmemo-theme']||'light'});
+  const {entries}=validateSettings(value),preferences=normalizePreferences(entries[PREFERENCES_KEY]?JSON.parse(entries[PREFERENCES_KEY]):{theme:entries['librememo-theme']||'light'});
   preferences.annotation.paletteId||=PRESET_PALETTES[0].id;preferences.annotation.customColors||=[];preferences.annotation.customPalettes||=[];
-  entries[PREFERENCES_KEY]=JSON.stringify(preferences);entries['htmlmemo-theme']=preferences.theme;
+  entries[PREFERENCES_KEY]=JSON.stringify(preferences);entries['librememo-theme']=preferences.theme;
   const rate=Number(entries.msuite_tts_rate||1);entries.msuite_tts_rate=Number.isFinite(rate)?String(rate):'1';
-  for(const key of Object.keys(entries))if(entries[key]===''&&/^(msuite_tts_voice_|htmlmemo_tts_lang_)/.test(key))delete entries[key];
+  for(const key of Object.keys(entries))if(entries[key]===''&&/^(msuite_tts_voice_|librememo_tts_lang_)/.test(key))delete entries[key];
   return {entries:Object.fromEntries(Object.entries(entries).sort(([a],[b])=>a.localeCompare(b)))};
 }
 export const syncSettingsSnapshot=storage=>normalizeSyncSettings(folderSettings(storage));
@@ -98,8 +98,8 @@ export function syncSettingsDifferences(local,remote){
     add(t('형광펜 색 이름 · ') + palettes.find(item => item.id === id).name, describe(left), describe(right));
   }
   const position=p=>p?Math.round(p.x*100)+'%, '+Math.round(p.y*100)+'%':t('기본 위치');add(t('툴바 위치'),position(pa.toolbarPosition),position(pb.toolbarPosition));add(t('사이드바 폭'),pa.sidebarWidth+'px',pb.sidebarWidth+'px');
-  const label=key=>key==='msuite_tts_rate'?t('읽어주기 속도'):key.startsWith('msuite_tts_voice_')?t('읽어주기 음성'):key.startsWith('htmlmemo_tts_lang_')?t('읽어주기 언어'):t('본문 목차 폭');
-  for(const key of new Set([...Object.keys(a),...Object.keys(b)]))if(![PREFERENCES_KEY,'htmlmemo-theme'].includes(key))add(label(key),a[key],b[key]);
+  const label=key=>key==='msuite_tts_rate'?t('읽어주기 속도'):key.startsWith('msuite_tts_voice_')?t('읽어주기 음성'):key.startsWith('librememo_tts_lang_')?t('읽어주기 언어'):t('본문 목차 폭');
+  for(const key of new Set([...Object.keys(a),...Object.keys(b)]))if(![PREFERENCES_KEY,'librememo-theme'].includes(key))add(label(key),a[key],b[key]);
   return rows;
 }
 function replaceSyncSettings(storage,value){

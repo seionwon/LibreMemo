@@ -23,7 +23,7 @@ function fixture({getClient=(id,clients)=>clients.get(id),matchClients=clients=>
     if(bad)network.set(new URL('styles.css',base).href,'Wrong deployed file');if(networkFailure)network.delete(new URL('styles.css',base).href);
     const self={location:new URL('sw.js',base),addEventListener:(type,fn)=>events.set(type,fn),clients:{async matchAll(){return matchClients(clients);},async get(id){return getClient(id,clients);},async claim(){}},skipWaiting:async()=>{w.skips++;await activation();}};
     const context=vm.createContext({self,caches,URL,Request,Response,Uint8Array,fetch:async request=>{requests.push(request.url);const body=network.get(request.url);return new Response(body??'Unavailable',{status:body===undefined?503:200});}});
-    const script=source.replace(/const CACHE = '[^']+';/,`const CACHE = 'htmlmemo-${version}';`).replace(/const VERSION = [^;]+;/,`const VERSION = ${JSON.stringify(version)};`).replace(/const DIGESTS = [^;]+;/,`const DIGESTS = ${JSON.stringify(digests)};`).replace(/const SHELL = [^;]+;/,`const SHELL = ['./','./index.html','./styles.css','./src/version.js'];`);
+    const script=source.replace(/const CACHE = '[^']+';/,`const CACHE = 'librememo-${version}';`).replace(/const VERSION = [^;]+;/,`const VERSION = ${JSON.stringify(version)};`).replace(/const DIGESTS = [^;]+;/,`const DIGESTS = ${JSON.stringify(digests)};`).replace(/const SHELL = [^;]+;/,`const SHELL = ['./','./index.html','./styles.css','./src/version.js'];`);
     vm.runInContext(script,context);
     const w={skips:0,async event(type,data={}){let pending;events.get(type)({...data,waitUntil:p=>pending=p});await pending;},async message(id,message,onReply=()=>{}){let result;await w.event('message',{source:{id},data:message,ports:[{postMessage:value=>{result=value;onReply(value);}}]});return result;},async fetch(path,{id='page',navigation=false,next='next',method='GET'}={}){
       let pending;const request={method,url:new URL(path,base).href,mode:navigation?'navigate':'cors'};
@@ -36,26 +36,26 @@ function fixture({getClient=(id,clients)=>clients.get(id),matchClients=clients=>
 test('cancel survives worker activation and a complete app close; accepting switches navigation but preserves other live windows',async()=>{
   const f=fixture();f.client('old');const one=f.worker('one');await one.event('install');await one.event('activate');assert.equal(one.skips,0);
   await one.fetch('',{navigation:true,next:'old'});assert.match(await(await one.fetch('styles.css',{id:'old'})).text(),/one/);
-  const two=f.worker('two');await two.event('install');assert.equal(two.skips,0);assert.equal((await two.message('old',{type:'HTMLMEMO_UPDATE_INFO'})).available,true);
+  const two=f.worker('two');await two.event('install');assert.equal(two.skips,0);assert.equal((await two.message('old',{type:'LIBREMEMO_UPDATE_INFO'})).available,true);
   f.clients.clear();await two.event('activate');f.client('reopened');
-  assert.match(await(await two.fetch('',{navigation:true,next:'reopened'})).text(),/one/);assert.equal((await two.message('reopened',{type:'HTMLMEMO_UPDATE_INFO'})).available,true);
+  assert.match(await(await two.fetch('',{navigation:true,next:'reopened'})).text(),/one/);assert.equal((await two.message('reopened',{type:'LIBREMEMO_UPDATE_INFO'})).available,true);
   f.client('other');await two.fetch('',{navigation:true,next:'other'});
-  const result=await two.message('reopened',{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'});assert.equal(result.ok,true);assert.equal(two.skips,1);
+  const result=await two.message('reopened',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'});assert.equal(result.ok,true);assert.equal(two.skips,1);
   assert.match(await(await two.fetch('',{navigation:true,next:'updated'})).text(),/two/);
   assert.match(await(await two.fetch('styles.css',{id:'other'})).text(),/one/);
-  await two.event('activate');assert.ok([...f.stores.keys()].some(key=>key==='htmlmemo-one:/LibreMemo/'));
+  await two.event('activate');assert.ok([...f.stores.keys()].some(key=>key==='librememo-one:/LibreMemo/'));
 });
 test('cache pruning never waits for a navigating client and preserves live old windows',async()=>{
   let navigating=false;
   const f=fixture({getClient:(id,clients)=>navigating&&id==='leaving'?new Promise(()=>{}):clients.get(id)});
   f.client('leaving');f.client('other');const one=f.worker('one');await one.event('install');await one.event('activate');
   await one.fetch('',{navigation:true,next:'leaving'});await one.fetch('',{navigation:true,next:'other'});
-  const two=f.worker('two');await two.event('install');await two.message('leaving',{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'});
+  const two=f.worker('two');await two.event('install');await two.message('leaving',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'});
   f.clients.delete('leaving');navigating=true;let timer;
   try{await Promise.race([two.event('activate'),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Cache cleanup waited for the unfinished navigation')),500);})]);}finally{clearTimeout(timer);}
   assert.match(await(await two.fetch('',{navigation:true,next:'replacement'})).text(),/two/);
   assert.match(await(await two.fetch('styles.css',{id:'other'})).text(),/one/);
-  assert.ok(f.stores.has('htmlmemo-one:/LibreMemo/'));
+  assert.ok(f.stores.has('librememo-one:/LibreMemo/'));
 });
 test('worker activation does not wait for window discovery during a pending navigation',async()=>{
   let discovering=false,queries=0;
@@ -68,32 +68,32 @@ test('incomplete or mixed releases never replace the selected app or offer an in
   for(const failure of ['bad','networkFailure']){
     const f=fixture();f.client('page');const one=f.worker('one');await one.event('install');await one.event('activate');await one.fetch('',{navigation:true,next:'page'});
     const two=f.worker('two',{[failure]:true});await assert.rejects(two.event('install'));
-    assert.match(await(await one.fetch('',{navigation:true,next:'reopened'})).text(),/one/);assert.equal((await one.message('page',{type:'HTMLMEMO_UPDATE_INFO'})).available,false);assert.equal(two.skips,0);
+    assert.match(await(await one.fetch('',{navigation:true,next:'reopened'})).text(),/one/);assert.equal((await one.message('page',{type:'LIBREMEMO_UPDATE_INFO'})).available,false);assert.equal(two.skips,0);
   }
 });
 test('an accepted release acknowledges durable navigation before delayed worker activation, and can prove a lost reply',async()=>{
  const f=fixture();f.client('page');const one=f.worker('one');await one.event('install');await one.event('activate');await one.fetch('',{navigation:true,next:'page'});
  let finish;const activation=new Promise(resolve=>finish=resolve),two=f.worker('two',{activation:()=>activation});await two.event('install');let reply;
- const pending=two.message('page',{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'},value=>reply=value);
- try{while(!two.skips)await new Promise(resolve=>setImmediate(resolve));assert.equal(reply?.navigationReady,true);assert.equal(reply.ok,true);assert.match(await(await one.fetch('',{navigation:true,next:'new-page'})).text(),/two/);assert.equal((await two.message('page',{type:'HTMLMEMO_UPDATE_INFO'})).selected,true);}finally{finish();await pending;}
+ const pending=two.message('page',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'},value=>reply=value);
+ try{while(!two.skips)await new Promise(resolve=>setImmediate(resolve));assert.equal(reply?.navigationReady,true);assert.equal(reply.ok,true);assert.match(await(await one.fetch('',{navigation:true,next:'new-page'})).text(),/two/);assert.equal((await two.message('page',{type:'LIBREMEMO_UPDATE_INFO'})).selected,true);}finally{finish();await pending;}
 });
 test('messages reject document frames, other app paths and stale releases before applying anything',async()=>{
   const f=fixture();f.client('page');const one=f.worker('one');await one.event('install');await one.event('activate');await one.fetch('',{navigation:true,next:'page'});
   const two=f.worker('two');await two.event('install');
   f.client('frame',base+'private-document.html');f.client('foreign','https://app.test/Other/');f.client('nested');f.clients.get('nested').frameType='nested';
-  for(const id of ['frame','foreign','nested','missing'])assert.equal((await two.message(id,{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'})).ok,false);
-  assert.equal((await two.message('page',{type:'HTMLMEMO_UPDATE_APPLY',build:'wrong'})).ok,false);assert.equal(two.skips,0);
-  const three=f.worker('three');await three.event('install');assert.equal((await two.message('page',{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'})).ok,false);
+  for(const id of ['frame','foreign','nested','missing'])assert.equal((await two.message(id,{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'})).ok,false);
+  assert.equal((await two.message('page',{type:'LIBREMEMO_UPDATE_APPLY',build:'wrong'})).ok,false);assert.equal(two.skips,0);
+  const three=f.worker('three');await three.event('install');assert.equal((await two.message('page',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'})).ok,false);
   assert.match(await(await one.fetch('',{navigation:true,next:'again'})).text(),/one/);
 });
 test('old app resources stay cached offline and cache cleanup is limited to this app scope',async()=>{
-  const f=fixture();await f.caches.open('htmlmemo-other:/Other/');await f.caches.open('another-app');f.client('page');const one=f.worker('one');await one.event('install');await one.event('activate');await one.fetch('',{navigation:true,next:'page'});
+  const f=fixture();await f.caches.open('librememo-other:/Other/');await f.caches.open('another-app');f.client('page');const one=f.worker('one');await one.event('install');await one.event('activate');await one.fetch('',{navigation:true,next:'page'});
   f.requests.length=0;f.network.clear();assert.match(await(await one.fetch('styles.css?reload=1',{id:'page'})).text(),/one/);assert.equal(f.requests.length,0);
-  const two=f.worker('two');await two.event('install');await two.message('page',{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'});f.clients.clear();await two.event('activate');
+  const two=f.worker('two');await two.event('install');await two.message('page',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'});f.clients.clear();await two.event('activate');
   // Activation never waits for window discovery. Unused previous caches are
   // collected when preparing the next release; the selected one stays intact.
-  assert.ok(f.stores.has('htmlmemo-one:/LibreMemo/'));const three=f.worker('three');await three.event('install');
-  assert.ok(!f.stores.has('htmlmemo-one:/LibreMemo/'));assert.ok(f.stores.has('htmlmemo-other:/Other/'));assert.ok(f.stores.has('another-app'));
+  assert.ok(f.stores.has('librememo-one:/LibreMemo/'));const three=f.worker('three');await three.event('install');
+  assert.ok(!f.stores.has('librememo-one:/LibreMemo/'));assert.ok(f.stores.has('librememo-other:/Other/'));assert.ok(f.stores.has('another-app'));
   assert.equal(await two.fetch('https://foreign.test/file.js'),null);assert.equal(await two.fetch('styles.css',{method:'POST'}),null);
 });
 test('new release reuses unchanged verified assets from previous cache and deduplicates index.html fetches',async()=>{
@@ -106,6 +106,6 @@ test('new release reuses unchanged verified assets from previous cache and dedup
   assert.equal(f.requests.some(u=>u.endsWith('styles.css')),false);
   assert.equal(f.requests.filter(u=>u===base||u===base+'index.html').length,1);
   assert.equal(f.requests.filter(u=>u.endsWith('src/version.js')).length,1);
-  await two.message('page',{type:'HTMLMEMO_UPDATE_APPLY',build:'htmlmemo-two'});
+  await two.message('page',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'});
   assert.match(await(await two.fetch('styles.css',{id:'updated'})).text(),/one/);
 });

@@ -19,7 +19,7 @@ import {officeFixtures} from './office-fixtures.mjs';
 installDOM();
 const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
 const ready=frame+'?.style.visibility==="visible"';
-async function environment(){await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-three-exports-'));for(const entry of pwaEntries(await packageAssets())){const name=join(folder,entry.name);await mkdir(join(name,'..'),{recursive:true});await writeFile(name,entry.data);}const server=createServer(folder);await new Promise(r=>server.listen(0,'127.0.0.1',r));return{folder,url:process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,async close(){await new Promise(r=>server.close(r));await rm(folder,{recursive:true,force:true});}};}
+async function environment(){await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-three-exports-'));for(const entry of pwaEntries(await packageAssets())){const name=join(folder,entry.name);await mkdir(join(name,'..'),{recursive:true});await writeFile(name,entry.data);}const server=createServer(folder);await new Promise(r=>server.listen(0,'127.0.0.1',r));return{folder,url:process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,async close(){await new Promise(r=>server.close(r));await rm(folder,{recursive:true,force:true});}};}
 async function chooseFile(page,bytes,name){await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Export incoming fixture',{create:true}),h=await dir.getFileHandle(${JSON.stringify(name)},{create:true}),w=await h.createWritable();await w.write(Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}),c=>c.charCodeAt(0)));await w.close();window.showOpenFilePicker=async()=>[h];})()`);await clickLibraryImport(page);}
 async function importNotesOnOpenDoc(page,bytes,name,mode='merge'){
   await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),dir=await root.getDirectoryHandle('Export notes fixture',{create:true}),h=await dir.getFileHandle(${JSON.stringify(name)},{create:true}),w=await h.createWritable();await w.write(Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString('base64'))}),c=>c.charCodeAt(0)));await w.close();window.showOpenFilePicker=async()=>[h];})()`);
@@ -63,11 +63,11 @@ test('real Chrome: three HTML export modes, annotations/bookmarks import, legacy
   const withSource=await exportFile(page,'with-source-html','함께.html');
   const annotationsOnly=await exportFile(page,'annotations-only-html','주석북마크만.html');
   const sourceOnly=await exportFile(page,'source-only-html','원문만.html');
-  assert.match(withSource.toString('utf8'),/id="htmlmemo-data"/);
+  assert.match(withSource.toString('utf8'),/id="librememo-data"/);
   assert.ok(annotationsOnly.toString('utf8').startsWith('<!--LibreMemo-Annotations:1-->'));
   const parsedNotes=await readAnnotationsFile(new File([annotationsOnly],'주석북마크만.html',{type:'text/html'}));
   assert.deepEqual(parsedNotes.annotations,m.annotations);assert.deepEqual(parsedNotes.bookmarks,m.bookmarks);
-  assert.doesNotMatch(sourceOnly.toString('utf8'),/htmlmemo-data|한국어 메모 원본 보존|다시 읽을 곳/);
+  assert.doesNotMatch(sourceOnly.toString('utf8'),/librememo-data|한국어 메모 원본 보존|다시 읽을 곳/);
   // Receiver imports source-only HTML, tries normal import of annotations-only (rejected with guide),
   // then imports annotations-only via Document tools (⋯) -> Import annotations/bookmarks file.
   receiver=await launchChrome();await receiver.page.navigate(env.url);
@@ -106,8 +106,8 @@ test('real Chrome: PDF exports support HTML and PDF for with-source & source-onl
   await writeFile(join(root,'test-results/pages-only-export-native.pdf'),pdf);await writeFile(join(root,'test-results/pages-only-export-pdf-source.png'),await page.screenshot());
   const sourcePdf=await exportFile(page,'source-only-pdf','원문.pdf');assert.deepEqual(sourcePdf,raw);
   const notesOnly=await exportFile(page,'annotations-only-html','PDF 주석북마크만.html');assert.ok(notesOnly.toString('utf8').startsWith('<!--LibreMemo-Annotations:1-->'));
-  const sourceHtml=await exportFile(page,'source-only-html','PDF 원문.html');assert.ok(sourceHtml.subarray(0,100).toString().startsWith('<!--HTMLMemo-PDF:1-->'));assert.ok(!sourceHtml.includes(Buffer.from('librememo-pdf-writer')));
-  const html=await exportFile(page,'with-source-html','PDF 읽기.html');assert.ok(html.subarray(0,100).toString().startsWith('<!--HTMLMemo-PDF:1-->'));assert.ok(html.includes(Buffer.from('librememo-pdf-writer')));const file=join(env.folder,'PDF 읽기.html');await writeFile(file,html);
+  const sourceHtml=await exportFile(page,'source-only-html','PDF 원문.html');assert.ok(sourceHtml.subarray(0,100).toString().startsWith('<!--LibreMemo-PDF:1-->'));assert.ok(!sourceHtml.includes(Buffer.from('librememo-pdf-writer')));
+  const html=await exportFile(page,'with-source-html','PDF 읽기.html');assert.ok(html.subarray(0,100).toString().startsWith('<!--LibreMemo-PDF:1-->'));assert.ok(html.includes(Buffer.from('librememo-pdf-writer')));const file=join(env.folder,'PDF 읽기.html');await writeFile(file,html);
   // Receiver imports source-only PDF HTML (0 marks), then applies annotations-only HTML -> exact match!
   receiver=await launchChrome();await receiver.page.navigate(env.url);await chooseFile(receiver.page,sourceHtml,'PDF 원문.html');await receiver.page.waitFor(ready,30000);await saved(receiver.page);assert.equal(await receiver.page.evaluate('window.__exportRows[0].metadata.annotations.length'),0);
   const pdfMatch=await importNotesOnOpenDoc(receiver.page,notesOnly,'PDF 주석북마크만.html','merge');assert.equal(pdfMatch,'exact');await saved(receiver.page);
@@ -129,11 +129,11 @@ test('real Chrome: Office DOCX exports with-source HTML and annotations-only HTM
   const withSource=await exportFile(page,'with-source-html','원고-주석.html');
   const notesOnly=await exportFile(page,'annotations-only-html','원고-주석북마크.html');
   receiver=await launchChrome();await receiver.page.navigate(env.url);
-  await chooseFile(receiver.page,withSource,'원고-주석.html');await receiver.page.waitFor(ready,30000);await saved(receiver.page);assert.equal(await receiver.page.evaluate(doc+'.querySelectorAll("[data-htmlmemo-mark]").length>0'),true);
+  await chooseFile(receiver.page,withSource,'원고-주석.html');await receiver.page.waitFor(ready,30000);await saved(receiver.page);assert.equal(await receiver.page.evaluate(doc+'.querySelectorAll("[data-librememo-mark]").length>0'),true);
   await chooseFile(receiver.page,fixture,'편집 원본.docx');await receiver.page.waitFor(ready,30000);await saved(receiver.page);
   const docxMatch=await importNotesOnOpenDoc(receiver.page,notesOnly,'원고-주석북마크.html','merge');
   assert.equal(docxMatch,'exact');await saved(receiver.page);
-  assert.equal(await receiver.page.evaluate(doc+'.querySelectorAll("[data-htmlmemo-mark]").length>0'),true);
+  assert.equal(await receiver.page.evaluate(doc+'.querySelectorAll("[data-librememo-mark]").length>0'),true);
   assert.deepEqual(chrome.errors,[]);assert.deepEqual(receiver.errors,[]);await writeFile(join(root,'test-results/pages-only-export-office.json'),JSON.stringify({status:'pass',format:'docx',withSourceHtml:true,notesOnlyImportExact:true,editableAnnotations:true,errors:[]},null,2));
  }finally{await receiver?.close();await chrome?.close();await env.close();}
 });

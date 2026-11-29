@@ -8,13 +8,13 @@ export function pwaEntries(assets) {
   const release=assetText(assets.app['src/version.js']).match(/export\s+const\s+APP_VERSION = ("[^"\n]+");/);
   const digests=Object.fromEntries(APP_FILES.filter(name=>name!=='sw.js').map(name=>[name,crc32(assetBytes(assets.app[name]))]));
   const shell=['./',...APP_FILES.filter(name=>name!=='sw.js').map(name=>'./'+name)];
-  const normalizedSW=assetText(assets.app['sw.js']).replace(/const SHELL = \[[^\n]+\];/,'const SHELL = '+JSON.stringify(shell)+';').replace(/const CACHE = '[^']+';/,"const CACHE = 'htmlmemo-pages';").replace(/const VERSION = [^;]+;/,'const VERSION = '+(release?.[1]||'"development"')+';').replace(/const DIGESTS = [^;]+;/,'const DIGESTS = '+JSON.stringify(digests)+';');
+  const normalizedSW=assetText(assets.app['sw.js']).replace(/const SHELL = \[[^\n]+\];/,'const SHELL = '+JSON.stringify(shell)+';').replace(/const CACHE = '[^']+';/,"const CACHE = 'librememo-pages';").replace(/const VERSION = [^;]+;/,'const VERSION = '+(release?.[1]||'"development"')+';').replace(/const DIGESTS = [^;]+;/,'const DIGESTS = '+JSON.stringify(digests)+';');
   const app={...assets.app,'sw.js':{text:normalizedSW}};
   const version=crc32(new TextEncoder().encode(JSON.stringify({...assets,app}))).toString(16).padStart(8,'0');
-  assets={...assets,app:{...app,'sw.js':{text:normalizedSW.replace("const CACHE = 'htmlmemo-pages';","const CACHE = 'htmlmemo-"+version+"';")}}};
+  assets={...assets,app:{...app,'sw.js':{text:normalizedSW.replace("const CACHE = 'librememo-pages';","const CACHE = 'librememo-"+version+"';")}}};
   return [...APP_FILES.map(name=>({name,data:assetBytes(assets.app[name])})),{name:'distribution.json',data:JSON.stringify(assets)},{name:'.nojekyll',data:''}];
 }
 /** The sample document in the interface language (English, or Korean by default). */
 export const exampleFile=lang=>lang==='en'?'example.en.html':'example.html';
-export async function bundledExample(lang='ko') {const data=document.getElementById('htmlmemo-package-assets');if(!data)return null;const app=JSON.parse(data.textContent).app;return assetText(app[exampleFile(lang)]||app['example.html']);}
-export function bundledFontBytes(family) {const file=family==='LibreMemo Serif'?'vendor/fonts/LibreMemoSerif.woff2':family==='LibreMemo Sans'?'vendor/fonts/LibreMemoSans.woff2':'';const data=file&&document.getElementById('htmlmemo-package-assets');return data?assetBytes(JSON.parse(data.textContent).app[file]):null;}
+export async function bundledExample(lang='ko') {const data=document.getElementById('librememo-package-assets');if(!data)return null;const app=JSON.parse(data.textContent).app;return assetText(app[exampleFile(lang)]||app['example.html']);}
+export function bundledFontBytes(family) {const file=family==='LibreMemo Serif'?'vendor/fonts/LibreMemoSerif.woff2':family==='LibreMemo Sans'?'vendor/fonts/LibreMemoSans.woff2':'';const data=file&&document.getElementById('librememo-package-assets');return data?assetBytes(JSON.parse(data.textContent).app[file]):null;}

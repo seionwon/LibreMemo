@@ -50,7 +50,7 @@ test('scene memos and highlights on a subtitle preserve their own timestamp and 
   const note = seconds => ({id:'scene'+seconds,type:'note',text:'장면 '+seconds,videoAnchor:{videoId,seconds}});
   const caption = mark('caption','highlight','자막 문장',30);
   const notes = [note(125),note(0),caption];
-  const doc = documentFor('<html><body><section class="subtitle-cue"><span class="subtitle-time">00:00:12.500 --> 00:00:16.000</span><span class="subtitle-text" data-htmlmemo-mark data-htmlmemo-id="caption">자막 문장</span></section></body></html>');
+  const doc = documentFor('<html><body><section class="subtitle-cue"><span class="subtitle-time">00:00:12.500 --> 00:00:16.000</span><span class="subtitle-text" data-librememo-mark data-librememo-id="caption">자막 문장</span></section></body></html>');
   const reader = {doc,metadata:{title:'강의',youtube:{videoId},annotations:notes},
     headingContexts:() => ({outline:[],paths:[]}),drawingTargetContext:() => null,
     annotationContexts: Reader.prototype.annotationContexts,

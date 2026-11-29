@@ -6,7 +6,6 @@ dist/
 test-results/
 extension/capture.js
 extension/app/
-public/HTMLMemo.html
 public/LibreMemo.html
 public/distribution.json
 public/downloads/

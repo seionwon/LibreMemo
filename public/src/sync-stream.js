@@ -15,7 +15,7 @@ export class SyncStream{
     Object.assign(this,{send,onBundle,onCommitted,onManifest,findFiles,onProgress,storeFactory});this.waiters=new Map();this.closed=false;this.sending=false;this.incoming=null;this.maxPendingBytes=0;
   }
   check(){if(this.closed)throw new DOMException(t('전송을 취소했습니다.'),'AbortError');}
-  json(message){this.check();return this.send(JSON.stringify({p:'HTMLMemo.transfer',v:2,...message}));}
+  json(message){this.check();return this.send(JSON.stringify({p:'LibreMemo.transfer',v:2,...message}));}
   wait(key,timeout=45000){
     this.check();if(this.waiters.has(key))throw Error(t('전송 확인 순서가 잘못되었습니다.'));
     let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});promise.catch(()=>{});
@@ -64,7 +64,7 @@ export class SyncStream{
       file.pending.push(bytes);file.pendingBytes+=bytes.byteLength;file.received+=bytes.byteLength;this.maxPendingBytes=Math.max(this.maxPendingBytes,file.pendingBytes);return;
     }
     if(data.length>32768)throw Error(t('전송 제어 정보가 너무 큽니다.'));const message=JSON.parse(data);
-    if(message?.p!=='HTMLMemo.transfer'||message.v!==2||typeof message.transfer!=='string'||!/^[\w-]{1,80}$/.test(message.transfer))throw Error(t('지원하지 않는 파일 전송 정보입니다.'));
+    if(message?.p!=='LibreMemo.transfer'||message.v!==2||typeof message.transfer!=='string'||!/^[\w-]{1,80}$/.test(message.transfer))throw Error(t('지원하지 않는 파일 전송 정보입니다.'));
     const {transfer,type}=message;
     if(type==='ack'){if(typeof message.key!=='string'||!message.key.startsWith(transfer+':'))throw Error(t('잘못된 전송 확인입니다.'));this.waiters.get(message.key)?.resolve(message);return;}
     if(type==='bundle-start'){

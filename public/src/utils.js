@@ -92,7 +92,7 @@ export function sidebarWidthAction(key,current,{max=640,defaultWidth=300,expande
 // sidebar styles inside a document. Flattening drops color-mix enhancements.
 export function readerSidebarCSS(rules){
   return Array.from(rules,rule=>{
-    if(rule.selectorText)return /\[data-htmlmemo-(?:doc-sidebar-ui|native-sidebar)\]/.test(rule.selectorText)?rule.cssText:'';
+    if(rule.selectorText)return /\[data-librememo-(?:doc-sidebar-ui|native-sidebar)\]/.test(rule.selectorText)?rule.cssText:'';
     if(!rule.cssRules?.length)return '';
     const content=readerSidebarCSS(rule.cssRules),brace=rule.cssText.indexOf('{');
     return content&&brace>=0?rule.cssText.slice(0,brace+1)+content+'}':'';

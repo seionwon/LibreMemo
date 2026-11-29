@@ -2,7 +2,7 @@
 // scripts, frames, stylesheets and remote pictures must never run or be fetched.
 export const PREVIEW_WIDTH=320,PREVIEW_HEIGHT=180,PREVIEW_SOURCE_LIMIT=4*1024*1024;
 const NS='http://www.w3.org/2000/svg';
-const OMIT='script,style,template,title,meta,link,base,noscript,nav,header,footer,aside,button,input,select,textarea,iframe,object,embed,[hidden],[data-htmlmemo-ui],#htmlmemo-annotation-layer';
+const OMIT='script,style,template,title,meta,link,base,noscript,nav,header,footer,aside,button,input,select,textarea,iframe,object,embed,[hidden],[data-librememo-ui],#librememo-annotation-layer';
 const INLINE_IMAGE=/^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|svg\+xml)(?:;[^,]*)?,/i;
 const aborted=signal=>{if(signal?.aborted)throw new DOMException('Preview cancelled','AbortError');};
 function canvas(){const out=document.createElement('canvas');out.width=PREVIEW_WIDTH;out.height=PREVIEW_HEIGHT;return out;}

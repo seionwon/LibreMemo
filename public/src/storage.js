@@ -1,5 +1,5 @@
 import {t} from './i18n.js';
-const DB_NAME = 'HTMLMemo-v1';
+const DB_NAME = 'LibreMemo-v1';
 let database;
 const contentCache=new Map(),contentToken=Symbol('stored-content');
 let cachedTextBytes=0;
@@ -27,7 +27,7 @@ const storageListeners = new Set();
 let storageChannel;
 export function onStorageChange(listener) {
   storageListeners.add(listener);
-  if(!storageChannel&&typeof BroadcastChannel!=='undefined'){storageChannel=new BroadcastChannel('htmlmemo-storage');storageChannel.onmessage=event=>changed(event.data,false);}
+  if(!storageChannel&&typeof BroadcastChannel!=='undefined'){storageChannel=new BroadcastChannel('librememo-storage');storageChannel.onmessage=event=>changed(event.data,false);}
   return () => {storageListeners.delete(listener);if(!storageListeners.size){storageChannel?.close();storageChannel=null;}};
 }
 function changed(id,broadcast=true) { if(broadcast)storageChannel?.postMessage(id);for (const listener of storageListeners) { try { listener(id); } catch { /* A mirror must not undo a committed internal save. */ } } }

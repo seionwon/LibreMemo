@@ -1,12 +1,12 @@
 import {parseHTML,serializeHTML} from './document.js';
 import {t} from './i18n.js';
 
-export const PDF_ARCHIVE_MARKER='<!--HTMLMemo-PDF:1-->';
-const PAYLOAD='<template id="htmlmemo-pdf-source">',END='</template>';
+export const PDF_ARCHIVE_MARKER='<!--LibreMemo-PDF:1-->';
+const PAYLOAD='<template id="librememo-pdf-source">',END='</template>';
 export const isPDFFile=file=>/\.pdf$/i.test(file?.name||'')||/^application\/pdf(?:;|$)/i.test(file?.type||'');
 export const isPDFDocument=metadata=>metadata?.format==='pdf';
 export function pdfShell(title=t('PDF 문서')){
-  const doc=new DOMParser().parseFromString('<!doctype html><html lang="ko"><head><meta charset="utf-8"></head><body data-htmlmemo-anchor="body"><main id="htmlmemo-pdf-pages" data-tts-root></main></body></html>','text/html');
+  const doc=new DOMParser().parseFromString('<!doctype html><html lang="ko"><head><meta charset="utf-8"></head><body data-librememo-anchor="body"><main id="librememo-pdf-pages" data-tts-root></main></body></html>','text/html');
   doc.title=title;return '<!doctype html>'+doc.documentElement.outerHTML;
 }
 export function preparePDF(source,{title=t('PDF 문서'),metadata,freshAnnotations=false}={}){

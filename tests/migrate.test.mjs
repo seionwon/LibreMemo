@@ -205,8 +205,8 @@ test('user-edited outline titles migrate to a new edition across both packed boo
   assert.deepEqual(bookMoved.outlineReport.deleted.map(e=>e.id),['oe-gone']);
 
   // Ordinary HTML document where a new chapter is inserted before existing headings and one heading is slightly reworded.
-  const oldPage=documentFor('<html><body><h1 data-htmlmemo-anchor="n1">1. 설치 안내</h1><p>설치 방법</p><h2 data-htmlmemo-anchor="n2">1.1 필수 환경 설정</h2><p>환경 설정</p></body></html>');
-  const nextPage=documentFor('<html><body><h1 data-htmlmemo-anchor="n1">0. 들어가며</h1><p>새 머리말</p><h1 data-htmlmemo-anchor="n3">1. 설치 안내</h1><p>설치 방법</p><h2 data-htmlmemo-anchor="n5">1.1 필수 개발 환경 설정</h2><p>환경 설정</p></body></html>');
+  const oldPage=documentFor('<html><body><h1 data-librememo-anchor="n1">1. 설치 안내</h1><p>설치 방법</p><h2 data-librememo-anchor="n2">1.1 필수 환경 설정</h2><p>환경 설정</p></body></html>');
+  const nextPage=documentFor('<html><body><h1 data-librememo-anchor="n1">0. 들어가며</h1><p>새 머리말</p><h1 data-librememo-anchor="n3">1. 설치 안내</h1><p>설치 방법</p><h2 data-librememo-anchor="n5">1.1 필수 개발 환경 설정</h2><p>환경 설정</p></body></html>');
   const pageEdits=[
     {id:'h-1',title:'1. 빠른 설치 가이드',originalTitle:'1. 설치 안내',sourceKind:'heading',index:0,level:1,anchor:'n1'},
     {id:'h-2',title:'1.1 내 컴퓨터 환경 맞추기',originalTitle:'1.1 필수 환경 설정',sourceKind:'heading',index:1,level:2,anchor:'n2'},

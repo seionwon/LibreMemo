@@ -66,7 +66,7 @@ function pointInBlock(doc,index,top,left) {
   const range=doc.createRange();if(!range.setStart||!range.getBoundingClientRect)return null;
   let best=null;
   for(const {node} of index.nodes){
-    if(!node.textContent.trim()||node.parentElement?.closest('nav,header,footer,[hidden],[aria-hidden="true"],[data-htmlmemo-ui]'))continue;
+    if(!node.textContent.trim()||node.parentElement?.closest('nav,header,footer,[hidden],[aria-hidden="true"],[data-librememo-ui]'))continue;
     range.selectNodeContents(node);const bounds=range.getBoundingClientRect();if(!bounds.height||!bounds.width)continue;
     const distance=bounds.top>top?bounds.top-top:bounds.bottom<=top?top-bounds.bottom+1:0;
     if(best&&distance>best.distance)continue;

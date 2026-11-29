@@ -49,8 +49,8 @@ test('full cache storage cannot block a preview, and empty files are checked onl
 test('inert previews omit navigation, scripts, hidden content and annotation UI without duplicating the document title',()=>{
  const previous=globalThis.document;globalThis.document=new DOMParser().parseFromString('<html><body></body></html>','text/html');
  try{
-  const root=previewContent('<html><head><title>metadata title</title><script>window.previewBad=true</script><link rel="stylesheet" href="https://bad.test/style"></head><body><nav>navigation</nav><h1>실제 제목</h1><p>한국어 본문입니다.</p><div>일반 div 본문</div><p hidden>hidden</p><p style="display:none">secret</p><div data-htmlmemo-ui>도구 메뉴</div><svg id="htmlmemo-annotation-layer"><text>주석</text></svg><iframe src="https://bad.test/frame"></iframe></body></html>');
-  assert.deepEqual(previewText(root),{title:'실제 제목',body:'한국어 본문입니다. 일반 div 본문'});assert.equal(root.querySelector('script,link,iframe,[hidden],[data-htmlmemo-ui]'),null);assert.equal(globalThis.previewBad,undefined);
+  const root=previewContent('<html><head><title>metadata title</title><script>window.previewBad=true</script><link rel="stylesheet" href="https://bad.test/style"></head><body><nav>navigation</nav><h1>실제 제목</h1><p>한국어 본문입니다.</p><div>일반 div 본문</div><p hidden>hidden</p><p style="display:none">secret</p><div data-librememo-ui>도구 메뉴</div><svg id="librememo-annotation-layer"><text>주석</text></svg><iframe src="https://bad.test/frame"></iframe></body></html>');
+  assert.deepEqual(previewText(root),{title:'실제 제목',body:'한국어 본문입니다. 일반 div 본문'});assert.equal(root.querySelector('script,link,iframe,[hidden],[data-librememo-ui]'),null);assert.equal(globalThis.previewBad,undefined);
   const bounded=previewContent('<p>앞부분</p>'+('x'.repeat(PREVIEW_SOURCE_LIMIT))+'<p>뒷부분</p>');assert.equal(bounded.querySelectorAll('p').length,1);
  }finally{globalThis.document=previous;}
 });

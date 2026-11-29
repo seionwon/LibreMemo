@@ -21,10 +21,10 @@ const androidUA='Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KH
 const ready='document.querySelector("#status-left")?.textContent.includes("개의 문서")';
 
 test('real Chrome: Pages-only two-finger scrolling cancels ink and annotation drags without changing saved marks',{timeout:180000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-two-finger-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-two-finger-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   const report={cases:[],hardwareMacAndAndroidTested:false,input:'Chrome CDP touch and trackpad-style wheel events in an isolated profile'};
   try{
-    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const {page}=chrome,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const {page}=chrome,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setUserAgentOverride',{userAgent:androidUA,platform:'Android'});
     await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});await page.navigate(url);await page.waitFor(ready);
@@ -44,7 +44,7 @@ test('real Chrome: Pages-only two-finger scrolling cancels ink and annotation dr
       for(let step=1;step<=6;step++)await send('touchMove',[{x:first.x,y:first.y-step*12},{x:second.x,y:second.y-step*12}]);
       await send('touchEnd',[{x:first.x,y:first.y-72}]);
       await send('touchMove',[{x:first.x+15,y:first.y-90}]);await send('touchEnd');
-      await page.waitFor(`${doc}.querySelector('[data-htmlmemo-preview],[data-htmlmemo-drag-source]')===null`);
+      await page.waitFor(`${doc}.querySelector('[data-librememo-preview],[data-librememo-drag-source]')===null`);
     };
     for(const mode of ['static','root','inner']){
       const id='two-finger-'+mode;
@@ -63,7 +63,7 @@ test('real Chrome: Pages-only two-finger scrolling cancels ink and annotation dr
       const saved=await snapshot(id),before=await scroll();await pan(p,{preview:true});
       await page.waitFor(`(()=>{const d=${doc};return Math.max(d.scrollingElement.scrollTop,d.querySelector('main').scrollTop,${viewport}.scrollTop)>50;})()`);const after=await scroll();assert.equal(await snapshot(id),saved,'scrolling must not commit unfinished ink');
       await tool('select');await reset();
-      const markPoint=()=>page.evaluate(`(()=>{const f=${frame},d=f.contentDocument,n=d.querySelector('[data-htmlmemo-hit]'),r=n.getBoundingClientRect(),b=f.getBoundingClientRect(),s=b.width/f.offsetWidth;return {x:b.left+(r.left+r.width/2)*s,y:b.top+(r.top+r.height/2)*s};})()`);
+      const markPoint=()=>page.evaluate(`(()=>{const f=${frame},d=f.contentDocument,n=d.querySelector('[data-librememo-hit]'),r=n.getBoundingClientRect(),b=f.getBoundingClientRect(),s=b.width/f.offsetWidth;return {x:b.left+(r.left+r.width/2)*s,y:b.top+(r.top+r.height/2)*s};})()`);
       p=await markPoint();await pan(p,{preview:true});assert.equal(await snapshot(id),saved,'a second finger cancels the annotation move');
       const movedScroll=await scroll();assert.ok(Math.max(...Object.values(movedScroll))>50);assert.equal(await page.evaluate('document.querySelector("#dialog").open'),false);
       await tool('eraser');await reset();p=await markPoint();await pan(p);assert.equal(await snapshot(id),saved,'two-finger scrolling cannot erase the initial mark');
@@ -98,7 +98,7 @@ async function pausedSetup(page){
 }
 
 test('real Chrome: cold startup waits for a streamed document before binding UI',{timeout:60000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-cold-shell-'));await cp(join(root,'public'),folder,{recursive:true});
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-cold-shell-'));await cp(join(root,'public'),folder,{recursive:true});
   const staticServer=createServer(folder),html=await readFile(join(folder,'index.html'),'utf8');let pending,releaseTimer,chrome;
   const early=html.replace('<script type="module" src="./src/app.js"></script>',`<script>import('./src/app.js').then(()=>{window.entryReadyState=document.readyState;return fetch('./release-shell')})</script>`),split=early.indexOf('<body>');
   const server=createHTTPServer((request,response)=>{
@@ -143,12 +143,12 @@ test('real Chrome: Pages-only empty library waits for folder permission and rest
       }});
       Object.defineProperty(proto,'requestPermission',{configurable:true,value:async function(options){return this.name===folderName?(sessionStorage.getItem('fixture-deny-library-permission')==='1'?'denied':'granted'):request.call(this,options);}});
       proto.getFileHandle=async function(name,options){
-        if(this.name===folderName&&name==='HTMLMemo-library.json'&&window.holdLibraryManifest){window.holdLibraryManifest=false;await new Promise(resolve=>window.releaseLibraryManifest=resolve);}
+        if(this.name===folderName&&name==='LibreMemo-library.json'&&window.holdLibraryManifest){window.holdLibraryManifest=false;await new Promise(resolve=>window.releaseLibraryManifest=resolve);}
         return get.call(this,name,options);
       };
       window.showDirectoryPicker=async()=> (await navigator.storage.getDirectory()).getDirectoryHandle(folderName,{create:true});
     })()`});
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const hidden=async label=>{assert.equal(await page.evaluate('document.querySelector("#empty-library").hidden'),true,label);assert.deepEqual(await page.evaluate('window.libraryHintViolations'),[],label);report.checks.push(label);};
     report.phase='first run and cancellation';await page.navigate(url);await page.waitFor('!!document.querySelector("#create-storage-folder")',45000);await hidden('First run does not show an empty-library claim');
     await page.click('#cancel-folder-setup');await pausedSetup(page);await hidden('Canceling folder setup keeps the hint hidden');await page.click('#folder-setup-resume');
@@ -164,11 +164,11 @@ test('real Chrome: Pages-only empty library waits for folder permission and rest
       const {parseHTML}=await import('./src/document.js'),{putDocumentRevision}=await import('./src/storage.js'),p=parseHTML('<html><head><title>폴더에서 복원할 문서</title></head><body><p>Keep this original document.</p></body></html>');
       await putDocumentRevision({id:'startup-restored-book',title:p.metadata.title,name:'saved-book.html',created:1000,modified:2000,html:p.html,metadata:p.metadata});
     })()`);
-    await page.waitFor(`(async()=>{if(!(${saved}))return false;const folder=await(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)});return JSON.parse(await(await(await folder.getFileHandle('HTMLMemo-library.json')).getFile()).text()).documents.length===1;})()`);
+    await page.waitFor(`(async()=>{if(!(${saved}))return false;const folder=await(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)});return JSON.parse(await(await(await folder.getFileHandle('LibreMemo-library.json')).getFile()).text()).documents.length===1;})()`);
     // Remove only this isolated fixture's browser cache, preserving its real folder.
     // Raw IDB writes intentionally avoid emitting an autosave deletion to that folder.
     await page.evaluate(`(async()=>{
-      const folder=await(await import('./src/storage.js')).getSetting('folder'),db=await new Promise((resolve,reject)=>{const r=indexedDB.open('HTMLMemo-v1');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+      const folder=await(await import('./src/storage.js')).getSetting('folder'),db=await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
       await new Promise((resolve,reject)=>{const tx=db.transaction([...db.objectStoreNames],'readwrite');for(const name of db.objectStoreNames)tx.objectStore(name).clear();tx.objectStore('settings').put(folder,'folder');tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
       sessionStorage.setItem('fixture-expect-library-document','1');sessionStorage.setItem('fixture-hold-library-manifest','1');
     })()`);
@@ -183,11 +183,11 @@ test('real Chrome: Pages-only empty library waits for folder permission and rest
 });
 
 test('real Chrome: Pages-only Android first-run folder welcome is error-free and fits phone screens',{timeout:90000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-android-welcome-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-android-welcome-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   const report={simulation:'Android user agent and touch viewports in dedicated desktop Chrome; an explicit folder picker stub and a null optional launchQueue',layouts:[]};
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome({firstRun:true});const {page}=chrome;await phone(page);
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;await page.navigate(url);await page.waitFor(ready,45000);await page.waitFor('document.querySelector("[data-folder-welcome]")',45000);
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;await page.navigate(url);await page.waitFor(ready,45000);await page.waitFor('document.querySelector("[data-folder-welcome]")',45000);
     await page.evaluate('navigator.serviceWorker.ready.then(()=>true)');
     assert.equal(await page.evaluate('window.phonePickerCalls'),0,'opening the app does not prompt for a folder');
     assert.equal(await page.evaluate('document.querySelector("#toast.error:not([hidden])")'),null,'no raw startup error after offline preparation');
@@ -221,7 +221,7 @@ test('real Chrome: Pages-only Android first-run folder welcome is error-free and
 });
 
 test('real Chrome: Pages-only Android saved folder resumes across launches without repeating first setup',{timeout:120000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-phone-folder-resume-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-phone-folder-resume-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   const report={simulation:'Android user agent and touch viewports in desktop Chrome; controlled permission states on a real OPFS directory stored in IndexedDB',hardwareAndroidTested:false,externalPermissionDialogTested:false,layouts:[],reopens:0};
   const folderName='Phone resume storage',grantKey='test-phone-folder-grant',denyKey='test-phone-folder-deny';
   try{
@@ -237,15 +237,15 @@ test('real Chrome: Pages-only Android saved folder resumes across launches witho
         localStorage.setItem(${JSON.stringify(grantKey)},'granted');return 'granted';
       }});
     })()`});
-    const url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;await page.navigate(url);await page.waitFor('document.querySelector("#create-storage-folder")',45000);
+    const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;await page.navigate(url);await page.waitFor('document.querySelector("#create-storage-folder")',45000);
     assert.equal(await page.evaluate('!!document.querySelector("[data-folder-resume]")'),false);
     await page.evaluate(`window.showDirectoryPicker=async()=>{window.phonePickerCalls++;localStorage.setItem(${JSON.stringify(grantKey)},'granted');return(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)},{create:true});}`);
     await page.click('#select-storage-folder');await page.waitFor('document.documentElement.dataset.storageSetup==="ready"');
     assert.equal(await page.evaluate('window.phonePickerCalls'),1);assert.equal(await page.evaluate('window.folderResumeRequests'),0);
     await page.evaluate(`(async()=>{const {parseHTML}=await import('./src/document.js'),{putDocumentRevision}=await import('./src/storage.js'),p=parseHTML('<html><head><title>Phone kept book</title></head><body><p>Original phone document.</p></body></html>');p.metadata.annotations=[{id:'phone-kept-note',type:'note',anchor:'body',points:[{x:.1,y:.2}],text:'Keep this note',color:'#334155',width:3,opacity:1}];p.metadata.bookmarks=[{id:'phone-kept-mark',title:'Keep this place',top:120,left:0}];await putDocumentRevision({id:'phone-kept-book',title:p.metadata.title,name:'received-phone-book.html',created:1000,modified:2000,html:p.html,metadata:p.metadata});})()`);
     const saved=`document.querySelector('#data-folder-status').textContent==='폴더 저장 완료'`;
-    const manifest=()=>page.evaluate(`(async()=>{const d=await(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)});return(await(await d.getFileHandle('HTMLMemo-library.json')).getFile()).text();})()`);
-    await page.waitFor(`(async()=>{if(!(${saved}))return false;const d=await(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)});return JSON.parse(await(await(await d.getFileHandle('HTMLMemo-library.json')).getFile()).text()).documents.some(r=>r.id==='phone-kept-book');})()`);
+    const manifest=()=>page.evaluate(`(async()=>{const d=await(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)});return(await(await d.getFileHandle('LibreMemo-library.json')).getFile()).text();})()`);
+    await page.waitFor(`(async()=>{if(!(${saved}))return false;const d=await(await navigator.storage.getDirectory()).getDirectoryHandle(${JSON.stringify(folderName)});return JSON.parse(await(await(await d.getFileHandle('LibreMemo-library.json')).getFile()).text()).documents.some(r=>r.id==='phone-kept-book');})()`);
     const state=()=>page.evaluate(`(async()=>{const s=await import('./src/storage.js'),r=await s.getDocument('phone-kept-book');return {id:r.id,html:r.html,metadata:r.metadata,revisions:(await s.listRevisions(r.id)).length,documents:(await s.listDocuments({includeTrashed:true})).map(d=>d.id).sort()};})()`),before=await state(),diskBefore=await manifest();
     await page.evaluate(`localStorage.setItem(${JSON.stringify(grantKey)},'prompt')`);await page.navigate(url);await page.waitFor('document.querySelector("[data-folder-resume]")');
     assert.equal(await page.evaluate('document.querySelector("#folder-reconnect h1").textContent'),'이어서 사용하기');assert.equal(await page.evaluate('document.querySelector("#dialog").open'),false);assert.equal(await page.evaluate('document.querySelector("#folder-reconnect details").open'),false);assert.equal(await page.evaluate('document.querySelector("#resume-data-folder").textContent'),'계속');report.noRepeatedModal=true;
@@ -284,7 +284,7 @@ test('real Chrome: Pages-only Android saved folder resumes across launches witho
 test('real Chrome: Pages-only touch and pen text marking highlights and underlines with scrolling and durable quotes',{timeout:180000},async()=>{
  await prepareAssets();const server=createServer();let chrome,desktop;const report={cases:[],desktopCases:[],progress:[],hardwareAndroidTested:false,input:'Trusted Chrome CDP touch and pen events with an Android user agent; actual caret hit-testing, DOM selection and saved annotations'};
  try{
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const {page}=chrome,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const {page}=chrome,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
   await page.send('Emulation.setUserAgentOverride',{userAgent:androidUA,platform:'Android'});await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});await page.navigate(url);await page.waitFor(ready);
   // A phone and a Mac use independent browser profiles. Do not switch an active
   // mobile touch-emulation session into a desktop native-selection session.
@@ -317,14 +317,14 @@ test('real Chrome: Pages-only touch and pen text marking highlights and underlin
    await reset();const a=await point('single',7),b=await point('single',16),beforeCancel=await saved(id);await touch('touchStart',[a]);await touch('touchMove',[b]);await touch('touchCancel');assert.deepEqual(await saved(id),beforeCancel);
    await touch('touchStart',[a]);await touch('touchMove',[b]);await touch('touchStart',[b,{x:b.x+45,y:b.y}]);for(let i=1;i<=5;i++)await touch('touchMove',[{x:b.x,y:b.y-i*12},{x:b.x+45,y:b.y-i*12}]);await touch('touchEnd',[{x:b.x,y:b.y-60}]);await touch('touchEnd');
    assert.deepEqual(await saved(id),beforeCancel);assert.ok(await page.evaluate(`Math.max(${doc}.scrollingElement.scrollTop,${doc}.querySelector('main').scrollTop,${viewport}.scrollTop)>30`));
-   await reset();await tool('select');assert.equal(await page.evaluate(`${doc}.documentElement.hasAttribute('data-htmlmemo-text-marking')`),false);await page.send('Input.synthesizeScrollGesture',{x:200,y:430,yDistance:-60,speed:180,preventFling:true,gestureSourceType:'touch'});assert.deepEqual(await saved(id),beforeCancel);
+   await reset();await tool('select');assert.equal(await page.evaluate(`${doc}.documentElement.hasAttribute('data-librememo-text-marking')`),false);await page.send('Input.synthesizeScrollGesture',{x:200,y:430,yDistance:-60,speed:180,preventFling:true,gestureSourceType:'touch'});assert.deepEqual(await saved(id),beforeCancel);
    const types=await page.evaluate(`${doc}.defaultView.phoneInputTypes`);assert.ok(types.includes('touch'));assert.ok(types.includes('pen'));await page.waitFor(settled);const durable=await saved(id);
    const original=await page.evaluate(`(async()=>{const r=await(await import('./src/storage.js')).getDocument(${JSON.stringify(id)});return {html:r.html,nativeScroll:r.nativeScroll,title:r.title,name:r.name,metadata:{...r.metadata,annotations:[],bookmarks:[],view:{zoom:1,autoFit:false,scrollTop:0,scrollLeft:0}}};})()`),desktopId='desktop-text-'+mode,mouse=desktop.page;await mouse.evaluate('window.desktopTextDocumentId='+JSON.stringify(desktopId));
    await mouse.evaluate(`(async()=>{await(await import('./src/storage.js')).putDocumentRevision({...${JSON.stringify(original)},id:${JSON.stringify(desktopId)},created:Date.now(),modified:Date.now()});document.querySelector('#library-tab').click();})()`);await mouse.waitFor('!!document.querySelector("[data-open='+desktopId+']")');await mouse.click('[data-open='+desktopId+']');await mouse.waitFor(settled);if(await mouse.evaluate('!document.querySelector("#sidebar").hidden'))await mouse.click('#close-sidebar');
    await mouse.evaluate(`${doc}.defaultView.desktopMouseTypes=[];${doc}.addEventListener('pointerdown',e=>${doc}.defaultView.desktopMouseTypes.push(e.pointerType),true)`);await tool('underline',mouse);await reset(mouse);const mouseStart=await point('single',7,mouse,.1),mouseEnd=await point('single',16,mouse,.9);assert.ok(mouseStart.y>=0&&mouseEnd.y>=0&&mouseStart.y<900&&mouseEnd.y<900,'Desktop text must be visible before the mouse drag');await drag('mouse',mouseStart,mouseEnd,mouse);
    await mouse.waitFor(`(async()=>(await(await import('./src/storage.js')).getDocument(${JSON.stringify(desktopId)})).metadata.annotations.length===1)()`);const desktopMark=(await saved(desktopId,mouse))[0];assert.equal(desktopMark.type,'underline');assert.equal(desktopMark.textAnchor.quote,'highlights');assert.ok((await mouse.evaluate(`${doc}.defaultView.desktopMouseTypes`)).includes('mouse'));report.desktopCases.push({mode,nativeMouseSelection:true,exactQuote:desktopMark.textAnchor.quote});await mouse.waitFor(settled);await mouse.click('.tab.document.active .tab-close');await mouse.waitFor('!document.querySelector(".tab.document")');
    await reset();await writeFile(join(root,`test-results/pages-only-touch-text-${mode}-390.png`),await page.screenshot());
-   await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('[data-open='+id+']');await page.waitFor(settled);assert.deepEqual(await saved(id),durable);assert.ok(await page.evaluate(`${doc}.querySelectorAll('[data-htmlmemo-mark]').length>0`));
+   await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');await page.click('[data-open='+id+']');await page.waitFor(settled);assert.deepEqual(await saved(id),durable);assert.ok(await page.evaluate(`${doc}.querySelectorAll('[data-librememo-mark]').length>0`));
    report.cases.push({mode,types:[...new Set(types)],annotations:durable.length,exactQuotes:true,cancelledGesturePreserved:true,twoFingerScroll:true,desktopProfileVerified:true,reopened:true});await page.click('.tab.document.active .tab-close');await page.waitFor('!document.querySelector(".tab.document")');
   }
   assert.deepEqual(chrome.errors,[]);assert.deepEqual(desktop.errors,[]);report.status='pass';
@@ -333,14 +333,14 @@ test('real Chrome: Pages-only touch and pen text marking highlights and underlin
 });
 
 test('real Chrome: Pages-only low-resolution screens keep controls reachable and the toolbar scrolls by touch',{timeout:240000},async()=>{
-  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'htmlmemo-small-screen-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
+  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-small-screen-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   const report={hardwarePhoneTested:false,method:'Real isolated Chrome with Android user agent, viewport resizing and CDP touch input',layouts:[]};
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const {page}=chrome;
     await page.send('Emulation.setUserAgentOverride',{userAgent:androidUA,platform:'Android'});
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
     await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:480,deviceScaleFactor:1,mobile:true});
-    await page.navigate(process.env.HTMLMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`);await page.waitFor(ready);
+    await page.navigate(process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`);await page.waitFor(ready);
     await mkdir(join(root,'test-results'),{recursive:true});
     for(const [width,height] of [[240,480],[280,560],[320,480],[360,640],[568,280],[320,240]]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
@@ -370,7 +370,7 @@ test('real Chrome: Pages-only low-resolution screens keep controls reachable and
     await page.waitFor(`(()=>{const p=document.querySelector('#tool-popover'),r=p.getBoundingClientRect();return !p.hidden&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})()`);
     assert.equal(await page.evaluate('document.activeElement.id'),'color-hex');
     report.openPaletteSurvivesViewportChange=true;await page.click('[data-popover-close]');
-    await page.click('.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]');
+    await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
     await page.evaluate(`const b=document.querySelector('.mstts-player');b.style.left=(innerWidth-b.offsetWidth-4)+'px';b.style.top='110px';b.style.bottom='auto';`);
     await page.click('[data-tts-gear]');
     const panel=await page.evaluate(`(()=>{const p=document.querySelector('.mstts-panel');return {rect:p.getBoundingClientRect().toJSON(),scrollHeight:p.scrollHeight,height:p.clientHeight};})()`);

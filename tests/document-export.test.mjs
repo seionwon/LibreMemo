@@ -30,11 +30,11 @@ function htmlReader(sourceHTML,{annotations=[],bookmarks=[],outlineEdits=[],yout
   const p=doc.querySelector('p');
   if(p&&annotations.length){
     const mark=doc.createElement('span');
-    mark.setAttribute('data-htmlmemo-mark','');
-    mark.setAttribute('data-htmlmemo-id',annotations[0].id);
+    mark.setAttribute('data-librememo-mark','');
+    mark.setAttribute('data-librememo-id',annotations[0].id);
     mark.textContent=p.textContent;
     p.textContent='';p.append(mark);
-    const layer=doc.createElement('svg');layer.id='htmlmemo-annotation-layer';doc.body.append(layer);
+    const layer=doc.createElement('svg');layer.id='librememo-annotation-layer';doc.body.append(layer);
   }
   return {
     doc,
@@ -83,7 +83,7 @@ test('HTML three-mode export: with-source keeps marks, annotations-only is reada
 
   const withSource=await documentExportBlob('with-source-html',reader,stored);
   const withSourceText=await withSource.text();
-  assert.match(withSourceText,/id="htmlmemo-data"/);
+  assert.match(withSourceText,/id="librememo-data"/);
   assert.match(withSourceText,/중요한 메모/);
 
   const notesBlob=await documentExportBlob('annotations-only-html',reader,stored);
@@ -110,21 +110,21 @@ test('HTML three-mode export: with-source keeps marks, annotations-only is reada
   const sourceOnly=await documentExportBlob('source-only-html',reader,stored);
   const sourceOnlyText=await sourceOnly.text();
   assert.equal(sourceOnlyText,rawHTML);
-  assert.doesNotMatch(sourceOnlyText,/htmlmemo-data|htmlmemo-annotation-layer|중요한 메모|다시 읽을 부분/);
+  assert.doesNotMatch(sourceOnlyText,/librememo-data|librememo-annotation-layer|중요한 메모|다시 읽을 부분/);
 
   // Source-only on an already-annotated HTML strips all marks & metadata.
   const annotatedOriginal=new File([withSourceText],'이미주석.html',{type:'text/html'});
   const cleanedBlob=await documentExportBlob('source-only-html',reader,{name:'이미주석.html',originalFile:annotatedOriginal,html:withSourceText});
   const cleanedText=await cleanedBlob.text();
-  assert.doesNotMatch(cleanedText,/id="htmlmemo-data"|data-htmlmemo-mark|htmlmemo-annotation-layer|data-htmlmemo-anchor|중요한 메모/);
+  assert.doesNotMatch(cleanedText,/id="librememo-data"|data-librememo-mark|librememo-annotation-layer|data-librememo-anchor|중요한 메모/);
   assert.match(cleanedText,/첫 문장 입니다\./);
 });
 
-test('packed book source-only export strips #htmlmemo-data while preserving all book bytes',async()=>{
-  const bookHTML='<!doctype html><html><head><title>책</title><script type="application/json" id="book-manifest">{"format":"book-html-v1","volumes":[{"sections":["s1"]}]}</script><script type="application/json" id="htmlmemo-data">{"version":1,"annotations":[]}</script></head><body><script id="book-volume-0" type="application/octet-stream">PAYLOAD</script></body></html>';
+test('packed book source-only export strips #librememo-data while preserving all book bytes',async()=>{
+  const bookHTML='<!doctype html><html><head><title>책</title><script type="application/json" id="book-manifest">{"format":"book-html-v1","volumes":[{"sections":["s1"]}]}</script><script type="application/json" id="librememo-data">{"version":1,"annotations":[]}</script></head><body><script id="book-volume-0" type="application/octet-stream">PAYLOAD</script></body></html>';
   const clean=await serializeBookSource(new Blob([bookHTML],{type:'text/html'}),null);
   const text=await clean.text();
-  assert.doesNotMatch(text,/htmlmemo-data/);
+  assert.doesNotMatch(text,/librememo-data/);
   assert.match(text,/book-manifest/);
   assert.match(text,/PAYLOAD/);
 });
@@ -149,7 +149,7 @@ test('PDF source-only exports exact original PDF bytes and clean re-importable H
   // Source-only HTML has PDF archive marker, zero annotations/bookmarks, no writer bundle, and restores identical PDF bytes.
   const htmlOut=await documentExportBlob('source-only-html',pdfReader,stored);
   const htmlOutText=await htmlOut.text();
-  assert.ok(htmlOutText.startsWith('<!--HTMLMemo-PDF:1-->'));
+  assert.ok(htmlOutText.startsWith('<!--LibreMemo-PDF:1-->'));
   assert.ok(!htmlOutText.includes('librememo-pdf-writer'));
   const restored=await readLocalHTML(new File([htmlOut],'원문.html',{type:'text/html'}));
   assert.deepEqual(Buffer.from(await restored.snapshot.pdf.arrayBuffer()),raw);

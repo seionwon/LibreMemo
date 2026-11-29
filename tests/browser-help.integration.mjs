@@ -8,7 +8,7 @@ import {HELP_TOPICS} from '../public/src/help-content.js';
 
 async function setup(){
  await prepareAssets();const server=createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- const browser=await launchChrome(),page=browser.page,url=process.env.HTMLMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port;
+ const browser=await launchChrome(),page=browser.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port;
  await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);
  await page.evaluate(`(async()=>{const s=await import('./src/storage.js');await s.putDocumentRevision({id:'help-preserved',title:'도움말 뒤에도 남는 문서',name:'kept.html',html:'<h1>Kept document</h1><p>Safe content</p>',created:1000,modified:2000,metadata:{version:1,title:'Kept document',source:'',viewport:{width:1000,height:800},view:{scrollTop:0},annotations:[{id:'keep-note',type:'note',anchor:'body',points:[{x:20,y:20}],text:'보존할 메모',color:'#556677',width:2,opacity:1}],bookmarks:[{id:'keep-bookmark',title:'중요한 북마크',top:12,left:0}],execution:{allowScripts:false}}});})()`);
  await page.waitFor('document.querySelector("#data-folder-status").textContent==="폴더 저장 완료"');

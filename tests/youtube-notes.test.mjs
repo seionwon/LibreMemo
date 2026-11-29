@@ -29,16 +29,16 @@ test('readable HTML keeps safe clickable scene notes without changing reimported
   const raw=youtubeDocumentHTML('장면',{text:'1\n00:00:01,000 --> 00:00:05,000\nOriginal subtitle\n',format:'srt'}),parsed=parseHTML(raw),doc=new DOMParser().parseFromString(parsed.html,'text/html'),before=textIndex(doc).text;
   parsed.metadata.youtube={videoId:id};parsed.metadata.annotations=[makeVideoNote(id,83,'<script>alert(1)</script>\n둘째 줄'),makeVideoNote(id,3,'앞 장면')];
   const html=serializeHTML(doc,parsed.metadata),exported=new DOMParser().parseFromString(html,'text/html');
-  assert.equal(exported.querySelectorAll('[data-htmlmemo-video-notes] li').length,2);assert.equal(exported.querySelector('[data-htmlmemo-video-notes] a').href,'https://www.youtube.com/watch?v='+id+'&t=3s');assert.equal(exported.querySelector('[data-htmlmemo-video-notes] script'),null);
+  assert.equal(exported.querySelectorAll('[data-librememo-video-notes] li').length,2);assert.equal(exported.querySelector('[data-librememo-video-notes] a').href,'https://www.youtube.com/watch?v='+id+'&t=3s');assert.equal(exported.querySelector('[data-librememo-video-notes] script'),null);
   const again=parseHTML(html),clean=new DOMParser().parseFromString(again.html,'text/html');
-  assert.deepEqual(again.metadata.annotations,parsed.metadata.annotations);assert.equal(textIndex(clean).text,before);assert.equal(clean.querySelector('[data-htmlmemo-video-notes]'),null);
-  assert.equal(new DOMParser().parseFromString(serializeHTML(exported,again.metadata),'text/html').querySelectorAll('[data-htmlmemo-video-notes]').length,1,'repeated export does not duplicate the list');
+  assert.deepEqual(again.metadata.annotations,parsed.metadata.annotations);assert.equal(textIndex(clean).text,before);assert.equal(clean.querySelector('[data-librememo-video-notes]'),null);
+  assert.equal(new DOMParser().parseFromString(serializeHTML(exported,again.metadata),'text/html').querySelectorAll('[data-librememo-video-notes]').length,1,'repeated export does not duplicate the list');
 });
 
 test('scene rendering is time-ordered and escapes notes, with explicit play, edit and delete controls',()=>{
   const a=makeVideoNote(id,83,'<img src=x onerror=alert(1)>'),b=makeVideoNote(id,0,'처음'),metadata={annotations:[a,b]};
   assert.deepEqual(videoNotes(metadata).map(n=>n.id),[b.id,a.id]);const doc=new DOMParser().parseFromString(videoNotesHTML(metadata,{interactive:true}),'text/html');
-  assert.equal(doc.querySelectorAll('[data-scene-play]').length,2);assert.equal(doc.querySelectorAll('[data-scene-edit]').length,2);assert.equal(doc.querySelectorAll('[data-scene-delete]').length,2);assert.equal(doc.querySelector('img'),null);assert.ok(doc.querySelector('.youtube-notes[data-htmlmemo-ui]'));
+  assert.equal(doc.querySelectorAll('[data-scene-play]').length,2);assert.equal(doc.querySelectorAll('[data-scene-edit]').length,2);assert.equal(doc.querySelectorAll('[data-scene-delete]').length,2);assert.equal(doc.querySelector('img'),null);assert.ok(doc.querySelector('.youtube-notes[data-librememo-ui]'));
 });
 
 test('a portable archive keeps the player identity and time notes, including when captions are replaced',async()=>{
@@ -83,7 +83,7 @@ test('live scene controls survive annotation redraws and become a single static 
   const menu=doc.querySelector('[data-scene-menu]');
   assert.ok(menu);
   for(const control of pane.notes.querySelectorAll('summary,button')){
-    assert.equal(control.closest('[data-htmlmemo-preview]'),null,'reader preview overlays ignore pointer input');
+    assert.equal(control.closest('[data-librememo-preview]'),null,'reader preview overlays ignore pointer input');
   }
   cleanAnnotations(doc);
   assert.equal(doc.querySelector('[data-scene-menu]'),menu,'an annotation redraw retains the live menu and focus');
@@ -92,8 +92,8 @@ test('live scene controls survive annotation redraws and become a single static 
 
   const exported=new DOMParser().parseFromString(serializeHTML(doc,parsed.metadata),'text/html');
   assert.equal(exported.querySelectorAll('.youtube-notes').length,1);
-  assert.equal(exported.querySelector('[data-scene-menu],[data-scene-loop],[data-htmlmemo-ui="video-notes"]'),null);
-  assert.equal(exported.querySelector('[data-htmlmemo-video-notes] a').href,'https://www.youtube.com/watch?v='+id+'&t=39s');
+  assert.equal(exported.querySelector('[data-scene-menu],[data-scene-loop],[data-librememo-ui="video-notes"]'),null);
+  assert.equal(exported.querySelector('[data-librememo-video-notes] a').href,'https://www.youtube.com/watch?v='+id+'&t=39s');
   const restored=parseHTML(exported.documentElement.outerHTML);
   const reopened=Object.create(YouTubePane.prototype);
   reopened.reader={metadata:restored.metadata,doc:new DOMParser().parseFromString(restored.html,'text/html')};

@@ -86,7 +86,7 @@ test('parallel identities remain byte-for-byte compatible with serial v1 hashes,
     const raw=file(contents),slice=raw.slice.bind(raw);let active=0,peak=0;
     raw.slice=(start,end)=>({arrayBuffer:async()=>{peak=Math.max(peak,++active);await new Promise(resolve=>setTimeout(resolve,start===0?8:1));const bytes=await slice(start,end).arrayBuffer();active--;return bytes;}});
     const hashes=[];for(let start=0;start<raw.size;start+=1024*1024)hashes.push(new Uint8Array(await crypto.subtle.digest('SHA-256',await slice(start,start+1024*1024).arrayBuffer())));
-    const prefix=new TextEncoder().encode('HTMLMemo local file v1:'+raw.size+':'),joined=new Uint8Array(prefix.length+hashes.length*32);joined.set(prefix);hashes.forEach((hash,index)=>joined.set(hash,prefix.length+index*32));
+    const prefix=new TextEncoder().encode('LibreMemo local file v1:'+raw.size+':'),joined=new Uint8Array(prefix.length+hashes.length*32);joined.set(prefix);hashes.forEach((hash,index)=>joined.set(hash,prefix.length+index*32));
     const expected=Buffer.from(await crypto.subtle.digest('SHA-256',joined)).toString('hex');
     assert.equal((await localFileIdentity(raw)).digest,expected);assert.ok(peak<=4);if(raw.size>4*1024*1024)assert.equal(peak,4);
   }

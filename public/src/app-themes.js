@@ -363,8 +363,8 @@ export const DEFAULT_DESIGN_THEME = Object.freeze({
 });
 
 const FONT_STACKS = Object.freeze({
-  system: 'HTMLMemoSans,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
-  sans: '"LibreMemo Sans",HTMLMemoSans,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif',
+  system: 'LibreMemoSans,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+  sans: '"LibreMemo Sans",LibreMemoSans,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif',
   serif: '"LibreMemo Serif","Iropke Batang","RIDIBatang",Georgia,"AppleMyungjo","Batang",serif',
   rounded: 'ui-rounded,"SF Pro Rounded","Apple SD Gothic Neo","LibreMemo Sans",system-ui,sans-serif',
   mono: 'ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"LibreMemo Sans",monospace',

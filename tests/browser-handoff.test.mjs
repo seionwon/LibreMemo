@@ -21,7 +21,7 @@ function app(){
   active:()=>context.tabs.find(t=>t.id===context.activeId),activate(id){context.activeId=id;for(const t of context.tabs)t.host.hidden=t.id!==id;context.renderTabs();},
   createHost(id){const host=doc.createElement('div');host.id='workspace-'+id;doc.getElementById('workspaces').append(host);return host;},
   folderFile:async()=>null,createDocument:async snapshot=>saved.push(snapshot),webHelpDialog:(tab,message)=>help.push({tab,message}),pasteTextDialog:tab=>pastes.push(tab),
-  readWebPage:async url=>{direct++;return {html:'<p>본문</p>',title:'직접 가져오기',url};},HTMLMemoCapture:{captureDocument:async d=>{captures++;return {html:d.documentElement.outerHTML,title:d.title,url:d.location.href};}}
+  readWebPage:async url=>{direct++;return {html:'<p>본문</p>',title:'직접 가져오기',url};},LibreMemoCapture:{captureDocument:async d=>{captures++;return {html:d.documentElement.outerHTML,title:d.title,url:d.location.href};}}
  });
  vm.runInContext('var tabs=[],activeId="library",tabLayout="",lastWebTab=null,browserTabs=new BrowserTabs(window);'+tabsCode+selectCode+browserCode+saveCode,context);
  return {context,doc,window,saved,help,notices,pastes,opened,get direct(){return direct;},get captures(){return captures;}};
@@ -37,7 +37,7 @@ test('same URL and web tab selection focus an existing browser tab without reloa
  await a.context.openBrowser('https://source.example/first');await a.context.selectTab(tab.id);
  assert.equal(a.opened.length,1);assert.equal(a.opened[0].location.href,'https://source.example/result');assert.equal(a.context.tabs.length,1);
  const link=tab.host.querySelector('[data-open-external]');assert.equal(link.getAttribute('rel'),'noopener noreferrer');
- assert.doesNotMatch(source,/bridgeAvailable|discoverBridge|chrome\.runtime|chromeId|htmlmemo-extension/);
+ assert.doesNotMatch(source,/bridgeAvailable|discoverBridge|chrome\.runtime|chromeId|librememo-extension/);
 });
 test('browser handoff status omits redundant messages and preserves actionable return and blocked guidance',async()=>{
  const a=app(),tab=await a.context.openBrowser('https://source.example/'),status=tab.host.querySelector('[data-web-status]');

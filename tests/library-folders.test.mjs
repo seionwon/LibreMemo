@@ -11,7 +11,7 @@ test('library folders form a rooted, ordered path and include descendants withou
 });
 test('folder names normalize Unicode and reject traversal, control characters, reserved names and duplicates',()=>{
   assert.equal(folderName('  한글  '),'한글');assert.equal(folderName('한글'),'한글');
-  for(const name of ['','.', '..','/tmp','a\\b','a\n','<bad>','HTMLMemo-data','HTMLMemo-library.json','CON','nul.txt','name.','x'.repeat(101)])assert.throws(()=>folderName(name),undefined,name);
+  for(const name of ['','.', '..','/tmp','a\\b','a\n','<bad>','LibreMemo-data','LibreMemo-library.json','CON','nul.txt','name.','x'.repeat(101)])assert.throws(()=>folderName(name),undefined,name);
   assert.throws(()=>validateFolders([{id:'a',parentId:'',name:'Books'},{id:'b',parentId:'',name:'books'}]),/중복/);
   assert.throws(()=>validateFolders([{id:'a',parentId:'missing',name:'책'}]),/상위/);
   assert.throws(()=>validateFolders([{id:'a',parentId:'b',name:'A'},{id:'b',parentId:'a',name:'B'}]),/하위/);

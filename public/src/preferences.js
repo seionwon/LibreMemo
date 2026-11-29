@@ -6,9 +6,9 @@ import {DEFAULT_READING_LAYOUT,normalizeReadingLayout} from './reading-layout.js
 import {DEFAULT_DESIGN_THEME,normalizeDesignTheme} from './app-themes.js';
 import {normalizeUIFonts} from './ui-fonts.js';
 import {normalizeHighlightColorNames} from './highlight-color-names.js';
-export const PREFERENCES_KEY = 'htmlmemo-preferences-v1';
-export const DEFAULT_COLOR_MIGRATION_KEY = 'htmlmemo-default-colors-v2';
-export const SETTINGS_FORMAT = 'HTMLMemo.settings';
+export const PREFERENCES_KEY = 'librememo-preferences-v1';
+export const DEFAULT_COLOR_MIGRATION_KEY = 'librememo-default-colors-v2';
+export const SETTINGS_FORMAT = 'LibreMemo.settings';
 export const PRESET_COLORS = Object.freeze([
   '#edcf67', '#fde047', '#f59e0b', '#f97316', '#da8b55',
   '#ef4444', '#f39da2', '#ec4899', '#d946ef', '#bdace0',
@@ -131,10 +131,10 @@ export function normalizePreferences(value = {}) {
 }
 export function loadPreferences(storage) {
   const saved=storage.getItem(PREFERENCES_KEY);
-  return saved?normalizePreferences(JSON.parse(saved)):normalizePreferences({theme:storage.getItem('htmlmemo-theme')||'light'});
+  return saved?normalizePreferences(JSON.parse(saved)):normalizePreferences({theme:storage.getItem('librememo-theme')||'light'});
 }
 export function storePreferences(value,storage) {
-  const preferences=normalizePreferences(value);storage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));storage.setItem('htmlmemo-theme',preferences.theme);storage.setItem(DEFAULT_COLOR_MIGRATION_KEY,'1');return preferences;
+  const preferences=normalizePreferences(value);storage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));storage.setItem('librememo-theme',preferences.theme);storage.setItem(DEFAULT_COLOR_MIGRATION_KEY,'1');return preferences;
 }
 const LEGACY_DEFAULT_PEN_COLORS = new Set(['#edcf67', '#fde047']);
 const LEGACY_DEFAULT_HIGHLIGHT_COLORS = new Set(['#edcf67', '#fde047', '#f2ff00', '#ffff00', '#fff200', '#ffe600', '#ffd900', '#ffcc00', '#ffea2b']);

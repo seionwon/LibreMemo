@@ -9,7 +9,7 @@ function fixture({available=true,accept=true,offline=false,beforeUpdate=async()=
     constructor(){super();this.state='activated';}
     postMessage(message,ports){
       calls.push(message.type);
-      if(message.type==='HTMLMEMO_UPDATE_INFO')ports[0].postMessage({ok:true,available,currentVersion:'1.0.0',version:'1.0.1',build:'test-new',selected});
+      if(message.type==='LIBREMEMO_UPDATE_INFO')ports[0].postMessage({ok:true,available,currentVersion:'1.0.0',version:'1.0.1',build:'test-new',selected});
       else if(failure)ports[0].postMessage({ok:false,error:failure});
       else{selected=true;if(activate){service.controller=this;service.dispatchEvent(new Event('controllerchange'));}if(!dropApplyReply)ports[0].postMessage({ok:true,...(navigationReady?{navigationReady:true}:{})});}
     }
@@ -23,23 +23,23 @@ function fixture({available=true,accept=true,offline=false,beforeUpdate=async()=
 test('startup checks once; cancel never activates or reloads and another launch offers the update again',async()=>{
   for(let launch=0;launch<2;launch++){
     const f=fixture({accept:false});await Promise.all([f.controller.start(),f.controller.start()]);
-    assert.deepEqual(f.calls,['update','HTMLMEMO_UPDATE_INFO']);assert.equal(f.offers,1);assert.equal(f.reloads,0);assert.equal(f.states.at(-1).state,'deferred');
+    assert.deepEqual(f.calls,['update','LIBREMEMO_UPDATE_INFO']);assert.equal(f.offers,1);assert.equal(f.reloads,0);assert.equal(f.states.at(-1).state,'deferred');
     f.service.dispatchEvent(new Event('controllerchange'));f.service.dispatchEvent(new Event('focus'));f.service.dispatchEvent(new Event('online'));await Promise.resolve();assert.equal(f.offers,1);assert.equal(f.reloads,0);
   }
 });
 test('accept saves first, activates only the proposed release and reloads once after control changes',async()=>{
-  const f=fixture();await f.controller.start();assert.deepEqual(f.calls,['update','HTMLMEMO_UPDATE_INFO','save','HTMLMEMO_UPDATE_APPLY','reload']);assert.equal(f.reloads,1);assert.equal(f.service.controller,f.worker);
+  const f=fixture();await f.controller.start();assert.deepEqual(f.calls,['update','LIBREMEMO_UPDATE_INFO','save','LIBREMEMO_UPDATE_APPLY','reload']);assert.equal(f.reloads,1);assert.equal(f.service.controller,f.worker);
   await f.controller.start();assert.equal(f.reloads,1);assert.equal(f.states.at(-1).state,'reloading');
 });
 test('a failed save leaves the current worker untouched and an explicit retry can finish',async()=>{
   let failed=true;const f=fixture({beforeUpdate:async()=>{if(failed)throw Error('Folder is not writable');}}),old=f.service.controller;
-  await f.controller.start();assert.equal(f.states.at(-1).state,'error');assert.match(f.states.at(-1).error.message,/not writable/);assert.equal(f.service.controller,old);assert.equal(f.reloads,0);assert.ok(!f.calls.includes('HTMLMEMO_UPDATE_APPLY'));
+  await f.controller.start();assert.equal(f.states.at(-1).state,'error');assert.match(f.states.at(-1).error.message,/not writable/);assert.equal(f.service.controller,old);assert.equal(f.reloads,0);assert.ok(!f.calls.includes('LIBREMEMO_UPDATE_APPLY'));
   failed=false;await f.controller.install();assert.equal(f.reloads,1);assert.equal(f.calls.filter(c=>c==='update').length,1);
 });
 test('cancel while saving never applies the update and overlapping install clicks cannot duplicate a reload',async()=>{
   let release;const f=fixture({beforeUpdate:()=>new Promise(resolve=>release=resolve)}),task=f.controller.start();
   while(!release)await new Promise(resolve=>setImmediate(resolve));f.controller.cancel();await f.controller.install();release();await task;
-  assert.equal(f.states.at(-1).state,'deferred');assert.equal(f.reloads,0);assert.equal(f.calls.filter(c=>c==='save').length,1);assert.ok(!f.calls.includes('HTMLMEMO_UPDATE_APPLY'));
+  assert.equal(f.states.at(-1).state,'deferred');assert.equal(f.reloads,0);assert.equal(f.calls.filter(c=>c==='save').length,1);assert.ok(!f.calls.includes('LIBREMEMO_UPDATE_APPLY'));
 });
 test('offline checks may offer an already prepared release, while a current installation is silent',async()=>{
   const offline=fixture({offline:true});await offline.controller.start();assert.equal(offline.reloads,1);
@@ -52,17 +52,17 @@ test('install errors preserve the current app and do not turn unrelated controll
 test('first registration, pending installation and unsupported locations do not produce a false update prompt',async()=>{
   const f=fixture({available:false});f.service.getRegistration=async()=>undefined;f.registration.installing=f.worker;f.worker.state='installing';
   const task=f.controller.start();queueMicrotask(()=>{f.worker.state='installed';f.worker.dispatchEvent(new Event('statechange'));});await task;
-  assert.deepEqual(f.calls,['register','HTMLMEMO_UPDATE_INFO']);assert.equal(f.offers,0);
+  assert.deepEqual(f.calls,['register','LIBREMEMO_UPDATE_INFO']);assert.equal(f.offers,0);
   for(const options of [{navigator:{},location:new URL('https://app.test/')},{navigator:{serviceWorker:f.service},location:new URL('file:///LibreMemo.html')}]){
     const states=[],controller=new UpdateController({...options,onState:s=>states.push(s)});await controller.start();assert.deepEqual(states,['unavailable']);
   }
 });
 test('a durable navigation receipt does not wait for a delayed controller change',async()=>{
- const f=fixture({navigationReady:true,activate:false}),old=f.service.controller;await f.controller.start();assert.equal(f.reloads,1);assert.equal(f.service.controller,old);assert.equal(f.states.at(-1).state,'reloading');assert.deepEqual(f.calls,['update','HTMLMEMO_UPDATE_INFO','save','HTMLMEMO_UPDATE_APPLY','reload']);
+ const f=fixture({navigationReady:true,activate:false}),old=f.service.controller;await f.controller.start();assert.equal(f.reloads,1);assert.equal(f.service.controller,old);assert.equal(f.states.at(-1).state,'reloading');assert.deepEqual(f.calls,['update','LIBREMEMO_UPDATE_INFO','save','LIBREMEMO_UPDATE_APPLY','reload']);
 });
 test('a lost apply reply reloads only when the exact proposed release proves it was selected',async()=>{
- const f=fixture({dropApplyReply:true,activate:false,requestTimeout:50});await f.controller.start();assert.equal(f.reloads,1);assert.equal(f.states.at(-1).state,'reloading');assert.equal(f.calls.filter(v=>v==='HTMLMEMO_UPDATE_INFO').length,2);
- const g=fixture({requestTimeout:50});g.worker.postMessage=(message,ports)=>{g.calls.push(message.type);if(message.type==='HTMLMEMO_UPDATE_INFO')ports[0].postMessage({ok:true,available:true,currentVersion:'1.0.0',version:'1.0.1',build:'test-new',selected:false});};await g.controller.start();assert.equal(g.reloads,0);assert.equal(g.states.at(-1).state,'error');assert.equal(g.states.at(-1).error.applying,true);
+ const f=fixture({dropApplyReply:true,activate:false,requestTimeout:50});await f.controller.start();assert.equal(f.reloads,1);assert.equal(f.states.at(-1).state,'reloading');assert.equal(f.calls.filter(v=>v==='LIBREMEMO_UPDATE_INFO').length,2);
+ const g=fixture({requestTimeout:50});g.worker.postMessage=(message,ports)=>{g.calls.push(message.type);if(message.type==='LIBREMEMO_UPDATE_INFO')ports[0].postMessage({ok:true,available:true,currentVersion:'1.0.0',version:'1.0.1',build:'test-new',selected:false});};await g.controller.start();assert.equal(g.reloads,0);assert.equal(g.states.at(-1).state,'error');assert.equal(g.states.at(-1).error.applying,true);
 });
 test('a replaced worker for the same build is refreshed while a different build is never silently accepted',async()=>{
  for(const same of [true,false]){

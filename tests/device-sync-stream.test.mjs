@@ -15,7 +15,7 @@ class MemoryTemp{
 async function bundle(size=3*1024*1024+37){
  const blob=new Blob([new Uint8Array(size).fill(63)],{type:'text/html'}),identity=await localFileIdentity(blob);
  const record={id:'streamed',title:'조각 전송',name:'streamed.html',created:1000,modified:2000,sourceIdentity:identity,metadata:{version:1,view:{scrollTop:0},viewport:{width:1000,height:800},annotations:[],bookmarks:[]}};
- return {files:new Map([[1,blob]]),manifest:{format:'HTMLMemo.sync',version:2,files:[{id:1,size,mime:'text/html',identity}],documents:[{record,revisions:[],body:1,original:1,sourceType:'file'}],folders:[],settings:null,logs:[]}};
+ return {files:new Map([[1,blob]]),manifest:{format:'LibreMemo.sync',version:2,files:[{id:1,size,mime:'text/html',identity}],documents:[{record,revisions:[],body:1,original:1,sourceType:'file'}],folders:[],settings:null,logs:[]}};
 }
 function pair({corrupt=false,onBundle=async()=>{},dropAck=false,findFiles=null,legacy=false}={}){
  const stores=[],errors=[],frames=[],progress=[],sentProgress=[],committed=[];let left,right,q1=Promise.resolve(),q2=Promise.resolve(),changed=false;

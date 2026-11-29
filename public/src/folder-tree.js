@@ -2,13 +2,13 @@ import {t} from './i18n.js';
 import {validateFolders,indexFolders} from './library-folders.js';
 import {localFileIdentity} from './local-files.js';
 
-export const FOLDER_MARKER='HTMLMemo-folder.json';
-const marker=(library,id)=>({format:'HTMLMemo.folder',version:1,library,id});
+export const FOLDER_MARKER='LibreMemo-folder.json';
+const marker=(library,id)=>({format:'LibreMemo.folder',version:1,library,id});
 async function readMarker(directory) {
   try{const file=await(await directory.getFileHandle(FOLDER_MARKER)).getFile();if(file.size>2048)return null;return JSON.parse(await file.text());}
   catch(error){if(error.name==='NotFoundError'||error instanceof SyntaxError)return null;throw error;}
 }
-const owns=(value,library,id)=>value?.format==='HTMLMemo.folder'&&value.version===1&&value.library===library&&value.id===id;
+const owns=(value,library,id)=>value?.format==='LibreMemo.folder'&&value.version===1&&value.library===library&&value.id===id;
 const pathKey=path=>JSON.stringify(path);
 async function directoryAt(root,path) {let directory=root;for(const name of path)directory=await directory.getDirectoryHandle(name);return directory;}
 function locations(manifest) {

@@ -17,7 +17,7 @@ test('layout CSS reaches only reflowable books, and turning it off keeps the boo
   const css=readingLayoutCss(normalizeReadingLayout({margin:60,width:600,lineHeight:1.8,paragraph:.8,align:'justify',hyphens:true}));
   assert.match(css,/max-width:720px!important/);assert.match(css,/min\(60px,8vw\)/);assert.match(css,/line-height:1\.8!important/);assert.match(css,/text-align:justify/);assert.match(css,/hyphens:auto/);
   assert.match(css,/:not\(\[data-ebook-layout="fixed"\]\)/);assert.match(css,/:not\(\.ebook-comic-page\)/);
-  const off=readingLayoutCss(normalizeReadingLayout({enabled:false}));assert.doesNotMatch(off,/max-width/);assert.match(off,/data-htmlmemo-paged/);
+  const off=readingLayoutCss(normalizeReadingLayout({enabled:false}));assert.doesNotMatch(off,/max-width/);assert.match(off,/data-librememo-paged/);
 });
 test('a page ends above a cut line or at a chapter, and always leaves room to progress',()=>{
   const height=800,limit=height-PAGE_BOTTOM;
@@ -33,12 +33,12 @@ test('page numbers stay in range at both ends of a book',()=>{
   assert.equal(pageNumbers({top:9000,contentHeight:7000,pageHeight:700}).page,10);
 });
 test('a saved layout survives reopening, preferences and export without leaving page state',()=>{
-  const parsed=parseHTML('<!doctype html><html data-htmlmemo-paged><body><article data-ebook><section class="ebook-section"><p>x</p></section></article><div id="htmlmemo-page-top"></div><div id="htmlmemo-page-bottom"></div></body></html>',{title:'b'},{includeMetadata:true});
+  const parsed=parseHTML('<!doctype html><html data-librememo-paged><body><article data-ebook><section class="ebook-section"><p>x</p></section></article><div id="librememo-page-top"></div><div id="librememo-page-bottom"></div></body></html>',{title:'b'},{includeMetadata:true});
   parsed.metadata.view.layout={flow:'paged',margin:20};
   const again=parseHTML('<html><body><p>x</p></body></html>',{title:'b',view:parsed.metadata.view});
   assert.ok(again);
   const doc=documentFor(parsed.html),html=serializeHTML(doc,parsed.metadata);
-  assert.doesNotMatch(html,/<html[^>]*data-htmlmemo-paged/);assert.doesNotMatch(html,/id="htmlmemo-page-(?:top|bottom)"/);
+  assert.doesNotMatch(html,/<html[^>]*data-librememo-paged/);assert.doesNotMatch(html,/id="librememo-page-(?:top|bottom)"/);
   assert.equal(normalizePreferences({}).readingLayout.flow,'continuous');assert.equal(normalizePreferences({readingLayout:{flow:'paged'}}).readingLayout.flow,'paged');
   assert.ok(APP_FILES.includes('src/reading-layout.js')&&APP_FILES.includes('src/reading-layout-panel.js'));
 });

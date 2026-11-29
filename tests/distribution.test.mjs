@@ -19,7 +19,7 @@ before(async()=>{await compileDesign();await prepareAssets();assets=await packag
 function unzip(bytes){const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),files=new Map();let offset=0;while(view.getUint32(offset,true)===0x04034b50){assert.equal(view.getUint16(offset+8,true),0);const size=view.getUint32(offset+18,true),nameLength=view.getUint16(offset+26,true),extraLength=view.getUint16(offset+28,true),name=new TextDecoder().decode(bytes.subarray(offset+30,offset+30+nameLength)),start=offset+30+nameLength+extraLength,data=bytes.subarray(start,start+size);assert.equal(crc32(data),view.getUint32(offset+14,true));assert.ok(!files.has(name));files.set(name,data);offset=start+size;}assert.equal(view.getUint32(offset,true),0x02014b50);assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);assert.equal(view.getUint16(bytes.length-12,true),files.size);return files;}
 const text=(files,name)=>new TextDecoder().decode(files.get(name));
 const webFiles=input=>new Map(pwaEntries(input).map(entry=>[entry.name,typeof entry.data==='string'?new TextEncoder().encode(entry.data):entry.data]));
-test('the development HTML contains all executable code without module or network imports',()=>{const doc=new DOMParser().parseFromString(standaloneHTML(assets),'text/html');assert.equal(doc.querySelectorAll('script[src],script[type=module],link[rel=stylesheet],link[rel=manifest]').length,0);assert.deepEqual(JSON.parse(doc.querySelector('#htmlmemo-package-assets').textContent),assets);const scripts=[...doc.querySelectorAll('script')].filter(script=>script.type!=='application/json');assert.equal(scripts.length,1);new vm.Script(scripts[0].textContent);assert.match(scripts[0].textContent,/const \$\$ =/);});
+test('the development HTML contains all executable code without module or network imports',()=>{const doc=new DOMParser().parseFromString(standaloneHTML(assets),'text/html');assert.equal(doc.querySelectorAll('script[src],script[type=module],link[rel=stylesheet],link[rel=manifest]').length,0);assert.deepEqual(JSON.parse(doc.querySelector('#librememo-package-assets').textContent),assets);const scripts=[...doc.querySelectorAll('script')].filter(script=>script.type!=='application/json');assert.equal(scripts.length,1);new vm.Script(scripts[0].textContent);assert.match(scripts[0].textContent,/const \$\$ =/);});
 test('module packaging preserves dollar signs, aliases and module scope',()=>{const source=bundleModules({'src/app.js':{text:"import { $$ as select } from './helper.js';\nglobalThis.result=select();"},'src/helper.js':{text:"export const $$=()=> '$$';"}});const context={};vm.runInNewContext(source,context);assert.equal(context.result,'$$');assert.throws(()=>bundleModules({'src/app.js':{text:"import { missing } from './missing.js';"}}),/누락/);});
 test('private documents, settings, handles and arbitrary files never enter the published app',()=>{
   const extra={...assets,documents:['PRIVATE-DOCUMENT'],preferences:{secret:'PRIVATE-SETTING'},fileHandle:{path:'PRIVATE-PATH'},app:{...assets.app,'private.html':{text:'PRIVATE-EXTRA'}}};
@@ -47,7 +47,7 @@ test('PWA cache versions cover app changes while retired extension input is igno
 test('Pages publishes no extension transport, package, active marker or legacy extension data',()=>{
   const files=webFiles({...assets,extension:{'background.js':{text:'DO-NOT-PUBLISH-EXTENSION'}}});
   assert.equal(files.has('src/bridge.js'),false);assert.equal(files.has('downloads/LibreMemo-chrome.zip'),false);assert.equal(JSON.parse(text(files,'distribution.json')).extension,undefined);
-  assert.doesNotMatch(text(files,'index.html'),/htmlmemo-app-v1|connection-button|execution-chrome/);assert.doesNotMatch(text(files,'src/app.js'),/chrome\.runtime|bridgeAvailable|discoverBridge|htmlmemo-extension/);
+  assert.doesNotMatch(text(files,'index.html'),/librememo-app-v1|connection-button|execution-chrome/);assert.doesNotMatch(text(files,'src/app.js'),/chrome\.runtime|bridgeAvailable|discoverBridge|librememo-extension/);
   assert.ok(![...files.values()].some(bytes=>new TextDecoder().decode(bytes).includes('DO-NOT-PUBLISH-EXTENSION')));
 });
 test('asset preparation removes the retired extension download without requiring extension sources',async()=>{
@@ -73,7 +73,7 @@ test('a real build removes retired distribution artifacts and writes the Pages w
 async function fileApp({address='file:///Users/beginner/LibreMemo.html',navigator={},documents=[],localEntries=[],settings=[],firstRun=false,waitingForUpdate=false,launchQueue,directoryPicker=async()=>{throw new DOMException('Cancelled','AbortError');}}={}){
   // Model-only feature tests invoke individual handlers without native dialog modality.
   // Dedicated first-run tests and real browser tests exercise the required setup surface.
-  const html=standaloneHTML(assets),doc=new DOMParser().parseFromString(html,'text/html'),blobs=[],local=new Map([...(firstRun?[]:[['htmlmemo-data-folder-welcome-v1','1']]),...localEntries]);
+  const html=standaloneHTML(assets),doc=new DOMParser().parseFromString(html,'text/html'),blobs=[],local=new Map([...(firstRun?[]:[['librememo-data-folder-welcome-v1','1']]),...localEntries]);
   const selectPrototype=Object.getPrototypeOf(doc.querySelector('select'));Object.defineProperty(selectPrototype,'value',{configurable:true,get(){return this.getAttribute('data-test-value')??this.querySelector('option[selected]')?.value??this.querySelector('option')?.value??'';},set(value){this.setAttribute('data-test-value',value);}});
   Object.defineProperty(doc,'activeElement',{value:doc.body,writable:true,configurable:true});doc.defaultView.HTMLElement.prototype.focus=function(){this.ownerDocument.activeElement=this;};
   const dialog=doc.querySelector('#dialog');dialog.showModal=()=>dialog.open=true;dialog.close=()=>dialog.open=false;
@@ -202,7 +202,7 @@ test('empty library stays hidden until a folder is connected and still preserves
 });
 
 test('reopening hides the empty hint through delayed permission and folder initialization',async()=>{
-  let allow,finish;const selected=memoryFolder('Delayed storage',{onWrite:name=>name==='HTMLMemo-library.json'?new Promise(resolve=>finish=resolve):undefined});
+  let allow,finish;const selected=memoryFolder('Delayed storage',{onWrite:name=>name==='LibreMemo-library.json'?new Promise(resolve=>finish=resolve):undefined});
   selected.queryPermission=()=>new Promise(resolve=>allow=value=>{selected.queryPermission=async()=>value;resolve(value);});
   const app=await fileApp({firstRun:true,settings:[['folder',selected]]}),doc=app.doc,hint=doc.querySelector('#empty-library');
   assert.equal(typeof allow,'function');assert.equal(doc.documentElement.dataset.storageSetup,'checking');assert.equal(hint.hidden,true);
@@ -446,12 +446,12 @@ test('first run automatically explains folder creation in three steps without op
   assert.equal(doc.querySelector('#dialog').open,true);assert.ok(doc.querySelector('[data-folder-welcome]'));assert.equal(doc.querySelector('#dialog').getAttribute('aria-labelledby'),'dialog-title');
   assert.match(doc.querySelector('#dialog-title').textContent,/저장 폴더/);assert.equal(doc.querySelectorAll('.folder-welcome-steps li').length,3);
   for(const text of ['Documents','하위','원하는 이름','LibreMemo','쓰기','허용','자동 저장','이 폴더 전체','설정'])assert.ok(doc.querySelector('[data-folder-welcome]').textContent.includes(text),text);
-  assert.equal(doc.activeElement.id,'create-storage-folder');assert.equal(calls,0);assert.equal(app.settings.get('folder'),undefined);assert.equal(app.local.has('htmlmemo-data-folder-welcome-v1'),false);
+  assert.equal(doc.activeElement.id,'create-storage-folder');assert.equal(calls,0);assert.equal(app.settings.get('folder'),undefined);assert.equal(app.local.has('librememo-data-folder-welcome-v1'),false);
   assert.match(doc.querySelector('.folder-welcome-existing').textContent,/전용 폴더 자체.*자동 복원/);
 });
 
 test('first-run setup can be canceled without marking it complete or exposing document tools',async()=>{
-  const app=await fileApp({firstRun:true,localEntries:[['htmlmemo-data-folder-welcome-v1','1']],directoryPicker:async()=>memoryFolder()}),doc=app.doc;
+  const app=await fileApp({firstRun:true,localEntries:[['librememo-data-folder-welcome-v1','1']],directoryPicker:async()=>memoryFolder()}),doc=app.doc;
   assert.equal(doc.querySelector('#dialog').open,true);assert.equal(doc.querySelector('#folder-welcome-later'),null);assert.ok(doc.querySelector('#cancel-folder-setup'));
   assert.equal(doc.querySelector('#dialog').oncancel,null);
   doc.querySelector('#cancel-folder-setup').onclick();doc.querySelector('#dialog').onclose();
@@ -465,38 +465,38 @@ test('first-run creates a named child under Documents and connects only after a 
   const app=await fileApp({firstRun:true,directoryPicker:async value=>{options=value;calls++;return parent;}}),doc=app.doc;
   doc.querySelector('#storage-folder-name').value='내 전용 서재';assert.equal(parent.children.size,0);
   doc.querySelector('#create-storage-folder').onclick();await settleUntil(()=>!doc.querySelector('#dialog').open);
-  const child=parent.children.get('내 전용 서재');assert.equal(calls,1);assert.equal(options.startIn,'documents');assert.equal(options.id,'htmlmemo-storage-parent-v1');
-  assert.equal(app.settings.get('folder'),child);assert.ok(child.children.has('HTMLMemo-library.json'));assert.equal(parent.children.has('HTMLMemo-library.json'),false);
-  assert.equal(doc.documentElement.dataset.storageSetup,'ready');assert.equal(app.local.get('htmlmemo-data-folder-welcome-v1'),'1');
+  const child=parent.children.get('내 전용 서재');assert.equal(calls,1);assert.equal(options.startIn,'documents');assert.equal(options.id,'librememo-storage-parent-v1');
+  assert.equal(app.settings.get('folder'),child);assert.ok(child.children.has('LibreMemo-library.json'));assert.equal(parent.children.has('LibreMemo-library.json'),false);
+  assert.equal(doc.documentElement.dataset.storageSetup,'ready');assert.equal(app.local.get('librememo-data-folder-welcome-v1'),'1');
 });
 
 test('a failed first folder save keeps setup required and retries the same newly-created child safely',async()=>{
-  const control={failWrite:'HTMLMemo-library.json'},parent=memoryFolder('Documents',control);
+  const control={failWrite:'LibreMemo-library.json'},parent=memoryFolder('Documents',control);
   const app=await fileApp({firstRun:true,directoryPicker:async()=>parent}),doc=app.doc;
   doc.querySelector('#create-storage-folder').onclick();await settleUntil(()=>!doc.querySelector('#create-storage-folder').disabled);
-  const child=parent.children.get('LibreMemo');assert.ok(child);assert.equal(doc.querySelector('#dialog').open,true);assert.equal(doc.documentElement.dataset.storageSetup,'required');assert.equal(app.local.has('htmlmemo-data-folder-welcome-v1'),false);
+  const child=parent.children.get('LibreMemo');assert.ok(child);assert.equal(doc.querySelector('#dialog').open,true);assert.equal(doc.documentElement.dataset.storageSetup,'required');assert.equal(app.local.has('librememo-data-folder-welcome-v1'),false);
   control.failWrite=null;doc.querySelector('#create-storage-folder').onclick();await settleUntil(()=>!doc.querySelector('#dialog').open);
-  assert.equal(app.settings.get('folder'),child);assert.equal(parent.children.size,1);assert.ok(child.children.has('HTMLMemo-library.json'));assert.equal(doc.documentElement.dataset.storageSetup,'ready');
+  assert.equal(app.settings.get('folder'),child);assert.equal(parent.children.size,1);assert.ok(child.children.has('LibreMemo-library.json'));assert.equal(doc.documentElement.dataset.storageSetup,'ready');
 });
 
 test('a native file launch waits for the first complete storage connection',async()=>{
   let consumer,reads=0;const selected=memoryFolder('Chosen storage');
   const app=await fileApp({firstRun:true,launchQueue:{setConsumer:fn=>consumer=fn},directoryPicker:async()=>selected});assert.equal(typeof consumer,'function');
   consumer({files:[{kind:'file',name:'queued.html',getFile:()=>{reads++;return new Promise(()=>{});}}]});await new Promise(resolve=>setImmediate(resolve));assert.equal(reads,0);
-  app.doc.querySelector('#select-storage-folder').onclick();await settleUntil(()=>reads===1);assert.equal(app.doc.documentElement.dataset.storageSetup,'ready');assert.ok(selected.children.has('HTMLMemo-library.json'));
+  app.doc.querySelector('#select-storage-folder').onclick();await settleUntil(()=>reads===1);assert.equal(app.doc.documentElement.dataset.storageSetup,'ready');assert.ok(selected.children.has('LibreMemo-library.json'));
 });
 
 test('first-run picker cancellation or denied access retains the guide and retry works without a second setup dialog',async()=>{
   let calls=0,fail='AbortError',options;const selected=memoryFolder('내 HTML 서재'),app=await fileApp({firstRun:true,directoryPicker:async value=>{calls++;options=value;if(fail)throw Object.assign(Error('Picker failure'),{name:fail});return selected;}}),doc=app.doc;
   for(const error of ['AbortError','NotAllowedError']){
     fail=error;doc.querySelector('#select-storage-folder').onclick();await settleUntil(()=>!doc.querySelector('#select-storage-folder').disabled);
-    assert.equal(doc.querySelector('#dialog').open,true);assert.ok(doc.querySelector('[data-folder-welcome]'));assert.equal(app.settings.get('folder'),undefined);assert.equal(app.local.has('htmlmemo-data-folder-welcome-v1'),false);assert.equal(doc.querySelector('#create-storage-folder').disabled,false);
+    assert.equal(doc.querySelector('#dialog').open,true);assert.ok(doc.querySelector('[data-folder-welcome]'));assert.equal(app.settings.get('folder'),undefined);assert.equal(app.local.has('librememo-data-folder-welcome-v1'),false);assert.equal(doc.querySelector('#create-storage-folder').disabled,false);
     assert.match(doc.querySelector('#folder-connection-status').textContent,error==='AbortError'?/취소.*다시 선택/:/쓰기를 허용/);
     assert.equal(doc.querySelector('#empty-library').hidden,true);
   }
   fail='';doc.querySelector('#select-storage-folder').onclick();assert.equal(doc.querySelector('#create-storage-folder').disabled,true);
   assert.equal(doc.querySelector('#dialog').oncancel,null);
-  await settleUntil(()=>!doc.querySelector('#dialog').open);assert.equal(calls,3);assert.equal(options.startIn,'documents');assert.equal(options.mode,'readwrite');assert.equal(app.settings.get('folder'),selected);assert.equal(app.local.get('htmlmemo-data-folder-welcome-v1'),'1');assert.ok(selected.children.has('HTMLMemo-library.json'));assert.equal(doc.querySelector('#data-folder-status').textContent,'폴더 저장 완료');
+  await settleUntil(()=>!doc.querySelector('#dialog').open);assert.equal(calls,3);assert.equal(options.startIn,'documents');assert.equal(options.mode,'readwrite');assert.equal(app.settings.get('folder'),selected);assert.equal(app.local.get('librememo-data-folder-welcome-v1'),'1');assert.ok(selected.children.has('LibreMemo-library.json'));assert.equal(doc.querySelector('#data-folder-status').textContent,'폴더 저장 완료');
 });
 
 test('native close requests leave setup canceled and cancel queued file launches until an explicit retry',async()=>{
@@ -504,10 +504,10 @@ test('native close requests leave setup canceled and cancel queued file launches
   const files=[{kind:'file',name:'cancelled.html',getFile:()=>{reads++;return new Promise(()=>{});}}];
   consumer({files});await new Promise(resolve=>setImmediate(resolve));assert.equal(reads,0);assert.equal(doc.querySelector('#dialog').oncancel,null);
   doc.querySelector('#dialog').close();doc.querySelector('#dialog').onclose();await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(doc.querySelector('#dialog').open,false);assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(app.local.has('htmlmemo-data-folder-welcome-v1'),false);assert.equal(app.settings.get('folder'),undefined);
+  assert.equal(doc.querySelector('#dialog').open,false);assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(app.local.has('librememo-data-folder-welcome-v1'),false);assert.equal(app.settings.get('folder'),undefined);
   consumer({files});doc.querySelector('#file-input').onchange({target:{files,value:'cancelled.html'}});await new Promise(resolve=>setImmediate(resolve));assert.equal(reads,0);
   doc.querySelector('#folder-setup-resume').onclick();doc.querySelector('#select-storage-folder').onclick();await settleUntil(()=>doc.documentElement.dataset.storageSetup==='ready');
-  assert.equal(reads,0);assert.ok(selected.children.has('HTMLMemo-library.json'));assert.equal(doc.querySelector('#folder-setup-paused').hidden,true);
+  assert.equal(reads,0);assert.ok(selected.children.has('LibreMemo-library.json'));assert.equal(doc.querySelector('#folder-setup-paused').hidden,true);
 });
 
 test('canceling while a native folder picker is pending ignores its late result and permits a clean retry',async()=>{
@@ -520,11 +520,11 @@ test('canceling while a native folder picker is pending ignores its late result 
 
 test('canceling during a committed folder save finishes it safely but waits for the user before opening the app',async()=>{
   let release,pickers=0;
-  const selected=memoryFolder('Finishing storage',{onWrite:name=>name==='HTMLMemo-library.json'?new Promise(resolve=>{release=resolve;}):undefined});
+  const selected=memoryFolder('Finishing storage',{onWrite:name=>name==='LibreMemo-library.json'?new Promise(resolve=>{release=resolve;}):undefined});
   const app=await fileApp({firstRun:true,directoryPicker:async()=>{pickers++;return selected;}}),doc=app.doc;
   doc.querySelector('#select-storage-folder').onclick();await settleUntil(()=>typeof release==='function');doc.querySelector('#cancel-folder-setup').onclick();doc.querySelector('#dialog').onclose();
   assert.equal(doc.querySelector('#folder-setup-resume').disabled,true);assert.equal(doc.activeElement.id,'folder-setup-paused-title');release();await settleUntil(()=>!doc.querySelector('#folder-setup-resume').disabled);
-  assert.ok(selected.children.has('HTMLMemo-library.json'));assert.equal(app.settings.get('folder'),selected);assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(doc.querySelector('#app').hidden,true);assert.equal(doc.querySelector('#dialog').open,false);
+  assert.ok(selected.children.has('LibreMemo-library.json'));assert.equal(app.settings.get('folder'),selected);assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(doc.querySelector('#app').hidden,true);assert.equal(doc.querySelector('#dialog').open,false);
   doc.querySelector('#folder-setup-resume').onclick();assert.equal(doc.documentElement.dataset.storageSetup,'ready');assert.equal(doc.querySelector('#app').hidden,false);assert.equal(doc.querySelector('#folder-setup-paused').hidden,true);assert.equal(doc.querySelector('#dialog').open,false);assert.equal(pickers,1);
 });
 
@@ -570,18 +570,18 @@ test('remembered phone storage asks only for renewed permission and reopens with
   const directoryPicker=async()=>{pickers++;throw Error('A saved folder must not open another picker');};
   const app=await fileApp({firstRun:true,settings:[['folder',selected]],directoryPicker}),doc=app.doc;
   assert.equal(requests,0);assert.equal(pickers,0);assert.ok(doc.querySelector('[data-folder-resume]'));assert.equal(doc.querySelector('#create-storage-folder,#storage-folder-name'),null);assert.equal(doc.querySelector('#folder-reconnect strong').textContent,selected.name);assert.equal(doc.querySelector('#folder-reconnect strong').children.length,0);assert.equal(!!doc.querySelector('#dialog').open,false);assert.equal(doc.querySelector('#app').hidden,true);assert.equal(doc.querySelector('#folder-reconnect details').hasAttribute('open'),false);assert.equal(doc.querySelector('#resume-data-folder').textContent,'계속');assert.equal(doc.querySelector('#toast.error:not([hidden])'),null);
-  doc.querySelector('#cancel-folder-setup').onclick();assert.equal(doc.querySelector('#folder-reconnect').hidden,true);assert.equal(doc.querySelector('#folder-reconnect').children.length,0);assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(app.settings.get('folder'),selected);assert.equal(selected.children.has('HTMLMemo-library.json'),false);assert.equal(requests,0);assert.equal(pickers,0);
+  doc.querySelector('#cancel-folder-setup').onclick();assert.equal(doc.querySelector('#folder-reconnect').hidden,true);assert.equal(doc.querySelector('#folder-reconnect').children.length,0);assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(app.settings.get('folder'),selected);assert.equal(selected.children.has('LibreMemo-library.json'),false);assert.equal(requests,0);assert.equal(pickers,0);
   doc.querySelector('#folder-setup-resume').onclick();assert.ok(doc.querySelector('[data-folder-resume]'));assert.equal(doc.querySelector('#create-storage-folder'),null);
   doc.querySelector('#resume-data-folder').onclick();await settleUntil(()=>!doc.querySelector('#resume-data-folder').disabled);
-  assert.equal(requests,1);assert.equal(doc.documentElement.dataset.storageSetup,'required');assert.match(doc.querySelector('#folder-connection-status').textContent,/기존 저장 폴더의 쓰기를 허용/);assert.equal(selected.children.has('HTMLMemo-library.json'),false);assert.equal(app.settings.get('folder'),selected);
+  assert.equal(requests,1);assert.equal(doc.documentElement.dataset.storageSetup,'required');assert.match(doc.querySelector('#folder-connection-status').textContent,/기존 저장 폴더의 쓰기를 허용/);assert.equal(selected.children.has('LibreMemo-library.json'),false);assert.equal(app.settings.get('folder'),selected);
   allow=true;doc.querySelector('#resume-data-folder').onclick();await settleUntil(()=>doc.documentElement.dataset.storageSetup==='ready');
   assert.equal(requests,2);assert.equal(pickers,0);assert.equal(doc.documentElement.dataset.storageSetup,'ready');
-  const id=JSON.parse(await(await selected.getFileHandle('HTMLMemo-library.json')).getFile().then(f=>f.text())).id;
+  const id=JSON.parse(await(await selected.getFileHandle('LibreMemo-library.json')).getFile().then(f=>f.text())).id;
   for(let i=0;i<3;i++){
     const next=await fileApp({firstRun:true,settings:[...app.settings],localEntries:[...app.local],directoryPicker});
     await settleUntil(()=>next.doc.documentElement.dataset.storageSetup!=='checking');
     assert.equal(!!next.doc.querySelector('#dialog').open,false);assert.equal(next.doc.querySelector('[data-folder-resume],[data-folder-welcome]'),null);assert.equal(next.doc.documentElement.dataset.storageSetup,'ready');assert.equal(next.settings.get('folder'),selected);assert.equal(requests,2);assert.equal(pickers,0);
-    assert.equal(JSON.parse(await(await selected.getFileHandle('HTMLMemo-library.json')).getFile().then(f=>f.text())).id,id);
+    assert.equal(JSON.parse(await(await selected.getFileHandle('LibreMemo-library.json')).getFile().then(f=>f.text())).id,id);
   }
   assert.equal(await(await original.getFile()).text(),'Original data stays here.');
 });
@@ -591,7 +591,7 @@ test('repeatedly reset folder permission keeps each launch compact and never sel
   let requests=0;selected.requestPermission=async()=>{requests++;control.permission='granted';return 'granted';};
   const directoryPicker=async()=>{assert.fail('A remembered folder needs no picker');};
   let app=await fileApp({firstRun:true,settings:[['folder',selected]],directoryPicker});await settleUntil(()=>app.doc.documentElement.dataset.storageSetup==='ready');
-  const manifest=()=>selected.getFileHandle('HTMLMemo-library.json').then(h=>h.getFile()).then(f=>f.text()).then(JSON.parse),id=(await manifest()).id;
+  const manifest=()=>selected.getFileHandle('LibreMemo-library.json').then(h=>h.getFile()).then(f=>f.text()).then(JSON.parse),id=(await manifest()).id;
   for(let i=0;i<3;i++){
     control.permission='prompt';const next=await fileApp({firstRun:true,settings:[...app.settings],localEntries:[...app.local],directoryPicker}),doc=next.doc;
     assert.equal(requests,i);assert.equal(!!doc.querySelector('#dialog').open,false);assert.equal(doc.querySelector('#folder-reconnect').hidden,false);assert.equal(doc.querySelector('#app').hidden,true);assert.equal(doc.querySelector('.folder-welcome-steps,#create-storage-folder'),null);assert.equal(doc.querySelector('#folder-reconnect details').hasAttribute('open'),false);
@@ -606,7 +606,7 @@ test('canceling a remembered-folder permission request ignores a late grant unti
   const app=await fileApp({firstRun:true,settings:[['folder',selected]],directoryPicker:async()=>assert.fail('No picker needed')}),doc=app.doc;
   doc.querySelector('#resume-data-folder').onclick();doc.querySelector('#cancel-folder-setup').onclick();assert.equal(doc.documentElement.dataset.storageSetup,'paused');assert.equal(doc.querySelector('#folder-setup-resume').disabled,true);
   grant();await settleUntil(()=>!doc.querySelector('#folder-setup-resume').disabled);assert.equal(selected.children.size,0);assert.equal(doc.querySelector('#app').hidden,true);assert.equal(doc.querySelector('#folder-reconnect').children.length,0);
-  doc.querySelector('#folder-setup-resume').onclick();assert.equal(doc.querySelector('#folder-reconnect').hidden,false);doc.querySelector('#resume-data-folder').onclick();grant();await settleUntil(()=>doc.documentElement.dataset.storageSetup==='ready');assert.ok(selected.children.has('HTMLMemo-library.json'));
+  doc.querySelector('#folder-setup-resume').onclick();assert.equal(doc.querySelector('#folder-reconnect').hidden,false);doc.querySelector('#resume-data-folder').onclick();grant();await settleUntil(()=>doc.documentElement.dataset.storageSetup==='ready');assert.ok(selected.children.has('LibreMemo-library.json'));
 });
 
 test('first-run guidance waits for the version check and follows it without touching the folder first',async()=>{
@@ -621,7 +621,7 @@ test('folder setup guides users to a subfolder and saves a handle only after an 
   doc.querySelector('#settings-button').onclick();doc.querySelector('#settings-folder').onclick();assert.equal(calls,0);
   assert.match(doc.querySelector('#dialog-content').textContent,/전용 하위 폴더/);assert.match(doc.querySelector('#dialog-content').textContent,/문서\/LibreMemo/);
   doc.querySelector('#select-storage-folder').onclick();await settleUntil(()=>doc.querySelector('#dialog h2').textContent==='LibreMemo 설정');
-  assert.equal(calls,1);assert.equal(options.mode,'readwrite');assert.equal(options.startIn,'documents');assert.equal(options.id,'htmlmemo-storage-v2');
+  assert.equal(calls,1);assert.equal(options.mode,'readwrite');assert.equal(options.startIn,'documents');assert.equal(options.id,'librememo-storage-v2');
   assert.equal(app.settings.get('folder'),selected);assert.equal(doc.querySelector('#dialog').open,true);assert.equal(doc.querySelector('#dialog h2').textContent,'LibreMemo 설정');assert.equal(doc.querySelector('#settings-folder').textContent,'관리');assert.match(doc.querySelector('#status-left').textContent,/LibreMemo 자동 저장/);assert.match(doc.querySelector('#settings-folder-status').textContent,/폴더 자동 저장 완료/);
 });
 
@@ -629,8 +629,8 @@ test('folder setup requests browser storage protection once after saving and ski
   for(const [already,granted] of [[true,true],[false,true],[false,false]]){
     const selected=memoryFolder(),calls={checks:0,requests:0},saved=[];
     const app=await fileApp({directoryPicker:async()=>selected,navigator:{storage:{
-      persisted:async()=>{calls.checks++;saved.push(selected.children.has('HTMLMemo-library.json'));return already;},
-      persist:async()=>{calls.requests++;saved.push(selected.children.has('HTMLMemo-library.json'));return granted;}
+      persisted:async()=>{calls.checks++;saved.push(selected.children.has('LibreMemo-library.json'));return already;},
+      persist:async()=>{calls.requests++;saved.push(selected.children.has('LibreMemo-library.json'));return granted;}
     }}}),doc=app.doc;
     assert.deepEqual(calls,{checks:0,requests:0});doc.querySelector('#settings-button').onclick();
     assert.equal(doc.querySelector('#persist-storage'),null);assert.doesNotMatch(doc.querySelector('#dialog').textContent,/기기 보관함 유지/);
@@ -656,7 +656,7 @@ test('unsupported, rejected or unresolved browser protection never blocks a succ
     const app=await fileApp({directoryPicker:async()=>selected,navigator:{storage}}),doc=app.doc;
     doc.querySelector('#data-folder-status').onclick();doc.querySelector('#select-storage-folder').onclick();
     await settleUntil(()=>!doc.querySelector('#dialog').open);
-    assert.equal(app.settings.get('folder'),selected,mode);assert.ok(selected.children.has('HTMLMemo-library.json'),mode);
+    assert.equal(app.settings.get('folder'),selected,mode);assert.ok(selected.children.has('LibreMemo-library.json'),mode);
     assert.equal(doc.querySelector('#data-folder-status').textContent,'폴더 저장 완료',mode);
     assert.match(doc.querySelector('#toast').textContent,/자동 저장했습니다/);assert.equal(doc.querySelector('#toast').classList.contains('error'),false);
     finish(false);await new Promise(resolve=>setImmediate(resolve));
@@ -710,9 +710,9 @@ test('a replaced library heading text node is repaired without losing the count 
 test('the renamed PWA keeps its installed identity while publishing the new product name',()=>{
   const files=webFiles(assets),manifest=JSON.parse(text(files,'manifest.webmanifest'));
   assert.equal(manifest.name,'LibreMemo · 나만의 앱 서재');assert.equal(manifest.short_name,'LibreMemo');
-  assert.equal(new URL(manifest.id,'https://seionwon.github.io/LibreMemo/manifest.webmanifest').href,'https://seionwon.github.io/HTMLMemo/');
+  assert.equal(new URL(manifest.id,'https://seionwon.github.io/LibreMemo/manifest.webmanifest').href,'https://seionwon.github.io/LibreMemo/');
   assert.match(text(files,'index.html'),/<title>LibreMemo · 나만의 앱 서재<\/title>/);
-  assert.ok(text(files,'src/storage.js').includes("const DB_NAME = 'HTMLMemo-v1'"));
-  assert.ok(text(files,'src/preferences.js').includes("SETTINGS_FORMAT = 'HTMLMemo.settings'"));
-  assert.ok(text(files,'src/pdf-document.js').includes('<!--HTMLMemo-PDF:1-->'));
+  assert.ok(text(files,'src/storage.js').includes("const DB_NAME = 'LibreMemo-v1'"));
+  assert.ok(text(files,'src/preferences.js').includes("SETTINGS_FORMAT = 'LibreMemo.settings'"));
+  assert.ok(text(files,'src/pdf-document.js').includes('<!--LibreMemo-PDF:1-->'));
 });

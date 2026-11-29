@@ -14,7 +14,7 @@ async function record(id,{trash=false,annotations=[],html='<h1>'+id+'</h1>',fold
 }
 function fixture(rows=[],folders=[],root='My root'){
  const docs=new Map(rows.map(r=>[r.id,r])),history=new Map(rows.map(r=>[r.id,[{created:1000,annotations:r.metadata.annotations,bookmarks:[]}]]));
- const storage=memoryLocal([['htmlmemo-theme','light'],['root-folder-name',root]]),calls=[];let current=folders;
+ const storage=memoryLocal([['librememo-theme','light'],['root-folder-name',root]]),calls=[];let current=folders;
  const operations={
   listDocuments:async()=>[...docs.values()],readLibrary:async()=>({documents:[...docs.values()],folders:current}),getDocument:async id=>structuredClone(docs.get(id)),listRevisions:async id=>structuredClone(history.get(id)||[]),
   commitDeviceSync:async(entries,tree,expected)=>{assert.deepEqual(current,expected);calls.push(entries);for(const entry of entries){const previous=docs.get(entry.record.id);docs.set(entry.record.id,{...(entry.content===null?previous:{}),...entry.record,...entry.content});history.set(entry.record.id,[...(entry.expected===null?[]:history.get(entry.record.id)||[]),...entry.revisions]);}current=tree;}
@@ -51,12 +51,12 @@ test('settings compare effective defaults and JSON key order without asking or c
 test('either settings choice is reflected to both peers once while roots, originals and device sync options remain local',async()=>{
  for(const choice of ['local','remote']){
   const a=fixture([await record('a')],[],'Laptop'),b=fixture([await record('b')],[],'Phone');storePreferences({theme:'dark',annotation:{width:9}},a.storage);storePreferences({theme:'light',annotation:{width:2}},b.storage);a.storage.setItem('msuite_tts_voice_en','Laptop voice');b.storage.setItem('msuite_tts_voice_ko','Phone voice');
-  a.storage.setItem('htmlmemo-device-sync-settings-v1','true');b.storage.setItem('htmlmemo-device-sync-settings-v1','false');
+  a.storage.setItem('librememo-device-sync-settings-v1','true');b.storage.setItem('librememo-device-sync-settings-v1','false');
   const expected=syncSettingsSnapshot(choice==='local'?b.storage:a.storage);let questions=0;
   const host=a.adapter({isHost:()=>true}),join=b.adapter({isHost:()=>false,resolveSettings:async({differences})=>{questions++;assert.ok(differences.some(d=>d.label==='화면 테마'));assert.equal(b.calls.length,0);return choice;}}),bundle=await host.getStreamBundle();
-  await join.prepareSettings(bundle.manifest);assert.equal(b.calls.length,0);const mirrored=await join.mergeStreamBundle(bundle);const reply=await join.getStreamBundle(undefined,mirrored);assert.equal(reply.manifest.settingsChoice,1);assert.ok(!JSON.stringify([bundle.manifest.settings,reply.manifest.settings]).includes('htmlmemo-device-sync-settings-v1'));await host.prepareSettings(reply.manifest);await host.mergeStreamBundle(reply);
+  await join.prepareSettings(bundle.manifest);assert.equal(b.calls.length,0);const mirrored=await join.mergeStreamBundle(bundle);const reply=await join.getStreamBundle(undefined,mirrored);assert.equal(reply.manifest.settingsChoice,1);assert.ok(!JSON.stringify([bundle.manifest.settings,reply.manifest.settings]).includes('librememo-device-sync-settings-v1'));await host.prepareSettings(reply.manifest);await host.mergeStreamBundle(reply);
   assert.equal(questions,1);assert.ok(sameSyncSettings(syncSettingsSnapshot(a.storage),expected));assert.ok(sameSyncSettings(syncSettingsSnapshot(b.storage),expected));assert.equal(a.storage.getItem('root-folder-name'),'Laptop');assert.equal(b.storage.getItem('root-folder-name'),'Phone');assert.equal(a.docs.get('b').html,'<h1>b</h1>');assert.equal(b.docs.get('a').html,'<h1>a</h1>');
-  assert.equal(a.storage.getItem('htmlmemo-device-sync-settings-v1'),'true');assert.equal(b.storage.getItem('htmlmemo-device-sync-settings-v1'),'false');
+  assert.equal(a.storage.getItem('librememo-device-sync-settings-v1'),'true');assert.equal(b.storage.getItem('librememo-device-sync-settings-v1'),'false');
   assert.equal(a.storage.getItem(choice==='local'?'msuite_tts_voice_en':'msuite_tts_voice_ko'),null);assert.equal(b.storage.getItem(choice==='local'?'msuite_tts_voice_en':'msuite_tts_voice_ko'),null);
  }
 });

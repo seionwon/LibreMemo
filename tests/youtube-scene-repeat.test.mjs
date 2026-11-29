@@ -88,5 +88,5 @@ test('a pending repeat can be canceled or hidden before ready, and is never incl
   assert.deepEqual(active.calls,[['seek',12],['play']]);
   const exported=documentFor(videoNotesHTML(active.metadata));
   assert.equal(exported.querySelector('[data-scene-loop], [data-scene-menu], [data-scene-status]'),null);
-  assert.equal(exported.querySelector('[data-htmlmemo-video-notes] a').href,`https://www.youtube.com/watch?v=${videoId}&t=12s`);
+  assert.equal(exported.querySelector('[data-librememo-video-notes] a').href,`https://www.youtube.com/watch?v=${videoId}&t=12s`);
 });

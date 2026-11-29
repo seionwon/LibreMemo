@@ -4,7 +4,7 @@ import {t} from './i18n.js';
 let connection;
 async function database(){
   if(!connection)connection=new Promise((resolve,reject)=>{
-    const request=indexedDB.open('HTMLMemo-device-sync-temp-v1',1);
+    const request=indexedDB.open('LibreMemo-device-sync-temp-v1',1);
     request.onupgradeneeded=()=>{request.result.createObjectStore('parts');request.result.createObjectStore('sessions');};
     request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>{db.close();connection=null;};resolve(db);};
     request.onerror=()=>{connection=null;reject(request.error);};

@@ -60,7 +60,7 @@ export async function auditLowResolution(w=window,onProgress=()=>{}) {
     report.screens.push({name:'toolbar-with-sidebar',controls});await click('#close-sidebar');
   }
   for(const mode of ['info','history']){await click('#toolbar [data-action=more]');await click('[data-more='+mode+']');await wait(()=>$('#dialog').open&&$(mode==='history'?'.revision-browser':'.document-info'));await inspect('document-'+mode,'#dialog');await close();}
-  const tts='.document-host:not([hidden]) > [data-htmlmemo-reading-controls] [data-action=speak]';
+  const tts='.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]';
   await click(tts);await wait(()=>$('.mstts-player'));const bar=$('.mstts-player');
   // Equivalent to dragging the compact bar to the right edge; no speech starts.
   bar.style.left=Math.max(4,w.innerWidth-bar.offsetWidth-4)+'px';bar.style.top=Math.max(4,Math.floor(w.innerHeight/2))+'px';bar.style.bottom='auto';

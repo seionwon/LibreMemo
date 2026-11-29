@@ -1,13 +1,11 @@
 export const PUBLIC_APP_URL = 'https://seionwon.github.io/LibreMemo/';
-export const LEGACY_PUBLIC_APP_URL = 'https://seionwon.github.io/HTMLMemo/';
 
-// Keep sharing the address that is actually serving this copy during the
-// repository rename. Local files use the new canonical public address.
+// Share the canonical public deployment URL without query, hash or credentials.
 export function publicAppURL(location = globalThis.location) {
   try {
     const url = new URL(location?.href);
     if (url.origin === 'https://seionwon.github.io' &&
-        /^\/(?:HTMLMemo|LibreMemo)\/(?:index\.html)?$/.test(url.pathname)) {
+        /^\/LibreMemo\/(?:index\.html)?$/.test(url.pathname)) {
       url.username = ''; url.password = '';
       return new URL('./', url).href;
     }

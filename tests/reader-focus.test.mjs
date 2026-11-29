@@ -90,7 +90,7 @@ test('document focus is entered through a document double-click, without a separ
 });
 test('upper reading controls preserve the open popover until their click can toggle it',()=>{
  const a=app(),pop=a.doc.querySelector('#tool-popover');pop.hidden=false;
- const controls=a.doc.createElement('div');controls.setAttribute('data-htmlmemo-reading-controls','');controls.innerHTML='<button>100%</button>';a.doc.querySelector('#app').append(controls);
+ const controls=a.doc.createElement('div');controls.setAttribute('data-librememo-reading-controls','');controls.innerHTML='<button>100%</button>';a.doc.querySelector('#app').append(controls);
  vm.runInContext(appSource.match(/^  document.addEventListener\('keydown',handleKey\);document.addEventListener\('pointerdown'.*$/m)[0],a.context);
  controls.firstElementChild.dispatchEvent(new a.doc.defaultView.Event('pointerdown',{bubbles:true}));assert.equal(pop.hidden,false);
  a.doc.body.dispatchEvent(new a.doc.defaultView.Event('pointerdown',{bubbles:true}));assert.equal(pop.hidden,true,'outside clicks still dismiss the popover');
@@ -315,22 +315,22 @@ test('rapid reentry waits for browser fullscreen exit to settle',async()=>{
 test('blank pane double-click enters focus while word selection, controls and links retain their actions',async()=>{
  const a=app(),r=Object.create(Reader.prototype);let prevented=0;
  r.callbacks={onDocumentFocus:()=>{if(!a.context.readerFocused)void a.context.toggleReaderFocus();}};
- const doc=new DOMParser().parseFromString('<html><head></head><body><p>Document text</p><a href="#chapter">Link</a><input><span data-htmlmemo-id="note">Note</span></body></html>','text/html');
+ const doc=new DOMParser().parseFromString('<html><head></head><body><p>Document text</p><a href="#chapter">Link</a><input><span data-librememo-id="note">Note</span></body></html>','text/html');
  r.textAtClick=event=>event.target===doc.querySelector('p')?{unknown:true}:null;
  const click=target=>r.focusDocument({target,button:0,preventDefault(){prevented++;}});
  const original=a.r.metadata.annotations;click(doc.querySelector('p'));assert.equal(a.context.readerFocused,false);assert.strictEqual(a.r.metadata.annotations,original);
  click(doc.body);assert.equal(a.context.readerFocused,true);assert.equal(prevented,1);
- await a.context.leaveReaderFocus();for(const target of doc.querySelectorAll('a,input,[data-htmlmemo-id]'))click(target);assert.equal(a.context.readerFocused,false);assert.equal(prevented,1);
+ await a.context.leaveReaderFocus();for(const target of doc.querySelectorAll('a,input,[data-librememo-id]'))click(target);assert.equal(a.context.readerFocused,false);assert.equal(prevented,1);
  r.disposed=true;click(doc.body);assert.equal(a.context.readerFocused,false);
 });
 
 test('sidebar double-click keeps normal and fullscreen views unchanged without cancelling native sidebar actions',()=>{
- const r=Object.create(Reader.prototype),doc=new DOMParser().parseFromString('<html><head></head><body><header><span>Original header</span></header><div id="menu-shell"><section id="book-menu"><h2><span>목차</span></h2><details><summary><span>1부</span></summary><p>목차 항목</p></details><section data-htmlmemo-doc-sidebar-ui><div class="sidebar-views"><button><svg><path></path></svg></button></div><div class="sidebar-content"><p>빈 주석 목록</p></div></section></section></div><aside><span>Aside</span></aside><nav><span>Navigation</span></nav><div role="navigation"><span>Navigation role</span></div><div class="sidebar"><span>App sidebar</span></div><div data-htmlmemo-native-sidebar><span>Native sidebar</span></div><main><p>본문</p></main></body></html>','text/html');
+ const r=Object.create(Reader.prototype),doc=new DOMParser().parseFromString('<html><head></head><body><header><span>Original header</span></header><div id="menu-shell"><section id="book-menu"><h2><span>목차</span></h2><details><summary><span>1부</span></summary><p>목차 항목</p></details><section data-librememo-doc-sidebar-ui><div class="sidebar-views"><button><svg><path></path></svg></button></div><div class="sidebar-content"><p>빈 주석 목록</p></div></section></section></div><aside><span>Aside</span></aside><nav><span>Navigation</span></nav><div role="navigation"><span>Navigation role</span></div><div class="sidebar"><span>App sidebar</span></div><div data-librememo-native-sidebar><span>Native sidebar</span></div><main><p>본문</p></main></body></html>','text/html');
  let focused=false,calls=0,prevented=0;const annotations=[{id:'keep',text:'주석 보존'}];r.metadata={annotations};
  r.tocResize={sidebar:doc.querySelector('#book-menu'),sidebarItem:doc.querySelector('#menu-shell')};r.topbarNode=doc.querySelector('header');
  r.callbacks={onDocumentFocus(){focused=!focused;calls++;}};
  const click=target=>r.focusDocument({target,button:0,preventDefault(){prevented++;}});
- const roots=[doc.querySelector('#menu-shell'),...doc.querySelectorAll('aside,nav,[role="navigation"],.sidebar,[data-htmlmemo-native-sidebar]')];
+ const roots=[doc.querySelector('#menu-shell'),...doc.querySelectorAll('aside,nav,[role="navigation"],.sidebar,[data-librememo-native-sidebar]')];
  for(const initial of [false,true]){focused=initial;for(const root of roots)for(const node of [root,...root.querySelectorAll('*')])click(node);click(doc.querySelector('#book-menu h2 span').firstChild);assert.equal(focused,initial);}
  assert.equal(calls,0);assert.equal(prevented,0);assert.strictEqual(r.metadata.annotations,annotations);
  focused=false;click(doc.querySelector('main p'));assert.equal(focused,true);click(doc.querySelector('main'));assert.equal(focused,false);
@@ -359,15 +359,15 @@ test('full pane focus fits even a saved manual zoom and restores it on exit',()=
 });
 
 test('phone document body touch dismisses open app and document sidebars while keeping sidebar and header touches open',()=>{
- const doc=new DOMParser().parseFromString('<html><head></head><body class="toc-open"><header class="topbar"><button id="prev">이전</button></header><header class="reader-head"><button id="reader-menu" aria-controls="reader-nav">☰</button></header><nav id="reader-nav" data-htmlmemo-native-sidebar><section data-htmlmemo-doc-sidebar-ui><button data-sidebar-view="outline">목차</button></section><a id="toc-link" href="#one">1절</a></nav><main id="reader-main"><article><p id="body-text">본문 문단</p></article></main></body></html>','text/html');
- doc.documentElement.setAttribute('data-htmlmemo-compact-ui','');doc.documentElement.setAttribute('data-htmlmemo-sidebar-open','');
+ const doc=new DOMParser().parseFromString('<html><head></head><body class="toc-open"><header class="topbar"><button id="prev">이전</button></header><header class="reader-head"><button id="reader-menu" aria-controls="reader-nav">☰</button></header><nav id="reader-nav" data-librememo-native-sidebar><section data-librememo-doc-sidebar-ui><button data-sidebar-view="outline">목차</button></section><a id="toc-link" href="#one">1절</a></nav><main id="reader-main"><article><p id="body-text">본문 문단</p></article></main></body></html>','text/html');
+ doc.documentElement.setAttribute('data-librememo-compact-ui','');doc.documentElement.setAttribute('data-librememo-sidebar-open','');
  const r=Object.create(Reader.prototype);
  r.doc=doc;r.viewport={clientWidth:390};r.host={ownerDocument:{defaultView:{innerWidth:390}}};
  r.tocResize={sidebar:doc.querySelector('#reader-nav'),sidebarItem:doc.querySelector('#reader-nav')};
- r.topbarNode=doc.querySelector('.topbar');r.documentSidebarUI=doc.querySelector('[data-htmlmemo-doc-sidebar-ui]');
+ r.topbarNode=doc.querySelector('.topbar');r.documentSidebarUI=doc.querySelector('[data-librememo-doc-sidebar-ui]');
  let appDismissed=0,docToggled=[];
  r.callbacks={onDismissSidebar:()=>{appDismissed++;return true;}};
- r.toggleDocumentSidebar=open=>{docToggled.push(open);doc.documentElement.toggleAttribute('data-htmlmemo-sidebar-open',open);doc.body.classList.toggle('toc-open',open);};
+ r.toggleDocumentSidebar=open=>{docToggled.push(open);doc.documentElement.toggleAttribute('data-librememo-sidebar-open',open);doc.body.classList.toggle('toc-open',open);};
  for(const target of [doc.querySelector('#toc-link'),doc.querySelector('[data-sidebar-view]'),doc.querySelector('#prev'),doc.querySelector('#reader-menu')]){
   assert.equal(r.dismissMobileSidebar({type:'touchstart',pointerType:'touch',target}),false);
  }
@@ -384,7 +384,7 @@ test('phone document body touch dismisses open app and document sidebars while k
  r.host.ownerDocument.defaultView.innerWidth=390;r.viewport.clientWidth=390;
  assert.equal(r.dismissMobileSidebar({type:'touchstart',pointerType:'touch',target:doc.querySelector('#body-text')}),true);
  assert.equal(appDismissed,1);assert.deepEqual(docToggled,[false]);
- assert.equal(doc.documentElement.hasAttribute('data-htmlmemo-sidebar-open'),false);
+ assert.equal(doc.documentElement.hasAttribute('data-librememo-sidebar-open'),false);
  assert.equal(doc.body.classList.contains('toc-open'),false);
 });
 

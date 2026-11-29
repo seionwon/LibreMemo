@@ -66,11 +66,11 @@ test('storage creation rejects invalid paths and nonempty collisions without cha
 });
 
 test('folder connection copies every source, separate notes, bookmarks, history, view and settings into one portable folder',async t=>{
-  const lib=library([document(),document('second')]),disk=memoryFolder(),storage=memoryLocal([[PREFERENCES_KEY,JSON.stringify(normalizePreferences({theme:'dark',libraryView:'list'}))],['msuite_tts_rate','1.5'],['htmlmemo_tts_lang_doc','ko'],['msuite_tts_voice_ko','device voice'],['htmlmemo-doc-toc-width-v1','310'],['other-app-secret','never copy']]);
+  const lib=library([document(),document('second')]),disk=memoryFolder(),storage=memoryLocal([[PREFERENCES_KEY,JSON.stringify(normalizePreferences({theme:'dark',libraryView:'list'}))],['msuite_tts_rate','1.5'],['librememo_tts_lang_doc','ko'],['msuite_tts_voice_ko','device voice'],['librememo-doc-toc-width-v1','310'],['other-app-secret','never copy']]);
   const backup=manager(t,lib,storage);await backup.connect(disk);assert.equal(backup.state,'saved');assert.equal(backup.pending,false);
   const head=await manifest(disk);assert.equal(head.documents.length,2);assert.equal(lib.reads,2);
-  for(const e of head.documents){assert.match(await readObject(disk,e.original),/Raw received bytes/);assert.doesNotMatch(await readObject(disk,e.original),/Separate annotation|htmlmemo-data/);assert.doesNotMatch(await readObject(disk,e.source),/Separate annotation/);const state=JSON.parse(await readObject(disk,e.state)),history=JSON.parse(await readObject(disk,e.history));assert.equal(state.record.metadata.annotations[0].text,'Separate annotation');assert.equal(state.record.metadata.bookmarks.length,1);assert.equal(state.record.metadata.view.scrollTop,1200);assert.equal(history.revisions.length,2);assert.ok(!('id' in history.revisions[0]));}
-  const settings=JSON.parse(await readObject(disk,head.settings));assert.equal(settings.entries.msuite_tts_rate,'1.5');assert.equal(settings.entries.htmlmemo_tts_lang_doc,'ko');assert.equal(settings.entries['other-app-secret'],undefined);
+  for(const e of head.documents){assert.match(await readObject(disk,e.original),/Raw received bytes/);assert.doesNotMatch(await readObject(disk,e.original),/Separate annotation|librememo-data/);assert.doesNotMatch(await readObject(disk,e.source),/Separate annotation/);const state=JSON.parse(await readObject(disk,e.state)),history=JSON.parse(await readObject(disk,e.history));assert.equal(state.record.metadata.annotations[0].text,'Separate annotation');assert.equal(state.record.metadata.bookmarks.length,1);assert.equal(state.record.metadata.view.scrollTop,1200);assert.equal(history.revisions.length,2);assert.ok(!('id' in history.revisions[0]));}
+  const settings=JSON.parse(await readObject(disk,head.settings));assert.equal(settings.entries.msuite_tts_rate,'1.5');assert.equal(settings.entries.librememo_tts_lang_doc,'ko');assert.equal(settings.entries['other-app-secret'],undefined);
   const instructions=await (await(await disk.getFileHandle(FOLDER_GUIDE)).getFile()).text();for(const text of ['폴더 전체','설정 파일','주석/북마크와 원문을 함께 내보내기','주석/북마크만 내보내기','원문만 내보내기','주석/북마크 파일 불러오기','Documents'])assert.ok(instructions.includes(text));
 });
 test('a fresh device restores only folder files with complete history and preferences, without source handles or an export',async t=>{
@@ -137,14 +137,14 @@ test('permission loss and disk errors remain pending and keep the last complete 
 test('a broken current manifest automatically recovers the verified previous snapshot without erasing evidence',async t=>{
   const lib=library(),disk=memoryFolder(),backup=manager(t,lib);await backup.connect(disk);lib.records.get('doc').metadata.annotations[0].text='Second version';backup.schedule();await backup.flush();await disk.getFileHandle(FOLDER_PREVIOUS);
   (await disk.getFileHandle(FOLDER_MANIFEST)).replace('{corrupt');const receiver=library([]);let restored;const recovered=manager(t,receiver,memoryLocal(),{onRestored:value=>restored=value});await recovered.connect(disk);
-  assert.equal(restored.recovered,true);assert.equal(receiver.records.get('doc').metadata.annotations[0].text,'Separate annotation');assert.equal((await manifest(disk)).documents.length,1);assert.ok([...disk.children.keys()].some(name=>/^HTMLMemo-library\.recovered-/.test(name)));
+  assert.equal(restored.recovered,true);assert.equal(receiver.records.get('doc').metadata.annotations[0].text,'Separate annotation');assert.equal((await manifest(disk)).documents.length,1);assert.ok([...disk.children.keys()].some(name=>/^LibreMemo-library\.recovered-/.test(name)));
 });
 test('damaged content and traversal references reject before restoring documents, settings or connection',async t=>{
   for(const damage of ['content','path']){
     const lib=library(),disk=memoryFolder();await manager(t,lib).connect(disk);const head=await manifest(disk);
     if(damage==='content')(await(await disk.getDirectoryHandle(FOLDER_DATA)).getFileHandle(head.documents[0].state.name)).replace('broken');
     else{head.documents[0].source.name='../secret.html';(await disk.getFileHandle(FOLDER_MANIFEST)).replace(JSON.stringify(head));}
-    const receiver=library([]),local=memoryLocal([['htmlmemo-theme','light']]),backup=manager(t,receiver,local);await assert.rejects(backup.connect(disk));assert.equal(receiver.records.size,0);assert.equal(receiver.settings.has('folder'),false);assert.equal(local.getItem('htmlmemo-theme'),'light');
+    const receiver=library([]),local=memoryLocal([['librememo-theme','light']]),backup=manager(t,receiver,local);await assert.rejects(backup.connect(disk));assert.equal(receiver.records.size,0);assert.equal(receiver.settings.has('folder'),false);assert.equal(local.getItem('librememo-theme'),'light');
   }
 });
 test('different existing annotations survive a folder restore as distinct copies rather than being overwritten',async t=>{

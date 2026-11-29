@@ -48,10 +48,10 @@ test('YouTube metadata and playback position survive export and re-import',()=>{
   const again=parseHTML(serializeHTML(doc,parsed.metadata),{},{includeMetadata:true});
   assert.deepEqual(again.metadata.youtube,{videoId:'dQw4w9WgXcQ',channel:'C'});assert.equal(again.metadata.view.mediaTime,12.3);
   // The open player's marker never leaks into an export.
-  const marked=new DOMParser().parseFromString(again.html,'text/html');marked.querySelector('.subtitle-cue').setAttribute('data-htmlmemo-yt-now','');
-  const style=marked.createElement('style');style.id='htmlmemo-youtube-style';marked.head.append(style);
+  const marked=new DOMParser().parseFromString(again.html,'text/html');marked.querySelector('.subtitle-cue').setAttribute('data-librememo-yt-now','');
+  const style=marked.createElement('style');style.id='librememo-youtube-style';marked.head.append(style);
   const clean=parseHTML(serializeHTML(marked,again.metadata),{},{includeMetadata:true}).html;
-  assert.doesNotMatch(clean,/data-htmlmemo-yt-now|htmlmemo-youtube-style/);
+  assert.doesNotMatch(clean,/data-librememo-yt-now|librememo-youtube-style/);
 });
 
 test('playlist names become valid, unique folder names',()=>{
@@ -127,8 +127,8 @@ test('the player shows each cue compactly: start time to the second beside the t
   assert.deepEqual([...doc.querySelectorAll('.subtitle-time')].map(n=>n.dataset.clock),['0:01','1:02','1:02:03']);
   assert.deepEqual([...doc.querySelectorAll('.subtitle-time')].map(n=>n.textContent),labels,'the saved label text is unchanged');
   assert.deepEqual(pane.cues.map(c=>c.start),[1,62.25,3723.9]);
-  assert.equal(doc.querySelector('[data-subtitles]').hasAttribute('data-htmlmemo-yt-long'),true);
-  const css=doc.getElementById('htmlmemo-youtube-style').textContent;
+  assert.equal(doc.querySelector('[data-subtitles]').hasAttribute('data-librememo-yt-long'),true);
+  const css=doc.getElementById('librememo-youtube-style').textContent;
   assert.match(css,/\.subtitle-cue\{display:flex;align-items:baseline/);assert.match(css,/content:attr\(data-clock\)/);assert.match(css,/\.subtitle-time\{[^}]*color:transparent/);
 });
 
@@ -283,10 +283,10 @@ test('the centring space after the last subtitle is app UI that saving drops',as
   const {serializeHTML}=await import('../public/src/document.js');
   const doc=new DOMParser().parseFromString('<html><head></head><body><article data-subtitles><p>Line</p></article></body></html>','text/html');
   let measured=0;const self={reader:{doc,viewport:{clientHeight:500},measure:()=>measured++}};Object.setPrototypeOf(self,YouTubePane.prototype);
-  self.ensureCenterSpace();const space=doc.getElementById('htmlmemo-yt-center-space');
+  self.ensureCenterSpace();const space=doc.getElementById('librememo-yt-center-space');
   assert.equal(space.style.height,'250px');assert.equal(doc.body.lastElementChild,space);assert.equal(measured,1);
   self.ensureCenterSpace();assert.equal(measured,1,'unchanged height does not re-measure');
-  assert.doesNotMatch(serializeHTML(doc,{version:1,annotations:[]}),/htmlmemo-yt-center-space/);
+  assert.doesNotMatch(serializeHTML(doc,{version:1,annotations:[]}),/librememo-yt-center-space/);
 });
 
 test('video height is bounded by the visible document and visual viewport, including subtitle padding',async()=>{
@@ -357,14 +357,14 @@ test('the line left under the video is not the one hidden by a low annotation to
 test('the playing line is centred in the visible part: below the top padding and above a low toolbar',async()=>{
   const {YouTubePane}=await import('../public/src/youtube-ui.js');
   const {serializeHTML}=await import('../public/src/document.js');
-  const doc=new DOMParser().parseFromString('<html><head></head><body><p data-htmlmemo-yt-now>Line</p></body></html>','text/html');
+  const doc=new DOMParser().parseFromString('<html><head></head><body><p data-librememo-yt-now>Line</p></body></html>','text/html');
   const toolbar={hidden:false,getBoundingClientRect:()=>({top:700,height:20,bottom:720})};
   const viewport={getBoundingClientRect:()=>({top:300,height:440,bottom:740}),ownerDocument:{defaultView:{getComputedStyle:()=>({paddingTop:'24px'})}}};
   const self={reader:{doc,viewport,frame:{offsetWidth:500,getBoundingClientRect:()=>({width:1000})}},tab:{host:{ownerDocument:{getElementById:id=>id==='toolbar'?toolbar:null}}}};
   Object.setPrototypeOf(self,YouTubePane.prototype);
   assert.deepEqual(self.visibleCuts(),{top:24,bottom:44});
-  self.centerMargins();assert.equal(doc.getElementById('htmlmemo-yt-center-style').textContent,'[data-htmlmemo-yt-now]{scroll-margin:12px 0 22px}','screen px divided by the 2× zoom');
-  assert.doesNotMatch(serializeHTML(doc,{version:1,annotations:[]}),/htmlmemo-yt-center-style/);
+  self.centerMargins();assert.equal(doc.getElementById('librememo-yt-center-style').textContent,'[data-librememo-yt-now]{scroll-margin:12px 0 22px}','screen px divided by the 2× zoom');
+  assert.doesNotMatch(serializeHTML(doc,{version:1,annotations:[]}),/librememo-yt-center-style/);
 });
 
 test('annotating subtitles never starts a paused video: only a plain click on a time plays',async()=>{

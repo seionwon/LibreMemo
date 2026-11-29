@@ -36,7 +36,7 @@ test('static sanitization and page capture cannot silently discard a standalone 
   assert.equal(inspectBookDocument(documentFor(parsed.html)).complete,true);
   await import('../public/shared/capture.js');
   const doc=documentFor(book),before=doc.documentElement.outerHTML;
-  await assert.rejects(HTMLMemoCapture.captureDocument(doc),/원본 파일/);
+  await assert.rejects(LibreMemoCapture.captureDocument(doc),/원본 파일/);
   assert.equal(doc.documentElement.outerHTML,before);
   for (const missing of ['#book-manifest','#book-volume-0','script[nonce]']) {
     const damaged=documentFor(book);damaged.querySelector(missing).remove();
@@ -45,7 +45,7 @@ test('static sanitization and page capture cannot silently discard a standalone 
 });
 
 test('book export retains unopened bodies, released image payloads and original nonce bytes while replacing annotation metadata', async () => {
-  const old='<script id="htmlmemo-data" type="application/json">{"version":1,"annotations":[]}</script>';
+  const old='<script id="librememo-data" type="application/json">{"version":1,"annotations":[]}</script>';
   // Cross several read boundaries with Korean UTF-8 and preserve a BOM too.
   const head='\ufeff<html><head><meta charset="utf-8"><style>/*'+'한'.repeat(50000)+'*/</style>'+old;
   const tail='</head><body>'+body+payload+'<script id="book-asset-0" type="application/octet-stream">'+'a'.repeat(2*1024*1024)+'</script></body></html>';
@@ -61,10 +61,10 @@ test('book export retains unopened bodies, released image payloads and original 
   assert.equal(text.slice(text.indexOf('</head>')),tail);
   assert.ok(text.includes('nonce="original-nonce"'));
   const doc=documentFor(text);
-  assert.equal(doc.querySelectorAll('#htmlmemo-data').length,1);
-  assert.deepEqual(JSON.parse(doc.getElementById('htmlmemo-data').textContent).annotations,[note]);
-  assert.deepEqual(JSON.parse(doc.getElementById('htmlmemo-data').textContent).bookmarks,bookmarks);
+  assert.equal(doc.querySelectorAll('#librememo-data').length,1);
+  assert.deepEqual(JSON.parse(doc.getElementById('librememo-data').textContent).annotations,[note]);
+  assert.deepEqual(JSON.parse(doc.getElementById('librememo-data').textContent).bookmarks,bookmarks);
   assert.equal(inspectBookDocument(doc).complete,true);
   const again=await serializeBookSource(exported,{version:1,annotations:[],bookmarks:[]});
-  assert.equal(documentFor(await again.text()).querySelectorAll('#htmlmemo-data').length,1);
+  assert.equal(documentFor(await again.text()).querySelectorAll('#librememo-data').length,1);
 });

@@ -65,9 +65,9 @@ test('loose body text selects across adjacent inline nodes but stops before othe
 });
 
 test('triple-click leaves sidebar, controls, annotation editing and drawing tools unchanged',()=>{
-  const a=setup('<aside><p>Sidebar sentence.</p></aside><main><p>Body sentence.</p><button>Button</button><input><span contenteditable>Editable.</span><mark data-htmlmemo-id="saved">Saved annotation.</mark></main>'),body=a.doc.querySelector('main p');
+  const a=setup('<aside><p>Sidebar sentence.</p></aside><main><p>Body sentence.</p><button>Button</button><input><span contenteditable>Editable.</span><mark data-librememo-id="saved">Saved annotation.</mark></main>'),body=a.doc.querySelector('main p');
   a.r.textAtClick=()=>({node:body.firstChild,offset:1});
-  for(const target of a.doc.querySelectorAll('aside p,button,input,[contenteditable],[data-htmlmemo-id]'))assert.equal(a.r.selectSentenceAtClick(a.event(target)),false);
+  for(const target of a.doc.querySelectorAll('aside p,button,input,[contenteditable],[data-librememo-id]'))assert.equal(a.r.selectSentenceAtClick(a.event(target)),false);
   for(const options of [{button:2},{detail:2},{detail:4}])assert.equal(a.r.selectSentenceAtClick(a.event(body,options)),false);
   a.r.tool='pen';assert.equal(a.r.selectSentenceAtClick(a.event(body)),false);a.r.tool='select';a.r.disposed=true;assert.equal(a.r.selectSentenceAtClick(a.event(body)),false);
   assert.equal(a.selected,null);assert.equal(a.prevented,0);assert.equal(a.focused,0);

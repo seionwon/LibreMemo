@@ -6,7 +6,7 @@
 
 문서·전자책·이미지·자막을 한 서재에서 읽고 주석과 북마크를 남기는 PWA입니다. 원본 본문은 편집하지 않으며, 원본 복사본과 읽기 화면·주석·설정을 기기에 보관합니다. YouTube 영상과 자막을 함께 보며 메모할 수도 있습니다. 앱의 로그인·API 키·별도 로컬 서버는 필요하지 않습니다. 웹/AI 검색·YouTube·기기 간 동기화처럼 사용자가 선택하는 온라인 기능은 외부 서비스에 연결합니다.
 
-이전 이름은 HTMLMemo입니다. 현재 저장소는 `seionwon/LibreMemo`, 게시 주소는 위의 LibreMemo 주소입니다. 데이터 폴더의 `HTMLMemo-library.json`, `HTMLMemo-data` 등 호환 식별자는 그대로 사용합니다. 관리 파일 이름을 직접 바꾸지 마세요. [이름 전환과 호환 안내](docs/rename-to-librememo.md)는 별도로 보존합니다.
+현재 저장소는 `seionwon/LibreMemo`, 게시 주소는 위의 LibreMemo 주소입니다. 데이터 폴더 안의 `LibreMemo-library.json`, `LibreMemo-data` 등 관리 파일 이름은 직접 바꾸지 마세요.
 
 ## 처음 시작하기
 

@@ -1,7 +1,7 @@
 // Decode a saved web archive locally. Resource URLs become persistent data URLs,
 // not temporary blob URLs or requests to the original (possibly private) site.
 import {t} from './i18n.js';
-const FALLBACK_BASE = 'https://htmlmemo.invalid/__archive__/index.html';
+const FALLBACK_BASE = 'https://librememo.invalid/__archive__/index.html';
 const HTML_TYPES = new Set(['text/html','application/xhtml+xml']);
 const malformed = () => new Error(t('MHTML 파일의 구조가 손상되었거나 본문이 없습니다. 웹 페이지를 다시 단일 파일로 저장해 주세요.'));
 const binaryString = bytes => {
@@ -180,6 +180,6 @@ export async function readMHTML(file) {
     return '<!doctype html>\n'+doc.documentElement.outerHTML;
   }
   const html=rewriteHTML(root,rootDocument,new Set([root]));
-  let url='';try{const parsed=new URL(original);if(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password&&parsed.origin!=='https://htmlmemo.invalid')url=parsed.href;}catch{ /* Local archives need no public source URL. */ }
+  let url='';try{const parsed=new URL(original);if(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password&&parsed.origin!=='https://librememo.invalid')url=parsed.href;}catch{ /* Local archives need no public source URL. */ }
   return {html,url,warnings:[...warnings],allowScripts:false};
 }

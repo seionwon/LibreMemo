@@ -53,17 +53,17 @@ test('mixed prose and SVG sentences keep prose highlights outside diagrams and e
   const a=fixture({paint:true,html:'<html><head><title>Diagram</title></head><body><main><p>Prose before.</p><div><span id="lead">Mixed </span><svg viewBox="0 0 100 20"><text id="label">diagram</text></svg><span id="tail"> sentence.</span></div><p>Prose after.</p></main></body></html>'}),original=a.doc.querySelector('svg').outerHTML;
   a.play();assert.equal(a.paints.get('mstts').ranges.length,1);a.clickButton('다음 문장');assert.equal(a.spoken.at(-1).text,'Mixed diagram sentence.');
   const ranges=a.paints.get('mstts').ranges;assert.equal(ranges.length,2);assert.strictEqual(ranges[0].startContainer,a.doc.querySelector('#lead').firstChild);assert.strictEqual(ranges[0].endContainer,ranges[0].startContainer);assert.strictEqual(ranges[1].startContainer,a.doc.querySelector('#tail').firstChild);assert.strictEqual(ranges[1].endContainer,ranges[1].startContainer);
-  assert.ok(a.doc.querySelector('[data-htmlmemo-tts-paint][data-htmlmemo-ui][aria-hidden=true]'));assert.equal(a.doc.querySelector('svg').outerHTML,original);
-  assert.doesNotMatch(serializeHTML(a.doc,{annotations:[],bookmarks:[]}),/data-htmlmemo-tts-paint/);
-  a.clickButton('다음 문장');assert.equal(a.spoken.at(-1).text,'Prose after.');assert.equal(a.doc.querySelector('[data-htmlmemo-tts-paint]'),null);assert.equal(a.paints.get('mstts').ranges.length,1);a.player.dispose();
+  assert.ok(a.doc.querySelector('[data-librememo-tts-paint][data-librememo-ui][aria-hidden=true]'));assert.equal(a.doc.querySelector('svg').outerHTML,original);
+  assert.doesNotMatch(serializeHTML(a.doc,{annotations:[],bookmarks:[]}),/data-librememo-tts-paint/);
+  a.clickButton('다음 문장');assert.equal(a.spoken.at(-1).text,'Prose after.');assert.equal(a.doc.querySelector('[data-librememo-tts-paint]'),null);assert.equal(a.paints.get('mstts').ranges.length,1);a.player.dispose();
 });
 test('SVG and foreignObject reading never use Custom Highlights and release diagram paint on stop, close or dispose',()=>{
   for(const action of ['stop','close','dispose']){
     const a=fixture({paint:true,html:'<html><head></head><body><main><svg><text>Native diagram.</text><foreignObject><div><p>HTML diagram.</p></div></foreignObject></svg></main></body></html>'});
     a.doc.querySelector('text').getBoundingClientRect=()=>({top:100,bottom:120,height:20});
-    a.play();assert.equal(a.spoken.at(-1).text,'Native diagram.');assert.equal(a.paints.size,0);assert.ok(a.doc.querySelector('[data-htmlmemo-tts-paint]'));
-    a.clickButton('다음 문장');assert.equal(a.spoken.at(-1).text,'HTML diagram.');assert.equal(a.paints.size,0);assert.ok(a.doc.querySelector('[data-htmlmemo-tts-paint]'));
-    if(action==='stop')a.clickButton('정지');else a.player[action]();assert.equal(a.doc.querySelector('[data-htmlmemo-tts-paint]'),null);assert.equal(a.paints.size,0);if(action!=='dispose')a.player.dispose();
+    a.play();assert.equal(a.spoken.at(-1).text,'Native diagram.');assert.equal(a.paints.size,0);assert.ok(a.doc.querySelector('[data-librememo-tts-paint]'));
+    a.clickButton('다음 문장');assert.equal(a.spoken.at(-1).text,'HTML diagram.');assert.equal(a.paints.size,0);assert.ok(a.doc.querySelector('[data-librememo-tts-paint]'));
+    if(action==='stop')a.clickButton('정지');else a.player[action]();assert.equal(a.doc.querySelector('[data-librememo-tts-paint]'),null);assert.equal(a.paints.size,0);if(action!=='dispose')a.player.dispose();
   }
 });
 test('scrolling down while paused reads the new visible sentence only after Play',()=>{
@@ -151,7 +151,7 @@ test('failed reading preparation resets the button and reports a retryable failu
 });
 
 test('selection reading immediately plays with the existing player, saved voice and speed',()=>{
-  const voice={voiceURI:'english-test',lang:'en-US',name:'Google English'},a=fixture({voices:[voice],stored:[['msuite_tts_rate','1.5'],['htmlmemo_tts_lang_resume-test','en'],['msuite_tts_voice_en','english-test']]}),bar=a.ui.querySelector('.mstts-player');
+  const voice={voiceURI:'english-test',lang:'en-US',name:'Google English'},a=fixture({voices:[voice],stored:[['msuite_tts_rate','1.5'],['librememo_tts_lang_resume-test','en'],['msuite_tts_voice_en','english-test']]}),bar=a.ui.querySelector('.mstts-player');
   a.play();const old=a.spoken.at(-1),before=a.spoken.length,node=a.doc.querySelectorAll('p')[1].firstChild,anchor=a.selectRange(node,0);
   assert.equal(a.player.openSelection(anchor),true);assert.strictEqual(a.ui.querySelector('.mstts-player'),bar);assert.equal(a.ui.querySelectorAll('.mstts-player').length,1);assert.equal(bar.dataset.ttsScope,'selection');assert.equal(a.spoken.length,before+1);assert.ok(a.button('일시정지'));
   old.onend();old.onerror();assert.equal(a.spoken.length,before+1);assert.equal(a.spoken.at(-1).text,'두 번째 문장입니다.');assert.equal(a.spoken.at(-1).rate,1.5);assert.strictEqual(a.spoken.at(-1).voice,voice);
@@ -250,7 +250,7 @@ test('PPTX slides, PDF text layers, HWP/DjVu pages and br-separated lines highli
   for(let i=0;i<expected.length;i++){
     if(i>0)a.clickButton('다음 문장');
     assert.equal(a.spoken.at(-1).text,expected[i]);
-    const boxes=a.doc.querySelectorAll('[data-htmlmemo-tts-paint] > div');
+    const boxes=a.doc.querySelectorAll('[data-librememo-tts-paint] > div');
     assert.equal(boxes.length,expected[i]==='질문 (다섯 개 이상)'?2:1);
     assert.ok(measuredNodes.every(m=>m.start===m.end&&m.start.nodeType===3));
   }

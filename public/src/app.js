@@ -44,7 +44,7 @@ let libraryFolderById=new Map(),libraryFolderChildren=new Map(),libraryFolderCou
 let preferences=normalizePreferences(), settingsFileHandle=null, settingsFolderHint='';
 let dataFolder, browserStorageProtection;
 let currentUIFontStyle = '';
-const FOLDER_WELCOME_KEY='htmlmemo-data-folder-welcome-v1';
+const FOLDER_WELCOME_KEY='librememo-data-folder-welcome-v1';
 let folderSetupPending=false,folderSetupController=null,lastSetupAttempt=null;const folderSetupWaiters=[];
 let sharingApp=false, installController;
 let updateController,showPendingUpdate,startupPending=true;
@@ -263,7 +263,7 @@ function helpDialog(){openHelp({modal,onBack:()=>{settingsDialog();$('#settings-
 const currentBrightness=(theme=preferences.theme)=>theme==='system'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):theme;
 const loadedBundledFonts=new Set();
 function ensureBundledThemeFont(family){
-  if(!family||loadedBundledFonts.has(family)||!document.getElementById('htmlmemo-package-assets')||typeof window.FontFace!=='function'||!document.fonts)return;
+  if(!family||loadedBundledFonts.has(family)||!document.getElementById('librememo-package-assets')||typeof window.FontFace!=='function'||!document.fonts)return;
   loadedBundledFonts.add(family);
   try{const bytes=bundledFontBytes(family);if(bytes)void new window.FontFace(family,bytes,{weight:'100 900'}).load().then(face=>document.fonts.add(face)).catch(()=>loadedBundledFonts.delete(family));}catch{loadedBundledFonts.delete(family);}
 }
@@ -638,7 +638,7 @@ function libraryMoveDialog(type,item) {
   });
 }
 function bindLibraryFolderDrag() {
-  const library=$('#library'),mime='application/x-htmlmemo-library-item';let dragged=null;
+  const library=$('#library'),mime='application/x-librememo-library-item';let dragged=null;
   library.addEventListener('click',safely(event=>{
     const button=event.target.closest('[data-card-star],[data-folder-star],[data-open],[data-card-menu],[data-trash-menu],[data-folder-menu],[data-library-folder],[data-folder-toggle]');if(!button)return;
     if(button.hasAttribute('data-card-star'))return toggleDocumentStar(button.dataset.cardStar);
@@ -820,7 +820,7 @@ async function openRecord(record, prepared = null, {deferReady = false, sourceId
     onChange:()=>{tab.queue.schedule();tab.checkpoints.schedule();tab.youtube?.renderNotes();if(activeId===tab.id){renderToolbar();if(['annotations','bookmarks','outline'].includes(sidebarMode))renderSidebar(sidebarMode);else updateSidebarCounts($('#sidebar'),tab.reader);tab.reader?.refreshDocumentSidebar();}},
     onVideoNote:note=>tab.youtube?.revealNote(note,true)||false,
     onAnnotationInput:()=>tab.checkpoints.activity(),
-    onPosition:()=>{tab.queue.schedule({background:true});renderFolderState();},onSourceSettings:()=>{tab.queue.schedule({background:true});void tab.queue.flush().catch(showError);},onView:()=>{for(const panel of [$('#sidebar'),tab.reader?.doc?.querySelector?.('[data-htmlmemo-doc-sidebar-ui]')])if(panel&&panel.annotationReader===tab.reader)youtubeOutlineStyle(panel,tab.reader);if(activeId===tab.id){updateChrome();updateToolbarState();updateOutlineLocation($('#sidebar'),tab.reader);}},
+    onPosition:()=>{tab.queue.schedule({background:true});renderFolderState();},onSourceSettings:()=>{tab.queue.schedule({background:true});void tab.queue.flush().catch(showError);},onView:()=>{for(const panel of [$('#sidebar'),tab.reader?.doc?.querySelector?.('[data-librememo-doc-sidebar-ui]')])if(panel&&panel.annotationReader===tab.reader)youtubeOutlineStyle(panel,tab.reader);if(activeId===tab.id){updateChrome();updateToolbarState();updateOutlineLocation($('#sidebar'),tab.reader);}},
     onPreferenceChange:()=>dataFolder?.schedule({settingsOnly:true}),
     onTextSelection:()=>{if(activeId===tab.id)showSelectionMenu(tab.reader);},
     onSelectionDismiss:()=>{if(popoverName==='selection'||popoverName.startsWith('tool-mode-'))closePopover();},
@@ -1078,8 +1078,8 @@ function bindFolderConnection(onConnected,root=$('#dialog')) {
     try{
       // Keep the native permission picker in the user's click, before filesystem work.
       if(usePrevious){selected=folder;await selected.requestPermission?.({mode:'readwrite'});}
-      else if(createNew){const childName=storageFolderName(name.value);const parent=await window.showDirectoryPicker({id:'htmlmemo-storage-parent-v1',mode:'readwrite',startIn:'documents'});if(canceled())return;selected=await createStorageSubfolder(parent,childName,lastSetupAttempt);lastSetupAttempt=selected;}
-      else selected=await window.showDirectoryPicker({id:'htmlmemo-storage-v2',mode:'readwrite',startIn:folder||'documents'});
+      else if(createNew){const childName=storageFolderName(name.value);const parent=await window.showDirectoryPicker({id:'librememo-storage-parent-v1',mode:'readwrite',startIn:'documents'});if(canceled())return;selected=await createStorageSubfolder(parent,childName,lastSetupAttempt);lastSetupAttempt=selected;}
+      else selected=await window.showDirectoryPicker({id:'librememo-storage-v2',mode:'readwrite',startIn:folder||'documents'});
       if(canceled())return;
       status.textContent=t('문서·주석·설정을 복원하고 폴더에 저장하는 중… 앱을 닫지 마세요.');
       await connectDataFolder(selected,onConnected,{resume:usePrevious,signal:attempt?.signal});
@@ -1519,7 +1519,7 @@ async function capturePage(tab) {
     let snapshot;
     try{
       const live=browserDocument(tab);
-      snapshot=live?await HTMLMemoCapture.captureDocument(live):await readWebPage(tab.url);
+      snapshot=live?await LibreMemoCapture.captureDocument(live):await readWebPage(tab.url);
     }catch(error){
       webHelpDialog(tab,t('직접 가져오지 못했습니다. 사이트의 읽기 제한, 로그인 또는 네트워크 상태를 확인하세요. {error}',{error:error.message||''}));
       return false;
@@ -1573,7 +1573,7 @@ function resumeBrowser(){
 }
 function renderExternalTab(tab){
   const search=isWebSearch(tab.url);
-  tab.host.innerHTML=`<div class="browser-handoff"><div class="handoff-heading">${icon('external',32)}<p class="eyebrow">CHROME · HTMLMEMO</p><h2>${search?t('검색은 Chrome에서, 메모는 여기서.'):t('웹 탐색은 Chrome에서, 주석은 여기서.')}</h2><p data-single-file-guide>${t('외부 사이트는 이 앱을 연 브라우저의 일반 탭에서 엽니다.<br>브라우저의 페이지 저장에서 <strong>Webpage, Single File</strong>(웹페이지, 단일 파일 · .mhtml) 형식을 선택한 다음, LibreMemo에서 여세요.')}</p></div><p class="web-notice" data-web-status role="status"></p><div class="web-actions"><button class="primary-button" data-browser-focus>${t('브라우저로 전환')} ${icon('external',15)}</button><button class="secondary-button" data-browser-paste>${t('글 붙여넣고 주석 달기')}</button><button class="secondary-button" data-browser-import>${t('파일 가져오기')}</button></div><p class="handoff-return">${t('Chrome 탭에서 필요한 글을 복사한 뒤 LibreMemo 탭으로 돌아오세요.<br>읽던 문서와 주석은 그대로 유지됩니다. <kbd>Ctrl/⌘ Shift V</kbd>로 붙여넣기 창을 바로 열 수 있습니다.')}</p><details class="handoff-details"><summary>${t('보낸 주소 · 직접 가져오기')}</summary><a data-open-external href="${esc(tab.url)}" target="_blank" rel="noopener noreferrer">${esc(tab.url)} ${icon('external',13)}</a><p>${t('이 주소는 LibreMemo에서 마지막으로 보낸 주소입니다. Chrome에서 이동한 현재 주소는 읽지 않습니다. 검색 결과의 글을 가져올 때는 붙여넣기 창에 실제 원문 주소를 넣으세요.')}</p><button class="secondary-button" data-capture${search?' disabled':''}>${t('이 주소에서 직접 저장')}</button><p>${t('검색 페이지는 직접 저장하지 않습니다. 일반 페이지도 사이트가 읽기를 허용할 때만 저장됩니다.')}</p></details></div>`;
+  tab.host.innerHTML=`<div class="browser-handoff"><div class="handoff-heading">${icon('external',32)}<p class="eyebrow">CHROME · LIBREMEMO</p><h2>${search?t('검색은 Chrome에서, 메모는 여기서.'):t('웹 탐색은 Chrome에서, 주석은 여기서.')}</h2><p data-single-file-guide>${t('외부 사이트는 이 앱을 연 브라우저의 일반 탭에서 엽니다.<br>브라우저의 페이지 저장에서 <strong>Webpage, Single File</strong>(웹페이지, 단일 파일 · .mhtml) 형식을 선택한 다음, LibreMemo에서 여세요.')}</p></div><p class="web-notice" data-web-status role="status"></p><div class="web-actions"><button class="primary-button" data-browser-focus>${t('브라우저로 전환')} ${icon('external',15)}</button><button class="secondary-button" data-browser-paste>${t('글 붙여넣고 주석 달기')}</button><button class="secondary-button" data-browser-import>${t('파일 가져오기')}</button></div><p class="handoff-return">${t('Chrome 탭에서 필요한 글을 복사한 뒤 LibreMemo 탭으로 돌아오세요.<br>읽던 문서와 주석은 그대로 유지됩니다. <kbd>Ctrl/⌘ Shift V</kbd>로 붙여넣기 창을 바로 열 수 있습니다.')}</p><details class="handoff-details"><summary>${t('보낸 주소 · 직접 가져오기')}</summary><a data-open-external href="${esc(tab.url)}" target="_blank" rel="noopener noreferrer">${esc(tab.url)} ${icon('external',13)}</a><p>${t('이 주소는 LibreMemo에서 마지막으로 보낸 주소입니다. Chrome에서 이동한 현재 주소는 읽지 않습니다. 검색 결과의 글을 가져올 때는 붙여넣기 창에 실제 원문 주소를 넣으세요.')}</p><button class="secondary-button" data-capture${search?' disabled':''}>${t('이 주소에서 직접 저장')}</button><p>${t('검색 페이지는 직접 저장하지 않습니다. 일반 페이지도 사이트가 읽기를 허용할 때만 저장됩니다.')}</p></details></div>`;
   $('[data-browser-focus]',tab.host).onclick=()=>focusBrowserTab(tab);
   $('[data-browser-paste]',tab.host).onclick=()=>pasteTextDialog(tab);
   $('[data-browser-import]',tab.host).onclick=safely(importFiles);
@@ -2213,7 +2213,7 @@ function renderOutlineTree(outline,r){
   const yt=!!r?.metadata?.youtube;
   // A YouTube outline title starts with its timestamp ("1:40 Then what…").
   const label=title=>{if(isSecurityWarning(title))return esc(title);const m=yt&&/^((?:\d+:)?\d{1,2}:\d{2})(\s+[\s\S]*)?$/.exec(title);return m?`<span class="outline-time">${esc(m[1])}</span>${esc(m[2]||'')}`:formatOutlineTitle(title);};
-  const row=item=>`<button class="outline-item" data-heading="${item.index}"${isSecurityWarning(item.title)?' data-htmlmemo-security-warning':''} title="${esc(item.title)}">${label(item.title)}</button>`;
+  const row=item=>`<button class="outline-item" data-heading="${item.index}"${isSecurityWarning(item.title)?' data-librememo-security-warning':''} title="${esc(item.title)}">${label(item.title)}</button>`;
   const branch=item=>item.children.length?`<details class="outline-group" data-outline-group="${item.index}"${r.outlineTreeOpen.get(String(item.index))?' open':''}><summary>${row(item)}</summary><div class="outline-group-body">${item.children.map(branch).join('')}</div></details>`:row(item);
   return `<div class="sidebar-outline-tree">${roots.map(branch).join('')}</div>`;
 }
@@ -2227,7 +2227,7 @@ function updateOutlineLocation(panel,r){
 function updateSearchNavigation(r) {
   for(const panel of [$('#sidebar'),r.documentSidebarUI]){
     if(!panel?.isConnected||panel.annotationReader!==r||panel.sidebarMode!=='search')continue;
-    const prefix=panel.hasAttribute('data-htmlmemo-doc-sidebar-ui')?'htmlmemo-native-':'',q=name=>$('#'+prefix+name,panel),total=r.searchResults?.length||0,position=r.searchPosition??-1;
+    const prefix=panel.hasAttribute('data-librememo-doc-sidebar-ui')?'librememo-native-':'',q=name=>$('#'+prefix+name,panel),total=r.searchResults?.length||0,position=r.searchPosition??-1;
     const count=q('search-count');if(!count||q('document-search')?.value!==r.searchQuery)continue;
     count.textContent=!r.searchQuery?.trim()?t('검색어를 입력하세요.'):total?t('{position}{total}개 결과',{position:position>=0?`${position+1} / `:'',total:`${total}${total===3000?'+':''}`}):t('검색 결과가 없습니다.');
     q('search-prev').disabled=!total||position<=0;q('search-next').disabled=total<=1||position>=total-1;
@@ -2243,17 +2243,17 @@ function updateSidebarCounts(panel,r) {
 }
 function styleNativeSidebar(panel) {
   const doc=panel.ownerDocument;
-  if(!doc.getElementById('htmlmemo-doc-sidebar-style')){
+  if(!doc.getElementById('librememo-doc-sidebar-style')){
     // Reuse only the namespaced rules from the locally compiled Tailwind asset.
     const rules=[];
     for(const sheet of document.styleSheets||[]){try{rules.push(readerSidebarCSS(sheet.cssRules||[]));}catch{/* App-owned same-origin stylesheets provide these rules. */}}
-    const style=doc.createElement('style');style.id='htmlmemo-doc-sidebar-style';style.setAttribute('data-htmlmemo-ui','');style.textContent=rules.join('\n')+'\n::highlight(htmlmemo-book-search){background:#f0a85b80;color:inherit}';doc.head.append(style);
+    const style=doc.createElement('style');style.id='librememo-doc-sidebar-style';style.setAttribute('data-librememo-ui','');style.textContent=rules.join('\n')+'\n::highlight(librememo-book-search){background:#f0a85b80;color:inherit}';doc.head.append(style);
   }
   const theme=getComputedStyle(document.documentElement);
   const names=['--bg','--surface','--surface-muted','--text','--muted','--line','--green','--green-light','--outline-prefix','--outline-prefix-active','--app-font','--radius-control','--app-icon-stroke','--color-security-warning','--color-security-warning-ink','--color-security-warning-border'];
   for(const name of names)panel.style.setProperty(name,theme.getPropertyValue(name));
-  const style=doc.getElementById('htmlmemo-doc-sidebar-style');style.sidebarRules??=style.textContent;
-  style.textContent=style.sidebarRules+'\n[data-htmlmemo-native-sidebar],[data-htmlmemo-toc-resizer],[data-htmlmemo-toc-resizer-bound]{'+names.map(name=>name+':'+theme.getPropertyValue(name)).join(';')+'}';
+  const style=doc.getElementById('librememo-doc-sidebar-style');style.sidebarRules??=style.textContent;
+  style.textContent=style.sidebarRules+'\n[data-librememo-native-sidebar],[data-librememo-toc-resizer],[data-librememo-toc-resizer-bound]{'+names.map(name=>name+':'+theme.getPropertyValue(name)).join(';')+'}';
   if(panel.annotationReader)youtubeOutlineStyle(panel,panel.annotationReader);
 }
 // YouTube outline timestamps ("1:40 …") take the colour of the subtitle times
@@ -2264,7 +2264,7 @@ function youtubeOutlineStyle(panel,r){
   panel.toggleAttribute('data-youtube-outline',yt);
   if(!yt){panel.style.removeProperty('--youtube-time');return;}
   const readerDark=r.resolvedReadingTheme?.()==='dark'&&r.readingTheme?.()!=='sepia',appDark=document.documentElement.dataset.theme==='dark';
-  const muted=r.doc?.documentElement?getComputedStyle(r.doc.documentElement).getPropertyValue('--htmlmemo-reader-muted').trim():'';
+  const muted=r.doc?.documentElement?getComputedStyle(r.doc.documentElement).getPropertyValue('--librememo-reader-muted').trim():'';
   if(muted&&readerDark===appDark)panel.style.setProperty('--youtube-time',muted);else panel.style.removeProperty('--youtube-time');
 }
 function toggleOutlineRename(panel,r,embedded) {
@@ -2322,7 +2322,7 @@ function renderSidebar(mode,{panel=$('#sidebar'),embedded=false,documentReader=r
   panel.annotationReader=r;
   clearTimeout(panel.sidebarSearchTimer);panel.sidebarMode=mode;if(!embedded){sidebarMode=mode;r.appSidebarMode=mode;r.appSidebarClosed=false;$('#workspace')?.setAttribute('data-app-sidebar','');closePopover();}else styleNativeSidebar(panel);panel.hidden=false;
   if(!embedded)r.plainReadingButtons?.menu?.setAttribute('aria-expanded','true');
-  const id=name=>(embedded?'htmlmemo-native-':'')+name,q=name=>$('#'+id(name),panel);
+  const id=name=>(embedded?'librememo-native-':'')+name,q=name=>$('#'+id(name),panel);
   const title={search:t('검색'),outline:t('목차'),annotations:t('주석'),bookmarks:t('북마크')}[mode];
   if(!$('.sidebar-views',panel)){
     const views=[['outline','list',t('목차')],['search','search',t('검색')],['annotations','note',t('주석')],['bookmarks','bookmark',t('북마크')]];
@@ -2466,7 +2466,7 @@ function renderWholeSearch(panel,r,content){
   const move=position=>{const state=r.wholeSearchState;if(position<0||position>=state.results.length)return;state.position=position;void r.jumpWholeSearch(state.results[position]);draw();};
   const run=async()=>{const query=input.value,version=r.wholeSearchVersion=(r.wholeSearchVersion||0)+1,isCurrent=()=>valid()&&input.value===query&&r.wholeSearchVersion===version;count.textContent=t('검색 준비 중…');previous.disabled=true;next.disabled=true;results.replaceChildren();const hits=await r.searchWhole(query,isCurrent,progress=>{if(isCurrent())count.textContent=t('검색 중… {scanned}/{total}쪽 · {n}개',{scanned:progress.scanned,total:progress.total,n:progress.matches.length});});if(!hits||!isCurrent())return;r.wholeSearchState={query,results:hits,position:-1};if(hits.length)move(0);else draw();};
   input.oninput=()=>{r.wholeSearchDraft=input.value;clear.hidden=!input.value;clearTimeout(group.searchTimer);group.searchTimer=setTimeout(()=>{if(valid())void run().catch(showError);},160);};input.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();if(r.wholeSearchState.query!==input.value)void run().catch(showError);else move(r.wholeSearchState.position+(event.shiftKey?-1:1));}};
-  clear.onclick=()=>{clearTimeout(group.searchTimer);r.wholeSearchVersion=(r.wholeSearchVersion||0)+1;r.pdf?.wholeAbort?.abort();input.value='';r.wholeSearchDraft='';clear.hidden=true;r.wholeSearchState={query:'',results:[],position:-1};for(const node of r.doc.querySelectorAll('[data-htmlmemo-pdf-book-search]'))node.remove();for(const mark of r.wholeSearchMarks||[])if(mark.isConnected)mark.replaceWith(...mark.childNodes);draw();input.focus();};
+  clear.onclick=()=>{clearTimeout(group.searchTimer);r.wholeSearchVersion=(r.wholeSearchVersion||0)+1;r.pdf?.wholeAbort?.abort();input.value='';r.wholeSearchDraft='';clear.hidden=true;r.wholeSearchState={query:'',results:[],position:-1};for(const node of r.doc.querySelectorAll('[data-librememo-pdf-book-search]'))node.remove();for(const mark of r.wholeSearchMarks||[])if(mark.isConnected)mark.replaceWith(...mark.childNodes);draw();input.focus();};
   previous.onclick=()=>move(r.wholeSearchState.position-1);next.onclick=()=>move(r.wholeSearchState.position+1);draw();
 }
 function annotationDialog(tab,id) {
@@ -2777,12 +2777,12 @@ function bindUI() {
   $('#open-example').onclick=safely(async()=>{const lang=language();let html=await bundledExample(lang);if(html===null){const response=await fetch('./'+exampleFile(lang));if(!response.ok)throw new Error(t('예제 문서를 불러오지 못했습니다.'));html=await response.text();}await createDocument({html,title:lang==='en'?'On Reading Slowly':'천천히 읽는다는 것',viewport:{width:960,height:800}});});
   const dismissWorkspaceMobileSidebar=event=>{
     const target=event.touches?.[0]?.target||event.target;
-    if(!target?.closest?.('#workspaces')||target.closest('#sidebar,#toolbar,#tool-popover,[data-htmlmemo-reading-controls],[data-htmlmemo-ui],.mstts-player,.mstts-panel,.mstts-select-menu'))return;
+    if(!target?.closest?.('#workspaces')||target.closest('#sidebar,#toolbar,#tool-popover,[data-librememo-reading-controls],[data-librememo-ui],.mstts-player,.mstts-panel,.mstts-select-menu'))return;
     if(innerWidth>760)return;
     if(!$('#sidebar').hidden&&!document.documentElement.hasAttribute('data-app-sidebar-resizing'))closeSidebar();
     reader()?.dismissMobileSidebar?.(event,reader()?.doc?.body);
   };
-  document.addEventListener('keydown',handleKey);document.addEventListener('pointerdown',event=>{if(!event.target.closest('#toolbar,#tool-popover,[data-htmlmemo-reading-controls]')&&!$('#tool-popover').hidden)closePopover();});
+  document.addEventListener('keydown',handleKey);document.addEventListener('pointerdown',event=>{if(!event.target.closest('#toolbar,#tool-popover,[data-librememo-reading-controls]')&&!$('#tool-popover').hidden)closePopover();});
   for(const type of ['pointerdown','touchstart'])$('#workspaces')?.addEventListener(type,dismissWorkspaceMobileSidebar,{passive:true});
   $('#dialog').addEventListener('click',event=>{if(event.target===$('#dialog')&&!$('#dialog [data-chrome-required],#dialog [data-folder-welcome]'))$('#dialog').close();});
   // A debounced reading position alone is not an unsaved edit. Real edits and

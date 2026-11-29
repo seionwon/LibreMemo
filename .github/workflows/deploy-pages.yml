@@ -61,7 +61,7 @@ jobs:
           sudo apt-get install --no-install-recommends -y fonts-noto-cjk
       - name: Verify the published URL-only app, sidebar, annotation tree and pen scaling in Chrome
         env:
-          HTMLMEMO_SIDEBAR_TEST_URL: ${{ needs.deploy.outputs.page_url }}
+          LIBREMEMO_SIDEBAR_TEST_URL: ${{ needs.deploy.outputs.page_url }}
         run: |
           node --input-type=module <<'NODE'
           import {readFile} from 'node:fs/promises';
@@ -72,7 +72,7 @@ jobs:
           let matched=false;
           for(let attempt=0;attempt<30;attempt++){
             const matches=await Promise.all(files.map(async(file,i)=>{
-              const url=new URL(file,process.env.HTMLMEMO_SIDEBAR_TEST_URL);
+              const url=new URL(file,process.env.LIBREMEMO_SIDEBAR_TEST_URL);
               url.searchParams.set('verify',process.env.GITHUB_SHA);
               const response=await fetch(url,{cache:'no-store'});
               return response.ok&&Buffer.from(await response.arrayBuffer()).equals(expected[i]);

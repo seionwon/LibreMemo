@@ -30,10 +30,10 @@
     <div class="spacer"></div>
   </article></main>
   <script>
-    let fontSize=Number(localStorage.getItem('htmlmemo-font-scaling-fixture-size'))===36?36:18;
+    let fontSize=Number(localStorage.getItem('librememo-font-scaling-fixture-size'))===36?36:18;
     function preferences(){
       document.documentElement.style.setProperty('--read-size',fontSize+'px');
-      localStorage.setItem('htmlmemo-font-scaling-fixture-size',String(fontSize));
+      localStorage.setItem('librememo-font-scaling-fixture-size',String(fontSize));
       document.getElementById('font-state').textContent=fontSize+'px';
     }
     document.getElementById('reader-smaller').onclick=()=>{fontSize=18;preferences();};

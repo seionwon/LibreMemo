@@ -2,7 +2,7 @@
 let database;
 function db() {
     return database ||= new Promise((resolve, reject) => {
-        const request = indexedDB.open('HTMLMemo-PDF-search-text-v1', 1);
+        const request = indexedDB.open('LibreMemo-PDF-search-text-v1', 1);
         request.onupgradeneeded = () => {
             request.result.createObjectStore('documents', { keyPath: 'id' });
             request.result.createObjectStore('metadata', { keyPath: 'id' }).createIndex('used', 'used');

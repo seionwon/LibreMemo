@@ -49,7 +49,7 @@ test('literal Unicode matching keeps original UTF-16 positions and never treats 
 });
 
 test('source search placeholders retain annotation offsets but are excluded from matches',()=>{
-  const f=fixture('<p>일반 키워드</p><span hidden data-htmlmemo-book-search-slot>목차 키워드</span><p>실제 <b>키워드</b></p><span data-htmlmemo-ui>도구 키워드</span><script>키워드</script>');
+  const f=fixture('<p>일반 키워드</p><span hidden data-librememo-book-search-slot>목차 키워드</span><p>실제 <b>키워드</b></p><span data-librememo-ui>도구 키워드</span><script>키워드</script>');
   const {index,results}=f.cache.query('키워드');assert.equal(results.length,2);assert.equal(index.text,'일반 키워드목차 키워드실제 키워드');assert.equal(results[1].start,index.text.lastIndexOf('키워드'));f.cache.dispose();
 });
 
@@ -60,15 +60,15 @@ test('pending source mutations invalidate before the observer callback and uncha
 });
 
 test('editor-only mutations do not discard the search index',()=>{
-  const f=controlled('<p>source</p>'),first=f.cache.get(),observer=f.observers[0],ui=f.doc.createElement('div');ui.setAttribute('data-htmlmemo-ui','');ui.textContent='ui only';f.doc.body.append(ui);
+  const f=controlled('<p>source</p>'),first=f.cache.get(),observer=f.observers[0],ui=f.doc.createElement('div');ui.setAttribute('data-librememo-ui','');ui.textContent='ui only';f.doc.body.append(ui);
   observer.records.push({type:'childList',target:f.doc.body,addedNodes:[ui],removedNodes:[]});assert.strictEqual(f.cache.query('ui only').index,first);assert.equal(f.cache.query('ui only').results.length,0);assert.equal(f.walks(),1);
-  observer.records.push({type:'attributes',target:f.doc.querySelector('p')});f.doc.querySelector('p').setAttribute('data-htmlmemo-ui','');assert.equal(f.cache.query('source').results.length,0);assert.equal(f.walks(),2);f.cache.dispose();
+  observer.records.push({type:'attributes',target:f.doc.querySelector('p')});f.doc.querySelector('p').setAttribute('data-librememo-ui','');assert.equal(f.cache.query('source').results.length,0);assert.equal(f.walks(),2);f.cache.dispose();
 });
 
 test('wrapping and unwrapping one active search hit keeps its node index usable',()=>{
   const f=fixture(),{index,results}=f.cache.query('키워드');
   for(const match of [...results,...results].reverse()){
-    const marks=f.cache.mutate(index,()=>wrapOffsets(f.doc,match.start,match.end,{'data-htmlmemo-search':''},'',index));
+    const marks=f.cache.mutate(index,()=>wrapOffsets(f.doc,match.start,match.end,{'data-librememo-search':''},'',index));
     assert.equal(marks.map(mark=>mark.textContent).reverse().join(''),'키워드');f.cache.mutate(null,()=>{for(const mark of marks)mark.replaceWith(...mark.childNodes);},false);
     assert.strictEqual(f.cache.get(),index);
   }
@@ -76,7 +76,7 @@ test('wrapping and unwrapping one active search hit keeps its node index usable'
 });
 
 test('source edits within an annotation or active-search wrapper are not ignored',()=>{
-  const f=controlled('<p><span data-htmlmemo-search>old</span></p>');f.cache.query('old');const node=f.doc.querySelector('span').firstChild;node.textContent='new';f.observers[0].records.push({type:'characterData',target:node});
+  const f=controlled('<p><span data-librememo-search>old</span></p>');f.cache.query('old');const node=f.doc.querySelector('span').firstChild;node.textContent='new';f.observers[0].records.push({type:'characterData',target:node});
   assert.equal(f.cache.query('old').results.length,0);assert.equal(f.cache.query('new').results.length,1);assert.equal(f.walks(),2);f.cache.dispose();
 });
 
@@ -94,12 +94,12 @@ test('search result cache is capped and a 3000-hit limit stays compatible',()=>{
 test('reader navigation performs no full text walks or body normalization after indexing',()=>{
   const f=fixture(),r=reader(f.doc);f.doc.body.normalize=()=>{throw Error('Do not normalize the entire book for search');};
   r.search('키워드');const first=r.searchTextIndex;for(let i=0;i<10;i++){r.nextSearch(1);r.nextSearch(-1);}
-  r.search('마지막',false);assert.strictEqual(r.searchTextIndex,first);assert.equal(f.walks(),1);assert.equal(r.searchResults.length,1);r.search('');assert.equal(f.doc.querySelector('[data-htmlmemo-search]'),null);r.searchCache().dispose();
+  r.search('마지막',false);assert.strictEqual(r.searchTextIndex,first);assert.equal(f.walks(),1);assert.equal(r.searchResults.length,1);r.search('');assert.equal(f.doc.querySelector('[data-librememo-search]'),null);r.searchCache().dispose();
 });
 test('refreshing a changed source index keeps the requested next match instead of jumping to the first',()=>{
   const f=controlled('<p>word one, word two, word three.</p>'),r=reader(f.doc);r.search('word',false);r.searchPosition=1;
   const text=f.doc.querySelector('p').firstChild;text.textContent+=' Extra text.';f.observers[0].records.push({type:'characterData',target:text});
-  assert.equal(r.nextSearch(1),true);assert.equal(r.searchPosition,2);assert.equal(r.searchResults.length,3);assert.equal(f.doc.querySelector('[data-htmlmemo-search]').textContent,'word');r.searchCache().dispose();
+  assert.equal(r.nextSearch(1),true);assert.equal(r.searchPosition,2);assert.equal(r.searchResults.length,3);assert.equal(f.doc.querySelector('[data-librememo-search]').textContent,'word');r.searchCache().dispose();
 });
 
 test('empty-search Enter or navigation never builds an otherwise unused index',()=>{
