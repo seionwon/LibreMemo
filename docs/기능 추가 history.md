@@ -6963,10 +6963,11 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-001 |
 | 변경 종류 | 문서 상단 읽기 도구줄(`public/src/reader.js`, `public/src/document.js`) · 안내 문구(`index.html`, `ui-fonts-panel.js`, `help-content*.js`, `locales/en/shell.js`) · 회귀 테스트 |
-| 상태 | 로컬 검증 완료, 1.9.93 GitHub Pages 게시 진행 중 |
+| 상태 | 1.9.93 GitHub Pages 게시 완료 · 공개 Chrome 검사 94개 통과 |
 
 - **변경 목적과 화면 표시:** 문서를 열면 상단 스피커 버튼 오른쪽에 있는 글자 크기 조절 묶음에서 가운데 **A**(기본 크기 복원)만 유지하고, 양쪽 버튼은 **+**(크게)와 **−**(작게) 기호만 표시하도록 바꿨습니다.
 - **모든 문서 형식과 원래 상단바가 있는 HTML 호환:** 일반 문서·PDF·전자책·Office·한글·마크다운·이미지·자막이 쓰는 공통 도구줄(`.htmlmemo-source-toolbar`)은 버튼 글자를 `+`·`A`·`−`로 직접 표시합니다. 자체 상단바가 들어 있는 책 HTML(`[data-htmlmemo-doc-topbar]`)에서는 원래 버튼 안의 `A+`·`A−` 원본 노드를 숨긴 `[data-htmlmemo-font-original]`에 보존하고 표시용 `[data-htmlmemo-ui][data-htmlmemo-font-glyph]`로 `+`·`−`를 렌더링합니다. 이렇게 하여 기존 주석의 텍스트 오프셋(`textIndex`)과 버튼 클릭 동작을 그대로 유지하며, HTML 내보내기(`serializeHTML` / `restoreSourceReadingControls`) 시에는 원래 버튼 텍스트(`A−`·`A+`)와 순서로 원상 복원됩니다.
 - **안내 문구 반영:** About 창(`public/index.html`), UI 글자 크기 설정(`ui-fonts-panel.js`), 영어 사전(`locales/en/shell.js`), 한국어·영어 도움말(`help-content.js`, `help-content.en.js`)의 본문 표기도 `+`, `A`, `−`에 맞췄습니다(도움말 검색 키워드에는 기존 `A+ A−`도 유지).
 - **로컬 검증:** `npm run build`(`1.9.93`), `npm run check`(270개 JS/JSON), 단위 검사 **1,066개 전체 통과**(공통 도구줄·원본 상단바 `+`/`A`/`−` 표시, 중복 초기화, `textIndex` 유지, 내보내기 복원, i18n/도움말 구조 검사 포함), `git diff --check`를 통과했습니다. 신뢰된 별도 Chrome(`codememo-browser`, `1280×720`)에서 일반 HTML과 자체 상단바 HTML(`source-toolbar.html`) 모두 버튼 표시 `["+", "A", "−"]`, 글자 크기 확대·복원·축소 동작(`16px → 17.6px → 16px → 14.546px → 16px`), 오류 0건 및 화면 캡처를 확인했습니다.
 - **게시:** `tests/browser.integration.mjs`에 공통 도구줄과 자체 상단바의 `+`·`A`·`−` 표시 확인을 추가했으며, 1.9.93 GitHub Actions·Pages 게시 및 공개 검증 결과를 같은 항목에 보충합니다.
+- **최종 게시·온라인 확인 (2026-11-29 14:16:15 +09:00):** `108de764ae5874d5d358f5b2fa045d68a628270d`의 [Actions 46227161513](https://github.com/seionwon/LibreMemo/actions/runs/46227161513) `build`·`deploy`·`verify`가 모두 성공해 [LibreMemo 1.9.93](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome **94개 통과·실패 0개·생략 0개**(공통 도구줄과 원본 상단바의 `+`·`A`·`−` 표시 및 동일 스타일·배치 비교 포함), 문법/JSON 251개·빌드 통과를 확인했습니다. 공개 핵심 파일(`index.html`, `styles.css`, `manifest.webmanifest`, `src/version.js` `APP_VERSION = "1.9.93"`, `src/reader.js`, `src/document.js`, `src/ui-fonts-panel.js`, `src/locales/en/shell.js`, `src/help-content.js`, `src/help-content.en.js`)이 모두 HTTP 200으로 로컬 `dist/`와 바이트 단위로 일치하고, 서비스 워커(`sw.js`, `VERSION = "1.9.93"`, `CACHE = 'htmlmemo-dd5be367'`)도 정상 제공됨을 확인했습니다.
