@@ -7213,7 +7213,8 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261130-002 |
 | 변경 종류 | 그림 확대 뷰어(`public/src/image-lightbox.js`) · 스타일(`public/design.tailwind.css`, `public/styles.css`) · 영문 번역(`public/src/locales/en/reader.js`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/image-lightbox.test.mjs`, `tests/browser.integration.mjs`) |
-| 상태 | 로컬 빌드·검사·단위 테스트 통과 · GitHub Pages 게시 및 공개 Chrome 검증 진행 중 |
+| 상태 | 1.9.105 GitHub Pages 게시 완료 · 공개 Chrome 검사 95개 전체 통과 |
 
 - **변경 내용:** 그림·SVG 확대 보기 오버레이 하단에 표시되던 안내 배지(`휠·핀치로 확대/축소 · 다시 누르면 닫기`, `.image-lightbox-hint` / `[data-lightbox-hint]`)와 해당 CSS 규칙·영문 번역 키를 제거해 확대된 그림만 깔끔하게 보이도록 정리했습니다. 클릭/탭 열기·닫기, 마우스 휠·트랙패드·핀치 확대/축소, 확대 시 드래그 이동, `Esc` 닫기 등 확대 보기 기능은 그대로 유지됩니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.105`, Tailwind CSS v4.3.3), `npm run check`(274개 JS/JSON), 단위 검사 **1,091개 전체 통과**(`tests/image-lightbox.test.mjs`의 `[data-lightbox-hint]` 미렌더링 검증 포함), `git diff --check`를 통과했습니다.
+- **최종 게시·온라인 확인 (2026-11-30 01:07:53 +09:00):** 커밋 `6a74bc252db573d29d8f664e254332030f128858`의 [Actions 46280700370](https://github.com/seionwon/LibreMemo/actions/runs/46280700370)에서 `build`(2분 10초, 단위 1,091개)·`deploy`(9초)·`verify`(13분 12초)가 모두 성공해 [LibreMemo 1.9.105](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **95개 전체 통과·실패 0개·생략 0개**(`browser.integration.mjs`의 그림 확대 보기 `[data-lightbox-hint]` 미존재 확인 포함)와 공개 화면 캡처(`sidebar-views-image-lightbox.png`)에서 하단 안내 배지가 완전히 사라진 것을 시각 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.105"`, `src/image-lightbox.js`, `src/locales/en/reader.js`) HTTP 200·`dist/` 바이트 일치 및 서비스 워커(`sw.js`, `VERSION = "1.9.105"`, `CACHE = 'librememo-8dbb2142'`) 정상 제공을 확인했습니다.
