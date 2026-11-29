@@ -131,3 +131,14 @@ test('Reader defaults assign yellow (2nd preset color) to highlighters and red (
     assert.equal(Reader.prototype.annotation.call(r,type,{}).color,'#dc2626',type);
   }
 });
+
+test('temporary highlighter yellow candidates provide distinct valid hex swatches', async()=>{
+  const {TEMP_HIGHLIGHT_YELLOW_CANDIDATES}=await import('../public/src/preferences.js');
+  assert.equal(TEMP_HIGHLIGHT_YELLOW_CANDIDATES.length,8);
+  const colors=TEMP_HIGHLIGHT_YELLOW_CANDIDATES.map(item=>item.color);
+  assert.equal(new Set(colors).size,8);
+  for(const item of TEMP_HIGHLIGHT_YELLOW_CANDIDATES){
+    assert.match(item.color,/^#[\da-f]{6}$/);
+    assert.ok(typeof item.name==='string'&&item.name.trim().length>0);
+  }
+});

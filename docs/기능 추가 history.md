@@ -7011,3 +7011,28 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `Reader` 초기값, `hexToRgb` 폴백, 사용자 색상 추가 폴백 및 팔레트 프리셋에서 `preset-7`으로 전환할 때의 도구별 폴백 색상도 동일 규칙을 따릅니다. 기존 사용자가 이미 저장해 둔 색상은 덮어쓰지 않고 유지합니다.
 - **로컬 검증:** `npm run build`(`1.9.95`), `npm run check`(271개 JS/JSON), 단위 검사 **1,074개 전체 통과**(1번 프리셋 순서·형광펜 `#fde047`·나머지 10개 도구 `#dc2626` 기본값 확인 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.
 - **최종 게시·온라인 확인 (2026-11-29 18:15:11 +09:00):** 커밋 `6418f0b52b1519c0b05945b83ab939e8499921e0`의 [Actions 46245142299](https://github.com/seionwon/LibreMemo/actions/runs/46245142299)에서 `build`(2분 35초)·`deploy`(10초)·`verify`(12분 35초)가 모두 성공해 [LibreMemo 1.9.95](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(1번 프리셋 `preset-7` 스와치 순서 `#dc2626`→`#fde047`→… 확인, 초기 펜 색상 `#dc2626`·형광펜 색상 `#fde047` 요약 및 HEX 입력창 확인, 도형 채움 기본 색상 `#dc2626` 확인 포함)를 확인했습니다. 공개 핵심 파일(`index.html`, `styles.css`, `manifest.webmanifest`, `src/version.js` `APP_VERSION = "1.9.95"`, `src/preferences.js`, `src/reader.js`, `src/app.js`)이 모두 HTTP 200으로 로컬 `dist/`와 바이트 단위로 일치하며, 서비스 워커(`sw.js`, `VERSION = "1.9.95"`, `CACHE = 'htmlmemo-fb3fa61b'`)도 정상 제공됨을 확인했습니다.
+
+<a id="hist-20261129-004"></a>
+### 2026-11-29 18:23:58 +09:00 — 임시 형광펜 노란색 후보 8종 비교 선택 UI 추가 (1.9.96)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-004 |
+| 변경 종류 | 임시 형광펜 후보 데이터·UI(`public/src/preferences.js`, `public/src/app.js`, `public/design.tailwind.css`, `public/styles.css`) · 영어 번역(`public/src/locales/en/app.js`, `public/src/locales/en/data.js`) · 단위·브라우저 테스트 |
+| 상태 | 로컬 검증 완료 · 1.9.96 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+
+- **변경 목적:** 기본 팔레트(`1. 교재,논문 마킹`)의 형광펜 기본 노란색(`#fde047`)을 더 선명한 샛노란색으로 확정하기 전에, 사용자가 실제 문서에서 여러 노란색 후보를 직접 칠해 보며 비교·선택할 수 있도록 임시 테스트 UI를 추가했습니다.
+- **임시 노란색 후보 8종 (`TEMP_HIGHLIGHT_YELLOW_CANDIDATES`):**
+  1. **형광 레몬** (`#F2FF00`) — 실제 형광펜 느낌의 살짝 쿨한 네온 샛노랑
+  2. **순수 샛노랑** (`#FFFF00`) — 가장 맑고 쨍한 순수 샛노랑
+  3. **선명 레몬** (`#FFF200`) — 연두빛을 뺀 밝고 깨끗한 원색 노랑
+  4. **클래식 샛노랑** (`#FFE600`) — 교재·문서 마킹에 정석적인 샛노랑
+  5. **진한 샛노랑** (`#FFD900`) — 35% 투명도에서도 또렷한 진한 샛노랑
+  6. **개나리 노랑** (`#FFCC00`) — 선명하고 따뜻한 개나리빛 노랑
+  7. **진한 개나리** (`#FFBF00`) — 흰 화면·PDF에서도 강하게 돋보이는 황금 노랑
+  8. **밝은 카나리아** (`#FFEA2B`) — 기존 `#FDE047`보다 확실히 샛노랗되 눈부심을 줄인 밝은 톤
+- **사용 위치와 동작:**
+  - **펜과 색상 창(`#temp-highlight-candidates`)**: 팔레트 프리셋 바로 아래에 2열 8개 버튼으로 배치했습니다. 각 버튼은 원색 점, 번호·이름, 현재 `형광펜/채움 투명도`가 실시간 반영되는 `가나다` 미리보기, HEX 코드를 함께 보여 줍니다. 버튼을 누르면 펜 색상(`#DC2626`)은 유지한 채 **형광펜 색상(`highlightColor`)만 즉시 변경**되고, 현재 도구가 형광펜이 아니면 자동으로 형광펜 도구로 전환되어 바로 칠할 수 있습니다(이미 본문을 드래그 선택해 둔 상태라면 그 문장에 새 후보 색이 즉시 칠해집니다).
+  - **주석 편집 창**: 이미 칠한 형광펜·영역 형광펜을 눌러 열면 동일한 8종 임시 후보가 표시되어 같은 문장에서 1~8번 색을 번갈아 비교할 수 있습니다.
+  - 기존 20개 프리셋 팔레트와 기본값(`#fde047`)은 사용자가 최종 색을 선택할 때까지 그대로 유지합니다.
+- **로컬 검증:** `npm run build`(`1.9.96`), `npm run check`(271개 JS/JSON), 단위 검사 **1,075개 전체 통과**(후보 8종 중복 없음·HEX 유효성·영어 번역 키 일치 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.

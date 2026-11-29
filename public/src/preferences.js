@@ -36,6 +36,17 @@ export const PRESET_PALETTES = Object.freeze([
   Object.freeze({id:'preset-19',name:t('미니멀 잉크'),colors:Object.freeze(['#111827','#374151','#dc2626','#2563eb','#16a34a','#d97706','#7c3aed','#0891b2'])}),
   Object.freeze({id:'preset-20',name:t('레인보우 컬렉션'),colors:Object.freeze(['#ef4444','#f97316','#f59e0b','#eab308','#84cc16','#22c55e','#06b6d4','#3b82f6','#6366f1','#a855f7'])}),
 ]);
+// Temporary highlighter yellow candidates for direct side-by-side testing before finalizing Preset #1's default yellow.
+export const TEMP_HIGHLIGHT_YELLOW_CANDIDATES = Object.freeze([
+  Object.freeze({color:'#f2ff00',name:t('형광 레몬')}),
+  Object.freeze({color:'#ffff00',name:t('순수 샛노랑')}),
+  Object.freeze({color:'#fff200',name:t('선명 레몬')}),
+  Object.freeze({color:'#ffe600',name:t('클래식 샛노랑')}),
+  Object.freeze({color:'#ffd900',name:t('진한 샛노랑')}),
+  Object.freeze({color:'#ffcc00',name:t('개나리 노랑')}),
+  Object.freeze({color:'#ffbf00',name:t('진한 개나리')}),
+  Object.freeze({color:'#ffea2b',name:t('밝은 카나리아')}),
+]);
 export const DEFAULT_PREFERENCES = Object.freeze({theme:'light',designTheme:DEFAULT_DESIGN_THEME,uiFontSizes:Object.freeze({}),librarySort:'modified',librarySortDirection:'desc',libraryView:'card',annotation:Object.freeze({color:PRESET_PALETTES[0].colors[0],highlightColor:PRESET_PALETTES[0].colors[1],width:3,opacity:.35,penTTL:0,paletteId:PRESET_PALETTES[0].id}),toolbarPosition:null,sidebarWidth:300,readingLayout:DEFAULT_READING_LAYOUT,aiSearch:DEFAULT_AI_SEARCH,viewerPresets:Object.freeze([]),viewerDefaults:Object.freeze({})});
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export function normalizeHexColor(value) {

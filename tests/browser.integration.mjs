@@ -585,6 +585,13 @@ test('real Chrome: palette controls stay above palettes and retain their setting
     await touch('touchStart',p.handle);await touch('touchMove',{x:0,y:0});await touch('touchEnd');p=await panel();assert.equal(p.x,10);assert.equal(p.y,8);
     await touch('touchStart',p.handle);await touch('touchCancel');assert.equal(await page.evaluate('document.querySelector("#tool-popover").classList.contains("palette-dragging")'),false);
     assert.deepEqual(await values(),['7','55','10','7px','55%']);await writeFile(join(root,'test-results/palette-drag-mobile.png'),await page.screenshot());
+    const tempBeforePen=await page.evaluate('document.querySelector("[data-action=palette]").style.getPropertyValue("--tool-color")');
+    assert.equal(await page.evaluate('document.querySelectorAll("#temp-highlight-candidates [data-temp-highlight-color]").length'),8);
+    await page.evaluate('document.querySelector("[data-temp-highlight-color=\\"#ffe600\\"]").click()');
+    assert.equal(await page.evaluate('document.querySelector("[data-action=palette]").style.getPropertyValue("--tool-highlight-color")'),'#ffe600');
+    assert.equal(await page.evaluate('document.querySelector("[data-action=palette]").style.getPropertyValue("--tool-color")'),tempBeforePen);
+    assert.equal(await page.evaluate('document.querySelector("[data-action=highlight]").getAttribute("aria-pressed")'),'true');
+    assert.equal(await page.evaluate('document.querySelector("[data-temp-highlight-color=\\"#ffe600\\"]").classList.contains("chosen")'),true);
     await page.click('[data-popover-close]');assert.equal(await page.evaluate('document.querySelector("#tool-popover").hidden'),true);assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
