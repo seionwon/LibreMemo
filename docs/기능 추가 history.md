@@ -7204,3 +7204,16 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
     4. 온라인 새로고침에서 1차 서비스 워커 확인이 현재 버전(`available: false`, 설치 시도 없음)으로 끝나면 `sw.js` 캐시와 HTTP/CDN 캐시를 우회하는 경량 버전 조회(`./src/version.js?librememo-version-check=...`, `cache: 'no-store'`)를 수행하고, 원격 버전이 다르면 `updateViaCache: 'none'` 재등록·`registration.update()`·CRC32 검증 설치를 다시 실행해 같은 새로고침 안에서 바로 새 버전을 제안합니다(`sw.js`는 `src/version.js`의 `librememo-version-check` 요청만 캐시 우회하고 나머지 앱 파일 핀 고정과 무결성 검증은 그대로 유지합니다).
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.104`), `npm run check`(274개 JS/JSON), 단위 검사 **1,091개 전체 통과**(`tests/updates.test.mjs`, `tests/service-worker.test.mjs`, `tests/distribution.test.mjs` 신규·강화 테스트 포함), `git diff --check`를 통과했습니다.
 - **최종 게시·온라인 확인 (2026-11-30 00:38:22 +09:00):** 커밋 `7ce9d18b1d2e5ca0fd0b26e67fe6e37f3eb6d439`의 [Actions 46277866750](https://github.com/seionwon/LibreMemo/actions/runs/46277866750)에서 `build`(2분 43초, 단위 1,091개)·`deploy`(10초)·`verify`(13분 17초)가 모두 성공해 [LibreMemo 1.9.104](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **95개 전체 통과·실패 0개·생략 0개**(`pages-only-pwa-updater.json`: 냉기동·온라인 새로고침 시 `src/version.js?librememo-version-check=...` 캐시 우회 조회·`updateViaCache === 'none'`·폴더 조회 이전 버전 확인·오프라인 새로고침 시 원격 조회 생략 및 문서/주석 보존 통과, 공개 화면 캡처 `library-compact-card-1280.png` 시각 확인)를 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.104"`, `src/updates.js`, `src/app.js`, `src/locales/en/app.js`, `src/locales/en/shell.js`) HTTP 200·`dist/` 바이트 일치, `src/version.js?librememo-version-check=...` HTTP 200(`1.9.104`), 서비스 워커(`sw.js`, `VERSION = "1.9.104"`, `CACHE = 'librememo-cf22cd8e'`, `librememo-version-check` 우회 포함) 정상 제공을 확인했습니다.
+
+
+<a id="hist-20261130-002"></a>
+### 2026-11-30 00:50:30 +09:00 — 그림 확대 보기 하단 안내 문구 배지 제거 (1.9.105)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261130-002 |
+| 변경 종류 | 그림 확대 뷰어(`public/src/image-lightbox.js`) · 스타일(`public/design.tailwind.css`, `public/styles.css`) · 영문 번역(`public/src/locales/en/reader.js`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/image-lightbox.test.mjs`, `tests/browser.integration.mjs`) |
+| 상태 | 로컬 빌드·검사·단위 테스트 통과 · GitHub Pages 게시 및 공개 Chrome 검증 진행 중 |
+
+- **변경 내용:** 그림·SVG 확대 보기 오버레이 하단에 표시되던 안내 배지(`휠·핀치로 확대/축소 · 다시 누르면 닫기`, `.image-lightbox-hint` / `[data-lightbox-hint]`)와 해당 CSS 규칙·영문 번역 키를 제거해 확대된 그림만 깔끔하게 보이도록 정리했습니다. 클릭/탭 열기·닫기, 마우스 휠·트랙패드·핀치 확대/축소, 확대 시 드래그 이동, `Esc` 닫기 등 확대 보기 기능은 그대로 유지됩니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.105`, Tailwind CSS v4.3.3), `npm run check`(274개 JS/JSON), 단위 검사 **1,091개 전체 통과**(`tests/image-lightbox.test.mjs`의 `[data-lightbox-hint]` 미렌더링 검증 포함), `git diff --check`를 통과했습니다.

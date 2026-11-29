@@ -3525,6 +3525,7 @@ test('real Chrome: Pages-only zoomable images and SVG diagrams open on click/tap
     await page.waitFor('!!document.querySelector("[data-image-lightbox]")');
     assert.equal(await page.evaluate('document.querySelector("[data-lightbox-zoom]").textContent'),'100%');
     assert.equal(await page.evaluate('document.querySelector("[data-lightbox-caption]").textContent'),'확대 가능한 사진 그림');
+    assert.equal(await page.evaluate('document.querySelector("[data-lightbox-hint],.image-lightbox-hint")'),null);
 
     await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:450,deltaX:0,deltaY:-240});
     await page.waitFor('Number(document.querySelector("[data-image-lightbox]").dataset.scale)>1.4');

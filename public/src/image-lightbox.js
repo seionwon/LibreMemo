@@ -273,12 +273,7 @@ export function openImageLightbox(targetFigure, { ownerDoc = document, onClose }
     hud.append(caption);
   }
 
-  const hint = ownerDoc.createElement('div');
-  hint.className = 'image-lightbox-hint';
-  hint.setAttribute('data-lightbox-hint', '');
-  hint.textContent = t('휠·핀치로 확대/축소 · 다시 누르면 닫기');
-
-  overlay.append(stage, hud, hint);
+  overlay.append(stage, hud);
 
   const state = { scale: 1, tx: 0, ty: 0, baseWidth: 320, baseHeight: 200 };
   const viewportMetrics = () => {

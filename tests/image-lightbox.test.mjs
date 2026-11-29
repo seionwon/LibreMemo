@@ -126,6 +126,7 @@ test('openImageLightbox handles wheel zoom, touch pinch, drag pan, SVG sanitizat
   assert.equal(isImageLightboxOpen(), true);
   assert.equal(ctl.element.querySelector('[data-lightbox-zoom]').textContent, '100%');
   assert.equal(ctl.element.querySelector('[data-lightbox-caption]').textContent, '시스템 흐름도');
+  assert.equal(ctl.element.querySelector('[data-lightbox-hint],.image-lightbox-hint'), null);
 
   // Cloned SVG is sanitized and carries resolved theme CSS variables.
   const clonedSvg = ctl.element.querySelector('svg');
