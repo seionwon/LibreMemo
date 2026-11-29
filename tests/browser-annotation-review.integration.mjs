@@ -57,12 +57,12 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
 
     await page.click('#toolbar [data-action=palette]');
     await page.click('#highlight-color-names summary');
-    await page.waitFor('!!document.querySelector(\'[data-highlight-color-name="#fde047"]\')');
-    await fill('[data-highlight-color-name="#fde047"]', '핵심');
+    await page.waitFor('!!document.querySelector(\'[data-highlight-color-name="#ffbf00"]\')');
+    await fill('[data-highlight-color-name="#ffbf00"]', '핵심');
     await page.click('[data-save-highlight-names]');
     await page.waitFor('Array.from(document.querySelectorAll(' + JSON.stringify(color + ' option') + ')).some(o => o.textContent.includes("핵심"))');
     if (await page.evaluate('!document.querySelector("#tool-popover").hidden')) await page.click('[data-popover-close]');
-    await fill(color, '#fde047', 'change');
+    await fill(color, '#ffbf00', 'change');
     await matches(['review-highlight']); // excludes the memo with the same ink colour.
     await fill(query, '관찰 일지');
     await matches(['review-highlight']);
@@ -100,7 +100,7 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
     await openBook();
     await page.click('#sidebar [data-sidebar-view=annotations]');
     await page.waitFor('Array.from(document.querySelectorAll(' + JSON.stringify(color + ' option') + ')).some(o => o.textContent.includes("핵심"))');
-    await fill(color, '#fde047', 'change');
+    await fill(color, '#ffbf00', 'change');
     await matches(['review-highlight']);
     const saved = await page.evaluate('(async () => (await (await import("./src/storage.js")).getDocument("review-book")).metadata.annotations)()');
     assert.deepEqual(saved, originalMarks);

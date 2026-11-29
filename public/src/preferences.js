@@ -7,6 +7,7 @@ import {DEFAULT_DESIGN_THEME,normalizeDesignTheme} from './app-themes.js';
 import {normalizeUIFonts} from './ui-fonts.js';
 import {normalizeHighlightColorNames} from './highlight-color-names.js';
 export const PREFERENCES_KEY = 'htmlmemo-preferences-v1';
+export const DEFAULT_COLOR_MIGRATION_KEY = 'htmlmemo-default-colors-v2';
 export const SETTINGS_FORMAT = 'HTMLMemo.settings';
 export const PRESET_COLORS = Object.freeze([
   '#edcf67', '#fde047', '#f59e0b', '#f97316', '#da8b55',
@@ -15,7 +16,7 @@ export const PRESET_COLORS = Object.freeze([
   '#14b8a6', '#77bdab', '#22c55e', '#366558', '#374151',
 ]);
 export const PRESET_PALETTES = Object.freeze([
-  Object.freeze({id:'preset-7',name:t('교재,논문 마킹'),colors:Object.freeze(['#dc2626','#fde047','#86efac','#7dd3fc','#c4b5fd','#fda4af','#2563eb','#1e293b'])}),
+  Object.freeze({id:'preset-7',name:t('교재,논문 마킹'),colors:Object.freeze(['#dc2626','#ffbf00','#86efac','#7dd3fc','#c4b5fd','#fda4af','#2563eb','#1e293b'])}),
   Object.freeze({id:'preset-1',name:t('기본 20색 팔레트'),colors:PRESET_COLORS}),
   Object.freeze({id:'preset-2',name:t('형광펜 베스트'),colors:Object.freeze(['#edcf67','#fde047','#a7f3d0','#77bdab','#9fc8f0','#bdace0','#f39da2','#fdba74'])}),
   Object.freeze({id:'preset-3',name:t('따뜻한 필기'),colors:Object.freeze(['#edcf67','#f59e0b','#f97316','#da8b55','#ef4444','#e11d48','#9a3412','#78350f'])}),
@@ -35,17 +36,6 @@ export const PRESET_PALETTES = Object.freeze([
   Object.freeze({id:'preset-18',name:t('다크 모드 필기'),colors:Object.freeze(['#fde047','#facc15','#4ade80','#2dd4bf','#38bdf8','#a78bfa','#f472b6','#fb923c'])}),
   Object.freeze({id:'preset-19',name:t('미니멀 잉크'),colors:Object.freeze(['#111827','#374151','#dc2626','#2563eb','#16a34a','#d97706','#7c3aed','#0891b2'])}),
   Object.freeze({id:'preset-20',name:t('레인보우 컬렉션'),colors:Object.freeze(['#ef4444','#f97316','#f59e0b','#eab308','#84cc16','#22c55e','#06b6d4','#3b82f6','#6366f1','#a855f7'])}),
-]);
-// Temporary highlighter yellow candidates for direct side-by-side testing before finalizing Preset #1's default yellow.
-export const TEMP_HIGHLIGHT_YELLOW_CANDIDATES = Object.freeze([
-  Object.freeze({color:'#f2ff00',name:t('형광 레몬')}),
-  Object.freeze({color:'#ffff00',name:t('순수 샛노랑')}),
-  Object.freeze({color:'#fff200',name:t('선명 레몬')}),
-  Object.freeze({color:'#ffe600',name:t('클래식 샛노랑')}),
-  Object.freeze({color:'#ffd900',name:t('진한 샛노랑')}),
-  Object.freeze({color:'#ffcc00',name:t('개나리 노랑')}),
-  Object.freeze({color:'#ffbf00',name:t('진한 개나리')}),
-  Object.freeze({color:'#ffea2b',name:t('밝은 카나리아')}),
 ]);
 export const DEFAULT_PREFERENCES = Object.freeze({theme:'light',designTheme:DEFAULT_DESIGN_THEME,uiFontSizes:Object.freeze({}),librarySort:'modified',librarySortDirection:'desc',libraryView:'card',annotation:Object.freeze({color:PRESET_PALETTES[0].colors[0],highlightColor:PRESET_PALETTES[0].colors[1],width:3,opacity:.35,penTTL:0,paletteId:PRESET_PALETTES[0].id}),toolbarPosition:null,sidebarWidth:300,readingLayout:DEFAULT_READING_LAYOUT,aiSearch:DEFAULT_AI_SEARCH,viewerPresets:Object.freeze([]),viewerDefaults:Object.freeze({})});
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -144,7 +134,27 @@ export function loadPreferences(storage) {
   return saved?normalizePreferences(JSON.parse(saved)):normalizePreferences({theme:storage.getItem('htmlmemo-theme')||'light'});
 }
 export function storePreferences(value,storage) {
-  const preferences=normalizePreferences(value);storage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));storage.setItem('htmlmemo-theme',preferences.theme);return preferences;
+  const preferences=normalizePreferences(value);storage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));storage.setItem('htmlmemo-theme',preferences.theme);storage.setItem(DEFAULT_COLOR_MIGRATION_KEY,'1');return preferences;
+}
+const LEGACY_DEFAULT_PEN_COLORS = new Set(['#edcf67', '#fde047']);
+const LEGACY_DEFAULT_HIGHLIGHT_COLORS = new Set(['#edcf67', '#fde047', '#f2ff00', '#ffff00', '#fff200', '#ffe600', '#ffd900', '#ffcc00', '#ffea2b']);
+export function migrateLegacyDefaultAnnotationColors(preferences, storage) {
+  if (!storage || storage.getItem(DEFAULT_COLOR_MIGRATION_KEY) === '1' || storage.getItem(PREFERENCES_KEY) === null) {
+    return {preferences, migrated: false};
+  }
+  const current = preferences?.annotation;
+  let next = preferences, migrated = false;
+  if (current && current.paletteId === PRESET_PALETTES[0].id) {
+    const patch = {};
+    if (LEGACY_DEFAULT_PEN_COLORS.has(current.color)) patch.color = DEFAULT_PREFERENCES.annotation.color;
+    if (LEGACY_DEFAULT_HIGHLIGHT_COLORS.has(current.highlightColor)) patch.highlightColor = DEFAULT_PREFERENCES.annotation.highlightColor;
+    if (Object.keys(patch).length) {
+      next = storePreferences({...preferences, annotation: {...current, ...patch}}, storage);
+      migrated = true;
+    }
+  }
+  storage.setItem(DEFAULT_COLOR_MIGRATION_KEY, '1');
+  return {preferences: next, migrated};
 }
 export function serializeSettings(preferences,folderName='') {
   return JSON.stringify({format:SETTINGS_FORMAT,version:1,storage:'local',savedAt:new Date().toISOString(),preferences:normalizePreferences(preferences),folderName:String(folderName).slice(0,255)},null,2)+'\n';

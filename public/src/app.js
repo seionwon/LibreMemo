@@ -13,7 +13,7 @@ import { listDocuments, getDocument, getDocumentPreview, trashDocument, restoreD
 import {CardPreviewQueue,cardPreviewKey,savedCardPicture} from './card-previews.js';
 import {readWebPage,PASTE_LIMIT,isWebSearch,BrowserTabs} from './web.js';
 import { readLocalHTML, droppedHTMLFiles, findLocalDuplicates, identifyLocalFile, htmlExportName } from './local-files.js';
-import { normalizePreferences, loadPreferences, storePreferences, serializeSettings, readSettingsFile, PRESET_COLORS, PRESET_PALETTES, TEMP_HIGHLIGHT_YELLOW_CANDIDATES, normalizeHexColor, hexToRgb, rgbToHex, hexToHsv, hsvToHex } from './preferences.js';
+import { normalizePreferences, loadPreferences, storePreferences, migrateLegacyDefaultAnnotationColors, serializeSettings, readSettingsFile, PRESET_COLORS, PRESET_PALETTES, normalizeHexColor, hexToRgb, rgbToHex, hexToHsv, hsvToHex } from './preferences.js';
 import {HIGHLIGHT_NAME_LENGTH, namedHighlightColors} from './highlight-color-names.js';
 import {bundledExample,bundledFontBytes,exampleFile} from './distribution.js';
 import { InstallController, isIOS, installableLocation, installationURL, publicAppURL } from './install.js';
@@ -413,10 +413,15 @@ function changePreferences(patch){
 }
 function reloadStoredPreferences() {
   const previous = preferences.annotation;
-  preferences = loadPreferences(localStorage);
+  const loaded = loadPreferences(localStorage);
+  const {preferences: next, migrated} = migrateLegacyDefaultAnnotationColors(loaded, localStorage);
+  preferences = next;
+  if (migrated) dataFolder?.schedule({settingsOnly: true});
   $('#dialog .ui-font-panel')?.dispatchEvent(new Event('ui-fonts-restored'));
+  for (const tab of tabs) if (tab.reader) Object.assign(tab.reader, preferences.annotation);
   const current = preferences.annotation, r = reader();
   if (!r) return;
+  updateToolbarState();
   const changedPreset = previous.paletteId !== current.paletteId;
   if (!changedPreset && JSON.stringify(previous.highlightColorNames[previous.paletteId]) === JSON.stringify(current.highlightColorNames[current.paletteId])) return;
   refreshAnnotationFilters();
@@ -1818,13 +1823,6 @@ function bindHighlightColorNames(pop, palette, names, reader) {
     toast(t('형광펜 색 이름을 저장했습니다.'));
   });
 }
-function highlightAlphaHex(opacity) {
-  return Math.round(Math.max(0.1, Math.min(0.9, Number(opacity) || 0.35)) * 255).toString(16).padStart(2, '0');
-}
-function renderTempHighlightCandidates(activeHex, opacity, attr = 'data-temp-highlight-color') {
-  const alpha = highlightAlphaHex(opacity), current = (activeHex || '').toLowerCase();
-  return `<div class="temp-highlight-grid">${TEMP_HIGHLIGHT_YELLOW_CANDIDATES.map((c, idx) => `<button type="button" class="temp-highlight-choice ${current === c.color ? 'chosen' : ''}" ${attr}="${c.color}" style="--swatch:${c.color};--temp-hl-fill:${c.color}${alpha}" title="${esc(`${idx + 1}. ${c.name} (${c.color.toUpperCase()})`)}" aria-label="${esc(`${idx + 1}. ${c.name} ${c.color.toUpperCase()}`)}"><span class="temp-highlight-head"><i class="temp-highlight-dot" aria-hidden="true"></i><span class="temp-highlight-name">${idx + 1}. ${esc(c.name)}</span></span><span class="temp-highlight-meta"><span class="temp-highlight-paper"><span class="temp-highlight-sample">${t('가나다')}</span></span><code>${c.color.toUpperCase()}</code></span></button>`).join('')}</div>`;
-}
 function renderPalettePopoverContent(r) {
   const pop = $('#tool-popover');
   pop.cancelPaletteDrag?.();
@@ -1841,7 +1839,6 @@ function renderPalettePopoverContent(r) {
     + `<label class="range-label">${t('굵기')} <output id="width-output">${r.width}px</output><input id="pen-width" type="range" min="1" max="18" value="${r.width}"></label><label class="range-label">${t('형광펜/채움 투명도')} <output id="opacity-output">${Math.round(r.opacity*100)}%</output><input id="pen-opacity" type="range" min="10" max="90" value="${Math.round(r.opacity*100)}"></label><label class="select-label">${t('펜 표시 시간')} <select id="pen-ttl"><option value="0">${t('영구 저장')}</option><option value="3">${t('3초')}</option><option value="10">${t('10초')}</option><option value="30">${t('30초')}</option></select></label><p class="popover-hint">${t('시간을 정한 펜은 잠깐 표시되고 저장되지 않아요.')}</p>`
     + `<div class="palette-section"><div class="palette-bar"><span class="palette-label">${t('팔레트 프리셋')}</span><div class="palette-actions"><select id="palette-preset" aria-label="${t('팔레트 프리셋')}"><optgroup label="${t('프리셋 팔레트 (20개)')}">${PRESET_PALETTES.map((p, idx) => `<option value="${esc(p.id)}" ${p.id === activePalette.id ? 'selected' : ''}>${idx + 1}. ${esc(p.name)} (${p.colors.length})</option>`).join('')}</optgroup>${customPalettes.length ? `<optgroup label="${t('사용자 팔레트 ({n}개)',{n:customPalettes.length})}">${customPalettes.map(p => `<option value="${esc(p.id)}" ${p.id === activePalette.id ? 'selected' : ''}>★ ${esc(p.name)} (${p.colors.length})</option>`).join('')}</optgroup>` : ''}</select>${isCustomPalette ? `<button type="button" id="delete-custom-palette" class="palette-mini-btn danger" title="${t('선택한 사용자 팔레트 삭제')}" aria-label="${t('사용자 팔레트 삭제')}">${t('삭제')}</button>` : ''}</div></div><div id="preset-swatches" class="swatches preset-swatches">${activePalette.colors.map(c => `<button type="button" data-color="${c}" style="--swatch:${c}" title="${esc(swatchLabel(c))}" aria-label="${t('색상 {name}',{name:esc(swatchLabel(c))})}" class="swatch ${currentColor === c ? 'chosen' : ''}"></button>`).join('')}</div>
       <details id="highlight-color-names" class="highlight-name-editor"><summary>${t('형광펜 색 이름')} <span data-active-highlight-name>${esc(highlightNames.get(currentColor) || '')}</span></summary><form aria-label="${t('현재 팔레트의 형광펜 색 이름')}"></form></details></div>`
-    + `<div class="palette-section temp-highlight-section" id="temp-highlight-candidates"><div class="palette-bar"><span class="palette-label">${t('임시 형광펜 노랑 후보 ({n})',{n:TEMP_HIGHLIGHT_YELLOW_CANDIDATES.length})}</span><span class="temp-highlight-badge">${t('임시 테스트')}</span></div><p class="palette-hint">${t('누르면 형광펜에 바로 적용됩니다. (기존 기본: #FDE047)')}</p>${renderTempHighlightCandidates(r.highlightColor, r.opacity)}</div>`
     + `<div class="palette-section"><div class="palette-bar"><span class="palette-label">${t('사용자 색상 ({n})',{n:customColors.length})}</span><div class="palette-actions"><button type="button" id="add-custom-color" class="palette-mini-btn" title="${t('현재 색상을 사용자 색상에 추가')}">${t('+ 색상 추가')}</button><button type="button" id="remove-custom-color" class="palette-mini-btn" ${customColors.includes(currentColor) ? '' : 'disabled'} title="${t('선택한 사용자 색상 삭제')}">${t('− 삭제')}</button></div></div><div id="custom-swatches" class="swatches custom-swatches">${customColors.length ? customColors.map(c => `<button type="button" data-color="${c}" data-custom-swatch="${c}" style="--swatch:${c}" title="${t('사용자 색상 {color}',{color:c})}" aria-label="${t('사용자 색상 {color}',{color:c})}" class="swatch custom-swatch ${currentColor === c ? 'chosen' : ''}"></button>`).join('') : `<span class="palette-empty">${t('색상을 고른 뒤 「+ 색상 추가」를 눌러 저장하세요.')}</span>`}</div><div class="custom-palette-creator"><input id="custom-palette-name" type="text" maxlength="40" placeholder="${t('새 팔레트 이름 (예: 내 필기 세트)')}" aria-label="${t('새 팔레트 이름')}"><button type="button" id="save-custom-palette" class="palette-mini-btn primary">${t('+ 팔레트 저장')}</button></div></div>`
     + `<div class="palette-section color-picker-section"><div class="palette-bar"><span class="palette-label">${t('컬러 피커')}</span><span class="color-preview-badge"><i id="color-preview-chip" style="background:${currentColor}"></i><code id="color-preview-text">${currentColor.toUpperCase()}</code></span></div><div id="color-picker-sv" class="color-picker-sv" style="--picker-hue:${pickerHsv.h}" role="slider" tabindex="0" aria-label="${t('채도 및 명도 선택')}"><span id="color-picker-sv-thumb" class="color-picker-sv-thumb" style="left:${pickerHsv.s}%;top:${100 - pickerHsv.v}%"></span></div><div class="color-picker-hue-row"><input id="color-picker-hue" class="color-picker-hue" type="range" min="0" max="360" value="${pickerHsv.h}" aria-label="${t('색상 (Hue)')}"><input type="color" id="custom-color" value="${currentColor}" title="${t('시스템 색상 선택기')}" aria-label="${t('사용자 색상')}"></div><div class="color-picker-inputs"><label class="color-input-field hex-field"><span>HEX</span><input id="color-hex" type="text" maxlength="7" value="${currentColor.toUpperCase()}" aria-label="${t('HEX 색상 코드')}"></label><label class="color-input-field"><span>R</span><input id="color-r" type="number" min="0" max="255" value="${rgb.r}" aria-label="${t('R (빨강)')}"></label><label class="color-input-field"><span>G</span><input id="color-g" type="number" min="0" max="255" value="${rgb.g}" aria-label="${t('G (초록)')}"></label><label class="color-input-field"><span>B</span><input id="color-b" type="number" min="0" max="255" value="${rgb.b}" aria-label="${t('B (파랑)')}"></label></div></div>`
     + textStyleSection(r);
@@ -1870,27 +1867,11 @@ function renderPalettePopoverContent(r) {
     if (chip) chip.style.background = norm;
     if (badgeText) badgeText.textContent = norm.toUpperCase();
     $$('.swatch', pop).forEach(b => b.classList.toggle('chosen', b.dataset.color?.toLowerCase() === norm));
-    $$('[data-temp-highlight-color]', pop).forEach(b => b.classList.toggle('chosen', b.dataset.tempHighlightColor === r.highlightColor.toLowerCase()));
     $('[data-active-highlight-name]', pop).textContent = highlightNames.get(norm) || '';
     const removeBtn = $('#remove-custom-color', pop);
     if (removeBtn) removeBtn.disabled = !(preferences.annotation.customColors || []).includes(norm);
   };
   $$('[data-color]', pop).forEach(button => button.onclick = safely(() => applyColor(button.dataset.color)));
-  $$('[data-temp-highlight-color]', pop).forEach(button => button.onclick = safely(() => {
-    const norm = normalizeHexColor(button.dataset.tempHighlightColor);
-    if (!norm) return;
-    changePreferences({annotation: {highlightColor: norm}});
-    if (annotationToolFamily(r.tool) !== 'highlight') {
-      r.setTool('highlight');
-      updateToolbarState();
-    }
-    applyColor(norm);
-    const idx = TEMP_HIGHLIGHT_YELLOW_CANDIDATES.findIndex(item => item.color === norm);
-    if (idx >= 0) {
-      const item = TEMP_HIGHLIGHT_YELLOW_CANDIDATES[idx];
-      toast(t('형광펜 임시 후보 {n}번 · {name} ({hex}) 적용',{n:idx + 1,name:item.name,hex:norm.toUpperCase()}));
-    }
-  }));
   bindHighlightColorNames(pop, activePalette, highlightNames, r);
   $('#palette-preset', pop).onchange = safely(e => {
     changePreferences({annotation: {paletteId: e.target.value}});
@@ -1991,13 +1972,7 @@ function renderPalettePopoverContent(r) {
     });
   }
   $('#pen-width', pop).oninput = safely(e => { changePreferences({annotation: {width: Number(e.target.value)}}); $('#width-output', pop).textContent = r.width + 'px'; });
-  $('#pen-opacity', pop).oninput = safely(e => {
-    const nextOpacity = Number(e.target.value) / 100;
-    changePreferences({annotation: {opacity: nextOpacity}});
-    $('#opacity-output', pop).textContent = e.target.value + '%';
-    const alpha = highlightAlphaHex(nextOpacity);
-    $$('[data-temp-highlight-color]', pop).forEach(b => b.style.setProperty('--temp-hl-fill', `${b.dataset.tempHighlightColor}${alpha}`));
-  });
+  $('#pen-opacity', pop).oninput = safely(e => { changePreferences({annotation: {opacity: Number(e.target.value) / 100}}); $('#opacity-output', pop).textContent = e.target.value + '%'; });
   $('#pen-ttl', pop).value = String(r.penTTL);
   $('#pen-ttl', pop).onchange = safely(e => changePreferences({annotation: {penTTL: Number(e.target.value)}}));
   bindTextStyleSection(r, pop);
@@ -2498,8 +2473,7 @@ function annotationDialog(tab,id) {
   const a=tab.reader.metadata.annotations.find(a=>a.id===id);if(!a)return;
   if(isVideoNote(a)){tab.youtube?.addSceneNote(a);return;}
   const dialogColors=[...new Set([...PRESET_COLORS,...(preferences.annotation.customColors||[])])];
-  const tempHighlightBlock=['highlight','area'].includes(a.type)?`<div class="palette-section temp-highlight-section"><div class="palette-bar"><span class="palette-label">${t('임시 형광펜 노랑 후보')}</span><span class="temp-highlight-badge">${t('임시 테스트')}</span></div>${renderTempHighlightCandidates(a.color,a.opacity??tab.reader.opacity,'data-dialog-color')}</div>`:'';
-  modal(`<div class="dialog-heading"><h2>${t('주석 편집')}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><p class="annotation-quote">${esc(a.text||a.textAnchor?.quote||t('선택한 주석'))}</p><div class="swatches preset-swatches">${dialogColors.map(c=>`<button type="button" data-dialog-color="${c}" style="--swatch:${c}" aria-label="${t('색상 {name}',{name:c})}" class="swatch ${a.color.toLowerCase()===c?'chosen':''}"></button>`).join('')}</div>${tempHighlightBlock}<label class="select-label">${t('색상 직접 선택')} <span class="palette-actions"><input id="annotation-color-hex" class="annotation-hex-input" type="text" maxlength="7" value="${a.color.toUpperCase()}" aria-label="${t('주석 HEX 색상 코드')}"><input type="color" id="annotation-color" value="${a.color}"></span></label><div class="dialog-actions">${['note','text'].includes(a.type)?`<button id="edit-note" class="secondary-button">${t('내용 편집')}</button>`:''}<button id="delete-selected" class="secondary-button">${icon('trash',15)} ${t('삭제')}</button><button class="primary-button" data-dialog-close>${t('완료')}</button></div>`,()=>{
+  modal(`<div class="dialog-heading"><h2>${t('주석 편집')}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><p class="annotation-quote">${esc(a.text||a.textAnchor?.quote||t('선택한 주석'))}</p><div class="swatches preset-swatches">${dialogColors.map(c=>`<button type="button" data-dialog-color="${c}" style="--swatch:${c}" aria-label="${t('색상 {name}',{name:c})}" class="swatch ${a.color.toLowerCase()===c?'chosen':''}"></button>`).join('')}</div><label class="select-label">${t('색상 직접 선택')} <span class="palette-actions"><input id="annotation-color-hex" class="annotation-hex-input" type="text" maxlength="7" value="${a.color.toUpperCase()}" aria-label="${t('주석 HEX 색상 코드')}"><input type="color" id="annotation-color" value="${a.color}"></span></label><div class="dialog-actions">${['note','text'].includes(a.type)?`<button id="edit-note" class="secondary-button">${t('내용 편집')}</button>`:''}<button id="delete-selected" class="secondary-button">${icon('trash',15)} ${t('삭제')}</button><button class="primary-button" data-dialog-close>${t('완료')}</button></div>`,()=>{
     const setAnnotationColor=raw=>{
       const norm=normalizeHexColor(raw);if(!norm)return;
       tab.reader.commit(tab.reader.metadata.annotations.map(item=>item.id===id?{...item,color:norm}:item));
@@ -2855,8 +2829,10 @@ async function initialize() {
   const iosStorage=usingIOSAppStorage();
   if(!supportsDataFolder(window,navigator)&&!iosStorage){chromeRequiredDialog();return;}
   document.documentElement.dataset.storageSetup='checking';updateAppInteraction();setStatusLeft(t('새 버전을 확인하는 중…'));
-  try{preferences=loadPreferences(localStorage);}catch(error){toast(t('설정 일부를 읽지 못했습니다. 연결한 데이터 폴더로 복원할 수 있습니다.'),true);}
+  let migratedDefaultColors=false;
+  try{const migrated=migrateLegacyDefaultAnnotationColors(loadPreferences(localStorage),localStorage);preferences=migrated.preferences;migratedDefaultColors=migrated.migrated;}catch(error){toast(t('설정 일부를 읽지 못했습니다. 연결한 데이터 폴더로 복원할 수 있습니다.'),true);}
   dataFolder=new DataFolder({storage:localStorage,report:state=>{if(state.handle)folder=state.handle;renderFolderState();},onRestored:async result=>{reloadStoredPreferences();applyTheme(preferences.theme,preferences.designTheme);$('#library-sort').value=preferences.librarySort+':'+preferences.librarySortDirection;for(const tab of tabs)if(tab.reader)Object.assign(tab.reader,preferences.annotation);applyToolbarPosition();await refreshLibrary();if(result.recovered)toast(t('이전의 온전한 폴더 저장본에서 복원했습니다. 최신 변경 일부가 빠졌을 수 있습니다.'),true);}});
+  if(migratedDefaultColors)dataFolder.schedule({settingsOnly:true});
   applyTheme(preferences.theme,preferences.designTheme);bindUI();setupSelectLabels();fitHeader();$('#library-sort').value=preferences.librarySort+':'+preferences.librarySortDirection;network();
   // The old app must be able to update before requesting access to its folder.
   // Data already committed to this device survives the version change.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePreferences, loadPreferences, storePreferences, serializeSettings, parseSettings, readSettingsFile, PREFERENCES_KEY, PRESET_COLORS, PRESET_PALETTES, normalizeHexColor, hexToRgb, rgbToHex, hexToHsv, hsvToHex } from '../public/src/preferences.js';
+import { normalizePreferences, loadPreferences, storePreferences, migrateLegacyDefaultAnnotationColors, serializeSettings, parseSettings, readSettingsFile, PREFERENCES_KEY, DEFAULT_COLOR_MIGRATION_KEY, PRESET_COLORS, PRESET_PALETTES, normalizeHexColor, hexToRgb, rgbToHex, hexToHsv, hsvToHex } from '../public/src/preferences.js';
 import {namedHighlightColors} from '../public/src/highlight-color-names.js';
 const storage=()=>{const values=new Map();return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),values};};
 test('pen and highlighter colors stay independent through storage and portable settings, rejecting malformed highlight colors',()=>{
@@ -8,7 +8,7 @@ test('pen and highlighter colors stay independent through storage and portable s
   assert.equal(preferences.annotation.highlightColor,'#f39da2');assert.equal(preferences.annotation.color,'#334155');
   assert.deepEqual(loadPreferences(local),preferences);assert.deepEqual(parseSettings(serializeSettings(preferences)).preferences,preferences);
   assert.equal(normalizePreferences().annotation.color,'#dc2626');
-  assert.equal(normalizePreferences().annotation.highlightColor,'#fde047');
+  assert.equal(normalizePreferences().annotation.highlightColor,'#ffbf00');
   for(const highlightColor of [null,42,{},[],true,'red','#abc','#12345678','url(x)'])assert.throws(()=>normalizePreferences({annotation:{highlightColor}}),/주석 색상/);
 });
 test('all portable preferences round trip through a local settings file',async()=>{const preferences=normalizePreferences({theme:'dark',librarySort:'title',librarySortDirection:'desc',libraryView:'list',annotation:{color:'#123456',width:9,opacity:.7,penTTL:10},toolbarPosition:{x:.2,y:.8}});const json=serializeSettings(preferences,'My HTML');const result=await readSettingsFile(new File([json],'settings.json'));assert.deepEqual(result,{preferences,folderName:'My HTML'});assert.equal(JSON.parse(json).storage,'local');});
@@ -28,7 +28,7 @@ test('20 preset colors, 20 preset palettes, user custom colors/palettes, and col
   assert.equal(PRESET_PALETTES.length,20);
   assert.equal(PRESET_PALETTES[0].id,'preset-7');
   assert.equal(PRESET_PALETTES[0].name,'교재,논문 마킹');
-  assert.deepEqual([...PRESET_PALETTES[0].colors],['#dc2626','#fde047','#86efac','#7dd3fc','#c4b5fd','#fda4af','#2563eb','#1e293b']);
+  assert.deepEqual([...PRESET_PALETTES[0].colors],['#dc2626','#ffbf00','#86efac','#7dd3fc','#c4b5fd','#fda4af','#2563eb','#1e293b']);
   assert.equal(normalizePreferences().annotation.color,PRESET_PALETTES[0].colors[0]);
   assert.equal(normalizePreferences().annotation.highlightColor,PRESET_PALETTES[0].colors[1]);
   assert.equal(normalizePreferences().annotation.paletteId,PRESET_PALETTES[0].id);
@@ -63,15 +63,15 @@ test('sort directions preserve legacy ordering and round-trip through preference
 
 test('highlight names follow each preset, travel in settings and apply to stored colours', () => {
   const local = storage();
-  const custom = {id:'custom-study', name:'시험 준비', colors:['#fde047','#7dd3fc']};
+  const custom = {id:'custom-study', name:'시험 준비', colors:['#ffbf00','#7dd3fc']};
   const first = storePreferences({annotation:{
     paletteId:'preset-7', customPalettes:[custom],
     highlightColorNames:{
-      'preset-7':{'#7DD3FC':'근거', '#FDE047':' 핵심 '},
-      'custom-study':{'#fde047':'질문', '#7dd3fc':'  '},
+      'preset-7':{'#7DD3FC':'근거', '#FFBF00':' 핵심 '},
+      'custom-study':{'#ffbf00':'질문', '#7dd3fc':'  '},
     },
   }},local).annotation;
-  const original = {type:'highlight', color:'#fde047'};
+  const original = {type:'highlight', color:'#ffbf00'};
   assert.deepEqual(namedHighlightColors(first), [
     {color:original.color,name:'핵심'}, {color:'#7dd3fc',name:'근거'},
   ]);
@@ -86,12 +86,12 @@ test('highlight names follow each preset, travel in settings and apply to stored
 
 test('highlight names validate portable input, preserve literal text and omit blank colours', () => {
   const input = settings => normalizePreferences({annotation:{paletteId:'preset-7',highlightColorNames:settings}}).annotation;
-  for(const invalid of [[],null,{'preset-7':[]},{'preset-7':{'background:red':'근거'}},{'preset-7':{'#fde047':42}},{'preset-7':{'#fde047':'가'.repeat(33)}},{'preset-7':{'#fde047':'첫\n줄'}}]) {
+  for(const invalid of [[],null,{'preset-7':[]},{'preset-7':{'background:red':'근거'}},{'preset-7':{'#ffbf00':42}},{'preset-7':{'#ffbf00':'가'.repeat(33)}},{'preset-7':{'#ffbf00':'첫\n줄'}}]) {
     assert.throws(()=>input(invalid),/색 이름/);
   }
-  assert.deepEqual(input({'preset-7':{'#fde047':'  '}}).highlightColorNames,{});
+  assert.deepEqual(input({'preset-7':{'#ffbf00':'  '}}).highlightColorNames,{});
   const literal='<질문> & "근거"';
-  assert.deepEqual(namedHighlightColors(input({'preset-7':{'#fde047':literal}})),[{color:'#fde047',name:literal}]);
+  assert.deepEqual(namedHighlightColors(input({'preset-7':{'#ffbf00':literal}})),[{color:'#ffbf00',name:literal}]);
 });
 
 test('UI type sizes retain independent overrides through local storage, backup and device sync', async()=>{
@@ -113,7 +113,7 @@ test('UI type sizes retain independent overrides through local storage, backup a
   assert.deepEqual(normalizePreferences({}).uiFontSizes,{});
 });
 
-test('Reader defaults assign yellow (2nd preset color) to highlighters and red (1st preset color) to all other tools', async()=>{
+test('Reader defaults assign deep forsythia yellow (2nd preset color) to highlighters and red (1st preset color) to all other tools', async()=>{
   const {DEFAULT_PREFERENCES}=await import('../public/src/preferences.js');
   const {Reader}=await import('../public/src/reader.js');
   const r=Object.assign(Object.create(Reader.prototype),{
@@ -124,21 +124,41 @@ test('Reader defaults assign yellow (2nd preset color) to highlighters and red (
     rectFill:false,pdf:null,readingFontScale:()=>1,
   });
   assert.equal(r.color,'#dc2626');
-  assert.equal(r.highlightColor,'#fde047');
-  assert.equal(Reader.prototype.annotation.call(r,'highlight',{}).color,'#fde047');
-  assert.equal(Reader.prototype.annotation.call(r,'area',{}).color,'#fde047');
+  assert.equal(r.highlightColor,'#ffbf00');
+  assert.equal(Reader.prototype.annotation.call(r,'highlight',{}).color,'#ffbf00');
+  assert.equal(Reader.prototype.annotation.call(r,'area',{}).color,'#ffbf00');
   for(const type of ['pen','underline','area-underline','strike','rect','circle','ellipse','arrow','note','text']){
     assert.equal(Reader.prototype.annotation.call(r,type,{}).color,'#dc2626',type);
   }
 });
 
-test('temporary highlighter yellow candidates provide distinct valid hex swatches', async()=>{
-  const {TEMP_HIGHLIGHT_YELLOW_CANDIDATES}=await import('../public/src/preferences.js');
-  assert.equal(TEMP_HIGHLIGHT_YELLOW_CANDIDATES.length,8);
-  const colors=TEMP_HIGHLIGHT_YELLOW_CANDIDATES.map(item=>item.color);
-  assert.equal(new Set(colors).size,8);
-  for(const item of TEMP_HIGHLIGHT_YELLOW_CANDIDATES){
-    assert.match(item.color,/^#[\da-f]{6}$/);
-    assert.ok(typeof item.name==='string'&&item.name.trim().length>0);
-  }
+test('legacy stored default colors migrate once to red pen and deep forsythia highlighter without overriding custom choices',()=>{
+  const legacy=storage();
+  legacy.setItem(PREFERENCES_KEY,JSON.stringify(normalizePreferences({annotation:{paletteId:'preset-7',color:'#edcf67',highlightColor:'#fde047'}})));
+  const first=migrateLegacyDefaultAnnotationColors(loadPreferences(legacy),legacy);
+  assert.equal(first.migrated,true);
+  assert.equal(first.preferences.annotation.color,'#dc2626');
+  assert.equal(first.preferences.annotation.highlightColor,'#ffbf00');
+  assert.equal(legacy.getItem(DEFAULT_COLOR_MIGRATION_KEY),'1');
+  assert.equal(loadPreferences(legacy).annotation.color,'#dc2626');
+  assert.equal(loadPreferences(legacy).annotation.highlightColor,'#ffbf00');
+  // Deliberate user choice after migration is never overwritten.
+  storePreferences({annotation:{paletteId:'preset-7',color:'#edcf67',highlightColor:'#fde047'}},legacy);
+  const second=migrateLegacyDefaultAnnotationColors(loadPreferences(legacy),legacy);
+  assert.equal(second.migrated,false);
+  assert.equal(second.preferences.annotation.color,'#edcf67');
+  assert.equal(second.preferences.annotation.highlightColor,'#fde047');
+  // Custom colors and other presets remain untouched.
+  const custom=storage();
+  custom.setItem(PREFERENCES_KEY,JSON.stringify(normalizePreferences({annotation:{paletteId:'preset-7',color:'#2563eb',highlightColor:'#86efac'}})));
+  const keptCustom=migrateLegacyDefaultAnnotationColors(loadPreferences(custom),custom);
+  assert.equal(keptCustom.migrated,false);
+  assert.equal(keptCustom.preferences.annotation.color,'#2563eb');
+  assert.equal(keptCustom.preferences.annotation.highlightColor,'#86efac');
+  const otherPreset=storage();
+  otherPreset.setItem(PREFERENCES_KEY,JSON.stringify(normalizePreferences({annotation:{paletteId:'preset-2',color:'#edcf67',highlightColor:'#fde047'}})));
+  const keptPreset=migrateLegacyDefaultAnnotationColors(loadPreferences(otherPreset),otherPreset);
+  assert.equal(keptPreset.migrated,false);
+  assert.equal(keptPreset.preferences.annotation.color,'#edcf67');
+  assert.equal(keptPreset.preferences.annotation.highlightColor,'#fde047');
 });

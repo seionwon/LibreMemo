@@ -7019,7 +7019,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-004 |
 | 변경 종류 | 임시 형광펜 후보 데이터·UI(`public/src/preferences.js`, `public/src/app.js`, `public/design.tailwind.css`, `public/styles.css`) · 영어 번역(`public/src/locales/en/app.js`, `public/src/locales/en/data.js`) · 단위·브라우저 테스트 |
-| 상태 | 로컬 검증 완료 · 1.9.96 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+| 상태 | 1.9.96 GitHub Pages 게시·검증 완료 · 사용자 선택(`7. 진한 개나리`) 확정 후 1.9.97에서 임시 UI 제거 |
 
 - **변경 목적:** 기본 팔레트(`1. 교재,논문 마킹`)의 형광펜 기본 노란색(`#fde047`)을 더 선명한 샛노란색으로 확정하기 전에, 사용자가 실제 문서에서 여러 노란색 후보를 직접 칠해 보며 비교·선택할 수 있도록 임시 테스트 UI를 추가했습니다.
 - **임시 노란색 후보 8종 (`TEMP_HIGHLIGHT_YELLOW_CANDIDATES`):**
@@ -7036,3 +7036,22 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - **주석 편집 창**: 이미 칠한 형광펜·영역 형광펜을 눌러 열면 동일한 8종 임시 후보가 표시되어 같은 문장에서 1~8번 색을 번갈아 비교할 수 있습니다.
   - 기존 20개 프리셋 팔레트와 기본값(`#fde047`)은 사용자가 최종 색을 선택할 때까지 그대로 유지합니다.
 - **로컬 검증:** `npm run build`(`1.9.96`), `npm run check`(271개 JS/JSON), 단위 검사 **1,075개 전체 통과**(후보 8종 중복 없음·HEX 유효성·영어 번역 키 일치 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.
+- **게시 결과 (2026-11-29 18:40:28 +09:00):** 커밋 `19cd241395e161b5cc49350f58c70c17d9276022`의 [Actions 46247260635](https://github.com/seionwon/LibreMemo/actions/runs/46247260635)에서 `build`·`deploy`·`verify`가 모두 성공해 게시됐으며, 사용자가 실제 문서에서 테스트한 뒤 **7. 진한 개나리(`#ffbf00`)**를 최종 선택함에 따라 1.9.97에서 임시 후보 UI를 제거하고 기본색으로 확정했습니다.
+
+<a id="hist-20261129-005"></a>
+### 2026-11-29 18:53:39 +09:00 — 기본 형광펜 색을 진한 개나리(#FFBF00)로 확정, 펜·밑줄·도형 기본 빨간색 마이그레이션 및 임시 UI 제거 (1.9.97)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-005 |
+| 변경 종류 | 기본 팔레트·기본 색상·레거시 1회 마이그레이션(`public/src/preferences.js`, `public/src/app.js`, `public/design.tailwind.css`, `public/styles.css`, `public/src/locales/en/*.js`) · 단위·브라우저 테스트 |
+| 상태 | 로컬 검증 완료 · 1.9.97 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+
+- **기본 팔레트 1번 프리셋 및 도구별 기본 색상 확정:**
+  - `PRESET_PALETTES[0]`(`preset-7`, `교재,논문 마킹`)의 두 번째 색을 `#fde047`에서 사용자가 선택한 **7. 진한 개나리(`#ffbf00`)**로 교체해 `['#dc2626', '#ffbf00', '#86efac', '#7dd3fc', '#c4b5fd', '#fda4af', '#2563eb', '#1e293b']` 순서로 확정했습니다.
+  - **형광펜(`highlight`, `area` → `highlightColor`)** 기본값은 **`#ffbf00`**(진한 개나리), **펜·밑줄·영역 밑줄·취소선·도형 그리기(`rect`, `circle`, `ellipse`, `arrow`)·메모·텍스트(`color`)** 기본값은 **`#dc2626`**(빨간색)입니다.
+- **임시 비교 UI 제거:** 1.9.96에서 추가했던 `TEMP_HIGHLIGHT_YELLOW_CANDIDATES`, `펜과 색상`·`주석 편집`의 임시 노란색 후보 패널, 관련 CSS 및 영어 임시 번역 문자열을 모두 정리했습니다.
+- **기존 브라우저·연결 폴더 저장 설정 1회 자동 전환:** 이전 버전(`<= 1.9.96`)에서 이미 `localStorage`나 연결 폴더에 예전 기본 색(`#edcf67`, `#fde047`, 또는 1.9.96 임시 테스트 후보 색)이 저장되어 있어 새 기본 색이 반영되지 않던 기존 사용자를 위해, `preset-7` 사용 중에 한해 **1회 자동 마이그레이션**(`migrateLegacyDefaultAnnotationColors`, 기기 로컬 플래그 `htmlmemo-default-colors-v2`)을 추가했습니다.
+  - `preset-7`의 예전 기본 펜 색(`#edcf67`, `#fde047`) → **`#dc2626`**, 예전 기본/임시 테스트 형광펜 색 → **`#ffbf00`**로 1회 전환하고 연결 폴더 설정에도 자동 저장합니다.
+  - 사용자가 직접 고른 다른 색(예: 파란색 `#2563eb`)이나 다른 팔레트 프리셋(`preset-2` 등), 그리고 마이그레이션 이후 사용자가 직접 변경한 색상은 절대 덮어쓰지 않습니다.
+- **로컬 검증:** `npm run build`(`1.9.97`), `npm run check`(271개 JS/JSON), 단위 검사 **1,075개 전체 통과**(1번 프리셋 `#dc2626`/`#ffbf00`·도구별 기본색·1회 마이그레이션·커스텀 색상 보존·동기화 색 이름 비교 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`, `tests/browser-annotation-review.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.

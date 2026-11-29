@@ -16,8 +16,8 @@ export async function seedReviewDocument() {
   };
   const base = {width: 3, opacity: 0.35, created: 1000};
   parsed.metadata.annotations = [
-    {...base, id:'review-note', type:'note', color:'#fde047', text:'다시 확인할 질문', textAnchor:textAnchor(second), points:[{x:0.1,y:0.7}]},
-    {...base, id:'review-highlight', type:'highlight', color:'#fde047', textAnchor:textAnchor(first)},
+    {...base, id:'review-note', type:'note', color:'#ffbf00', text:'다시 확인할 질문', textAnchor:textAnchor(second), points:[{x:0.1,y:0.7}]},
+    {...base, id:'review-highlight', type:'highlight', color:'#ffbf00', textAnchor:textAnchor(first)},
     {...base, id:'review-underline', type:'underline', color:'#3b82f6', textAnchor:textAnchor(second)}
   ];
   await putDocumentRevision({id:'review-book', title:'독서 모임 노트', name:'관찰.html', folderId:'', created:1000, modified:1000, html:parsed.html, metadata:parsed.metadata});

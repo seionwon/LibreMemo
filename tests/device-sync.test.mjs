@@ -338,9 +338,9 @@ test('preset highlight names compare by colour, including presets not currently 
     storePreferences({annotation:{paletteId:'preset-2',highlightColorNames:{'preset-7':names}}},storage);
     return syncSettingsSnapshot(storage);
   }
-  const source = withNames({'#fde047':'핵심','#7dd3fc':'근거'});
-  assert.ok(sameSyncSettings(source,withNames({'#7dd3fc':'근거','#FDE047':'핵심'})));
-  const target = withNames({'#fde047':'질문','#7dd3fc':'근거'});
+  const source = withNames({'#ffbf00':'핵심','#7dd3fc':'근거'});
+  assert.ok(sameSyncSettings(source,withNames({'#7dd3fc':'근거','#FFBF00':'핵심'})));
+  const target = withNames({'#ffbf00':'질문','#7dd3fc':'근거'});
   assert.equal(sameSyncSettings(source,target),false);
-  assert.deepEqual(syncSettingsDifferences(source,target),[{label:'형광펜 색 이름 · 교재,논문 마킹',local:'#fde047 핵심',remote:'#fde047 질문'}]);
+  assert.deepEqual(syncSettingsDifferences(source,target),[{label:'형광펜 색 이름 · 교재,논문 마킹',local:'#ffbf00 핵심',remote:'#ffbf00 질문'}]);
 });
