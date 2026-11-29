@@ -103,10 +103,12 @@ test('the export dialog copies while the separate file export is pending, and of
   assert.equal(dialog.querySelector('[data-excerpt-copy]').disabled,true);
   assert.match(dialog.querySelector('[data-excerpt-status]').textContent, /복사할 문장이나 메모가 없습니다/);
   assert.equal(dialog.querySelector('[data-export-save]').disabled, false);
-  assert.doesNotMatch(dialog.querySelector('[data-export-warning]').textContent, /원본 바이트를 보관하지/);
+  assert.equal(dialog.querySelector('input[name="export-scope"]:checked').value, 'with-source');
+  assert.equal(dialog.querySelector('input[name="export-format"]:checked').value, 'html');
+  assert.equal(dialog.querySelector('input[name="export-format"][value="pdf"]').disabled, true);
 });
 
-test('file export preserves the stored-original warning for PDF and refuses a removed document', async () => {
+test('file export enables PDF format for PDF originals on with-source and source-only, locks HTML for annotations-only, and refuses a removed document', async () => {
   const doc = documentFor('<html><body><dialog open></dialog></body></html>');
   const dialog = doc.querySelector('dialog');
   dialog.open = true;
@@ -114,7 +116,20 @@ test('file export preserves the stored-original warning for PDF and refuses a re
   const modal = (html, ready) => {dialog.innerHTML = html; ready(dialog);};
   openDocumentExport(tab,{modal,getDocument:async () => ({name:'검토.pdf',originalExact:false})});
   await Promise.resolve();
-  assert.match(dialog.querySelector('[data-export-warning]').textContent, /원본 바이트를 보관하지/);
+  const pdfRadio = dialog.querySelector('input[name="export-format"][value="pdf"]');
+  const htmlRadio = dialog.querySelector('input[name="export-format"][value="html"]');
+  const withSourceRadio = dialog.querySelector('input[name="export-scope"][value="with-source"]');
+  const onlyRadio = dialog.querySelector('input[name="export-scope"][value="annotations-only"]');
+  const sourceRadio = dialog.querySelector('input[name="export-scope"][value="source-only"]');
+  assert.equal(pdfRadio.disabled, false);
+  assert.equal(htmlRadio.checked, true);
+  htmlRadio.checked = false; pdfRadio.checked = true; pdfRadio.onchange();
+  withSourceRadio.checked = false; onlyRadio.checked = true; onlyRadio.onchange();
+  assert.equal(pdfRadio.disabled, true);
+  assert.equal(htmlRadio.checked, true);
+  assert.equal(pdfRadio.checked, false);
+  onlyRadio.checked = false; sourceRadio.checked = true; sourceRadio.onchange();
+  assert.equal(pdfRadio.disabled, false);
   assert.equal(dialog.querySelector('[data-export-save]').disabled, false);
   openDocumentExport(tab,{modal,getDocument:async () => ({trashedAt:1})});
   await new Promise(resolve => setImmediate(resolve));

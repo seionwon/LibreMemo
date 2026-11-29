@@ -1089,6 +1089,24 @@ dialog:has(.theme-studio){width:min(860px,calc(100vw - 28px))}
 .excerpt-action{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin:8px 0}
 .excerpt-action [data-excerpt-copy]{display:inline-flex;align-items:center;gap:6px}
 .excerpt-manual{box-sizing:border-box;width:100%;max-width:100%;min-height:5em;margin:0;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;font-size:calc(12 * var(--lm-font-unit,1px));line-height:1.5;resize:vertical}
+.export-group,.export-format-group{border:0;margin:0 0 10px;padding:0;min-width:0}
+.export-group{display:grid;gap:6px}
+.export-group legend,.export-format-group legend{margin-bottom:6px;color:var(--muted)}
+.export-option{cursor:pointer;align-items:flex-start;gap:8px;min-width:0}
+.export-option input{margin-top:3px;flex:none}
+.export-option>span{min-width:0;overflow-wrap:anywhere}
+.export-format-row{display:flex;flex-wrap:wrap;gap:8px}
+.export-format-pill{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface);cursor:pointer;min-width:0;flex:1 1 110px}
+.export-format-pill:has(input:checked){border-color:var(--green);background:var(--green-light)}
+.export-format-pill.is-disabled{opacity:.5;cursor:not-allowed}
+.export-format-pill small{color:var(--muted);font-weight:400}
+.export-format-note{margin:6px 0 0;color:var(--muted)}
+.annotations-import-summary{margin:8px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--bg)}
+.annotations-import-summary .dialog-description{margin:0 0 6px}
+.annotations-match-badge{margin:6px 0 0;padding:6px 9px;border-radius:var(--radius-control);font-size:calc(12 * var(--lm-font-unit,1px));line-height:1.5;border:1px solid var(--line)}
+.annotations-match-badge[data-import-match=exact]{border-color:var(--green);background:var(--green-light);color:var(--text)}
+.annotations-match-badge[data-import-match=mismatch]{border-color:var(--color-security-warning-border);background:color-mix(in srgb,var(--color-security-warning) 10%,var(--surface));color:var(--color-security-warning)}
+.annotations-match-badge[data-import-match=unknown]{background:var(--surface);color:var(--muted)}
 
 /* One unit is 1px at 100%. Each UI region resolves its own unit, including panels
    rendered inside a book. The document's body, annotations and zoom stay independent. */

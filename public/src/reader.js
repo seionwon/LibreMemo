@@ -14,7 +14,7 @@ import { textLook, textLines, validTextStyle } from './text-style.js';
 import { DEFAULT_READING_LAYOUT, ReadingPager, normalizeReadingLayout, pageNumbers, readingLayoutCss, PAGE_BOTTOM, PAGE_TOP } from './reading-layout.js';
 import { normalizeSettings, presetFit, SETTING_LABELS } from './viewer-presets.js';
 import { closeReadingLayoutPanel, closeEbookNote, openEbookNote, ebookNoteTarget, syncAutoScrollBar, toggleReadingLayoutPanel } from './reading-layout-panel.js';
-import { LAYER_ID, LOCAL_CSP, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
+import { LAYER_ID, LOCAL_CSP, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, serializeCleanHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const TOC_WIDTH_KEY = 'htmlmemo-doc-toc-width-v1', TOC_EXPANDED_WIDTH_KEY = 'htmlmemo-doc-toc-expanded-width-v1', TOC_MIN = 8, TOC_STRIP_SNAP = 48, TOC_MAX = 640, TOC_DEFAULT = 260;
@@ -4037,6 +4037,7 @@ export class Reader {
     if(upgraded)this.callbacks?.onChange?.();
   }
   html() { return serializeHTML(this.runtime?this.runtime.exportDocument():this.doc, this.metadata); }
+  cleanHTML() { return serializeCleanHTML(this.runtime?this.runtime.exportDocument():this.doc); }
   async back() { const p = this.linkHistory.pop(); if (!p) return false; this.scrollTop=p.top; this.scrollLeft=p.left;this.readingHeadingCursor=p.heading?{node:p.heading,top:this.scrollTop}:null; this.rememberPosition();this.updateReadingControls();this.callbacks.onView?.(); return true; }
   jump(target,{align='center'}={}) {
     if(this.pdf){void this.pdf.navigateNode(target).catch(error=>this.callbacks.onError?.(error));return;}

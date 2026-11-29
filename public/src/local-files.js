@@ -5,6 +5,7 @@ import { isPDFFile, verifyPDF, PDF_ARCHIVE_MARKER, readPDFArchive } from './pdf-
 import {documentExtension,officeFormat,verifyOffice} from './office-formats.js';
 import {imageType,imageFileSize} from './image-formats.js';
 
+export const ANNOTATIONS_ONLY_MARKER = '<!--LibreMemo-Annotations:1-->';
 const isMHTML = file => /\.(?:mhtml|mht)$/i.test(file.name||'') || /^(?:multipart\/related|application\/x-mimearchive)(?:;|$)/i.test(file.type||'');
 const hasDocumentExtension = file => !!documentExtension(file?.name)||/\.librememo$/i.test(file?.name||'');
 export const isLocalHTMLFile = file => !!file && (isPDFFile(file)||hasDocumentExtension(file)||officeFormat(file)||imageType(file) || /^(?:text\/html|multipart\/related|application\/x-mimearchive)(?:;|$)/i.test(file.type||''));
@@ -136,7 +137,11 @@ export async function readLocalHTML(input, {native = false, allowScripts = false
     await verifyPDF(file);const local={snapshot:{pdf:file,title:file.name},name:file.name,handle:null,originalHandle,sourceIdentity:identify?await localFileIdentity(file):null,diskStamp:originalHandle?{modified:file.lastModified,size:file.size}:null};localSources.set(local,file);return local;
   }
   const probeBytes=isMHTML(file)?null:new Uint8Array(await file.slice(0,native&&file.size>=4*1024*1024?65536:128).arrayBuffer());
-  if(probeBytes&&new TextDecoder().decode(probeBytes.subarray(0,128)).startsWith(PDF_ARCHIVE_MARKER)){
+  const probePrefix=probeBytes?new TextDecoder().decode(probeBytes.subarray(0,128)).replace(/^\uFEFF/,''):'';
+  if(probePrefix.startsWith(ANNOTATIONS_ONLY_MARKER)){
+    throw new Error(t('원문 없이 주석/북마크만 담긴 파일입니다. 동일한 원문 문서를 연 뒤 문서 도구(⋯) 또는 문서 메뉴의 「주석/북마크 파일 불러오기」를 사용하세요.'));
+  }
+  if(probePrefix.startsWith(PDF_ARCHIVE_MARKER)){
     const snapshot=await readPDFArchive(file),local={snapshot,name:file.name,handle:null,originalHandle,originalFile:file,sourceIdentity:identify?await localFileIdentity(snapshot.pdf):null};localSources.set(local,snapshot.pdf);return local;
   }
   const sourceIdentity=identify?await localFileIdentity(file):null;

@@ -2726,9 +2726,9 @@ export const HELP_TOPICS = [
  {
   "id": "export-html",
   "group": "features",
-  "title": "Export: Archive with original · Reading copy (HTML) · PDF",
-  "summary": "Send a document and its annotations as a file, or copy your marked passages and notes.",
-  "keywords": "export share send librememo .librememo ZIP original annotations bookmarks HTML PDF annotated PDF archive backup excerpt notes copy Markdown",
+  "title": "Export & Import annotations/bookmarks files",
+  "summary": "Export a document in three ways, import annotations/bookmarks files, or copy excerpt notes.",
+  "keywords": "export import share send annotations bookmarks source only HTML PDF excerpt notes copy Markdown librememo",
   "sections": [
    {
     "title": "How to export",
@@ -2738,8 +2738,8 @@ export const HELP_TOPICS = [
       "text": "Check the current annotations and bookmarks, then press Export at the top. On the web browsing screen, Save page is a button that first brings the document into your Library."
      },
      {
-      "title": "Choose one of three formats.",
-      "text": "The default is Archive with original. It suits recipients who will keep reading and editing in LibreMemo. Choose HTML for a reading copy, or Annotated PDF to view an original PDF in other PDF apps."
+      "title": "Choose what to export and the file format.",
+      "text": "Choose between 1) Export annotations/bookmarks with source, 2) Export annotations/bookmarks only (requires the same original file already on hand), and 3) Export source only. HTML (.html) is the default for all three, and for PDF originals options 1 and 3 can also choose PDF (.pdf)."
      },
      {
       "title": "Press Export and save as a new file.",
@@ -2755,30 +2755,30 @@ export const HELP_TOPICS = [
     ]
    },
    {
-    "title": "Archive with original (.librememo)",
+    "title": "Export annotations/bookmarks with source (HTML default · PDF selectable)",
     "paragraphs": [
-     "Every supported format is sent as the same kind of archive. It keeps the original bytes, the original file name and extension, and the current annotations, bookmarks and reading position. For Office, Hangul and ebooks it also keeps the converted reading view so you can keep your place even after the reader is updated. For older documents whose original wasn’t kept, you’re told that the current reading copy will be archived instead.",
-     "The recipient chooses the .librememo file in Library → Import files, or drags it onto the window. On the first import, the annotations and bookmarks in the archive open too. When importing the same file again, choose between going to the existing annotated file, opening it fresh, or canceling. Opening fresh starts an independent copy with no annotations or bookmarks. It’s an ordinary ZIP, so you can also extract the original from original/ with an archive tool."
+     "Packages the source document and current annotations/bookmarks into one file. HTML (.html) can be viewed directly in a browser or opened in LibreMemo via Library → Import files to keep editing. A PDF HTML file includes the original PDF, annotations/bookmarks data and an offline PDF converter so browsers can render an annotated PDF locally.",
+     "For PDF originals, choosing PDF (.pdf) keeps the original pages, links and existing contents while adding highlights, underlines, strikethroughs, handwriting, shapes, Korean notes and LibreMemo bookmarks as standard PDF annotations and outlines for other PDF viewers. Export as HTML for drawings extending outside a page or digitally signed PDFs."
     ]
    },
    {
-    "title": "Reading copy (HTML) (.html)",
+    "title": "Export annotations/bookmarks only · Import annotations/bookmarks file",
     "paragraphs": [
-     "Sends the current reading view with annotation and bookmark information as one HTML file. If you need the editing structure of Office files or ebooks, or the complete original bytes, choose Archive with original. If you import the file into LibreMemo again, you can keep using the existing HTML annotations.",
-     "A PDF HTML contains the original PDF, the annotation information and an offline PDF converter. When opened in a browser, it builds a standard annotated PDF on the device and shows it. If the PDF doesn’t appear, use Open PDF or Save PDF to view it in the device’s PDF viewer. No app or server sign-in is needed. Large PDFs depend on processing time and device memory. PDF archive HTML files from earlier versions can still be imported."
+     "Saves only the current annotations, bookmarks and renamed contents titles in a lightweight HTML (.html) file without the source text. You can also open it in a browser to read the list of annotations and bookmarks. It’s ideal for sharing annotations/bookmarks lightly when the recipient already has the exact same original file.",
+     "To apply an imported file, open the same original document and select “Import annotations/bookmarks file” right below “Move annotations/bookmarks to a new edition” in Document tools (⋯) or the Library document menu. After checking whether the original matches, choose to merge with existing annotations/bookmarks (skipping duplicates) or replace them; the prior state is preserved in annotation history."
     ]
    },
    {
-    "title": "Annotated PDF (.pdf)",
+    "title": "Export source only (HTML default · PDF selectable)",
     "paragraphs": [
-     "Use this for documents whose original is a PDF. It keeps the original pages, links and existing contents, and adds highlights, underlines, strikethroughs, handwriting, shapes, Korean notes and LibreMemo bookmarks as standard PDF annotations and contents entries. Editing features vary between PDF viewers. To restore the exact editing state saved by LibreMemo, use .librememo.",
-     "Annotations that can’t be placed exactly on one PDF page, such as a drawing extending off the page, are not silently dropped while reporting success. If that error appears, choose Archive with original, which keeps every annotation. For PDFs with digital signature fields, you’re directed to the archive so the original signature isn’t broken."
+     "Removes all annotations, bookmarks and renamed contents edits and saves only the clean source. HTML (.html) is the default, and PDF originals can also be saved as the untouched original PDF (.pdf) file.",
+     "Previously saved archive files (.librememo) can still be opened via Library → Import files or Import annotations/bookmarks file."
     ]
    },
    {
     "title": "Backing up the whole Library",
     "paragraphs": [
-     "Export sends one selected document. On computers and Android, copying the whole dedicated folder moves your other documents, app settings, Trash and annotation history as well. For in-app storage on iPhone and iPad, sync the whole Library with another device to move it. Restore any documents you want to keep from the Trash first, and turn on Also sync app settings if you want to move your settings too. Archives must be under 4GB; damaged files, invalid paths and unsupported versions are rejected before they’re added."
+     "Export sends one selected document. On computers and Android, copying the whole dedicated folder moves your other documents, app settings, Trash and annotation history as well. For in-app storage on iPhone and iPad, sync the whole Library with another device to move it. Restore any documents you want to keep from the Trash first, and turn on Also sync app settings if you want to move your settings too."
     ]
    },
    {
@@ -2786,7 +2786,7 @@ export const HELP_TOPICS = [
     "notice": {
      "tone": "caution",
      "title": "Current annotations and bookmarks are sent too.",
-     "text": "Check your personal notes and bookmarks before sharing. A copy sent to someone can’t be recalled remotely."
+     "text": "Personal notes and bookmarks are included unless you choose Export source only. Check them before sharing. A copy sent to someone can’t be recalled remotely."
     }
    }
   ],

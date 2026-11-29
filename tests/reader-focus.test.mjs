@@ -117,7 +117,7 @@ test('more tools contain no duplicated toolbar, sidebar, bookmark or export acti
  const code=appSource.slice(appSource.indexOf('function toolAction('),appSource.indexOf('function bindToolbarDrag('));
  new vm.Script('var sidebarMode="";'+code).runInContext(a.context);a.context.toolAction('more');
  const ids=()=>[...a.doc.querySelectorAll('[data-more]')].map(b=>b.dataset.more);
- const expected=['circle','ellipse','arrow','strike','history','migrate','info'];
+ const expected=['circle','ellipse','arrow','strike','history','migrate','import-annotations','info'];
  assert.deepEqual(ids(),['sidebar',...expected]);assert.equal(new Set(ids()).size,ids().length);
  for(const removed of ['search','outline','annotations','undo','redo','bookmark','connect','area','area-underline','text','clear'])assert.equal(a.doc.querySelector(`[data-more=${removed}]`),null);
  assert.equal(a.doc.querySelector('[data-more=rect]'),null);a.doc.querySelector('[data-more=circle]').onclick();assert.deepEqual(selected,['circle']);assert.equal(a.doc.querySelector('#tool-popover').hidden,true);

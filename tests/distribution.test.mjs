@@ -143,7 +143,7 @@ test('settings describes the automatic iOS library and its recovery options with
   assert.match(guide.querySelector('summary').textContent,/앱 전용 보관함/);
   assert.match(guide.textContent,/저장 상태 점검/);
   assert.match(guide.textContent,/기기 간 동기화/);
-  assert.match(guide.textContent,/원본 포함 보관 파일/);
+  assert.match(guide.textContent,/주석\/북마크와 원문을 함께 내보내기/);
   assert.match(doc.querySelector('#dialog-content').textContent,/웹사이트 데이터를 지우면.*내부 보관함도 함께 지워집니다/);
 });
 test('execution is the only installation entry and describes both immediate URL use and optional app installation',async()=>{
@@ -366,7 +366,7 @@ test('the settings icon preserves library, web opening, HTML import, app deliver
   assert.equal(doc.querySelector('#app-version').textContent,version);
   assert.match(doc.querySelector('.about-brand img').getAttribute('src'),/^data:image\/svg\+xml;base64,/);
   const aboutText=doc.querySelector('#dialog').textContent;
-  for(const keyword of ['PDF','EPUB','DjVu','HWP','Office','마크다운','자막','소리내어 읽기(TTS)','글꼴','.librememo','기기 간 암호화 동기화'])assert.ok(aboutText.includes(keyword),`About dialog should mention ${keyword}`);
+  for(const keyword of ['PDF','EPUB','DjVu','HWP','Office','마크다운','자막','소리내어 읽기(TTS)','글꼴','주석/북마크 파일 불러오기','기기 간 암호화 동기화'])assert.ok(aboutText.includes(keyword),`About dialog should mention ${keyword}`);
   assert.ok(doc.querySelector('#dialog a[href="./vendor/djvu/THIRD_PARTY_NOTICES"]'));
 });
 
@@ -411,9 +411,9 @@ test('single-file save guidance stays in library and execution help without a pe
 
 test('export sharing help explains three formats, recipient import and local-only storage without changing saved notes',async()=>{
   const record={id:'share-guide',title:'공유 안내',name:'공유.html',created:1,modified:2,metadata:{annotations:[{id:'kept',text:'기존 주석'}],bookmarks:[{id:'kept-mark'}]}},before=structuredClone(record),app=await fileApp({documents:[record]}),doc=app.doc;
-  const check=guide=>{assert.ok(guide);assert.equal(guide.hasAttribute('open'),false);assert.match(guide.querySelector('summary').textContent,/원본·주석 파일/);assert.equal(guide.querySelectorAll('li').length,3);for(const text of ['원본 포함 보관 파일 (.librememo)','읽기용 HTML 사본 (.html)','주석 포함 PDF (.pdf)','파일 가져오기','다시 내보내세요','앱 URL만 보내면 문서와 주석이 전달되지 않습니다','원본 파일과 이미 내보낸 사본은 자동으로 덮어쓰지 않습니다','전용 폴더 전체를 복사','iPhone·iPad의 내부 보관함','발췌 노트 복사'])assert.ok(guide.textContent.includes(text),text);assert.match(guide.textContent,/로그인·서버 업로드는 필요하지 않으며/);};
+  const check=guide=>{assert.ok(guide);assert.equal(guide.hasAttribute('open'),false);assert.match(guide.querySelector('summary').textContent,/원본·주석 파일/);assert.equal(guide.querySelectorAll('li').length,3);for(const text of ['주석/북마크와 원문을 함께 내보내기','주석/북마크만 내보내기','원문만 내보내기','주석/북마크 파일 불러오기','파일 가져오기','다시 내보내세요','앱 URL만 보내면 문서와 주석이 전달되지 않습니다','원본 파일과 이미 내보낸 사본은 자동으로 덮어쓰지 않습니다','전용 폴더 전체를 복사','iPhone·iPad의 내부 보관함','발췌 노트 복사'])assert.ok(guide.textContent.includes(text),text);assert.match(guide.textContent,/로그인·서버 업로드는 필요하지 않으며/);};
   openExecution(app);check(doc.querySelector('#execution-export-guide [data-export-guide]'));
-  doc.querySelector('#library-tab').onclick();doc.querySelector('[data-card-menu="share-guide"]').click();check(doc.querySelector('#dialog [data-export-guide]'));assert.ok(doc.querySelector('#menu-export'));assert.deepEqual(record,before);
+  doc.querySelector('#library-tab').onclick();doc.querySelector('[data-card-menu="share-guide"]').click();check(doc.querySelector('#dialog [data-export-guide]'));assert.ok(doc.querySelector('#menu-export'));assert.ok(doc.querySelector('#menu-import-annotations'));assert.equal(doc.querySelector('#menu-migrate').nextElementSibling.id,'menu-import-annotations');assert.deepEqual(record,before);
 });
 
 test('card and list views sort by both directions for saved date, modified date and title, and restore the selection',async()=>{

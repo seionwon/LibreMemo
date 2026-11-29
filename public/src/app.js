@@ -208,7 +208,7 @@ function installGuide(kind) {
   let content;
   if(kind==='installed')content=`<p class="dialog-description">${t('앱 아이콘으로 실행 중입니다. 내 서재에서 문서·이미지·자막을 가져와 읽고 주석을 남겨보세요.')}</p>`;
   else if(kind==='local')content=`<p class="dialog-description">${t('직접 연 HTML도 읽고 주석을 남길 수 있습니다. 앱 설치는 선택 사항이며, 아래 배포 주소는 설치 없이 브라우저에서 바로 사용할 수 있습니다.')}</p><p><a class="primary-button" href="${esc(installationURL(location))}">${t('설치할 LibreMemo 열기')}</a></p>`;
-  else if(kind==='ios')content=`<p class="dialog-description">${t('아이폰·아이패드의 Safari 또는 Chrome에서 홈 화면 아이콘을 추가하는 순서입니다. 앱 내부 전용 보관함에 문서·주석·테마 설정이 자동 저장됩니다.')}</p><ol class="setup-steps"><li>${t('Safari 하단 또는 Chrome 주소창의 <strong>공유</strong> 버튼을 누릅니다.')}</li><li>${t('<strong>홈 화면에 추가</strong>를 선택합니다.')}</li><li>${t('이름을 확인하고 <strong>추가</strong>를 누릅니다.')}</li><li>${t('홈 화면의 <strong>LibreMemo</strong> 아이콘으로 앱을 엽니다.')}</li></ol><p class="dialog-description small">${t('홈 화면 웹앱은 브라우저 탭과 보관함이 분리되므로, 기존 문서를 옮길 때는 설정의 기기 간 동기화나 보관 파일(.librememo)을 사용하세요.')}</p>`;
+  else if(kind==='ios')content=`<p class="dialog-description">${t('아이폰·아이패드의 Safari 또는 Chrome에서 홈 화면 아이콘을 추가하는 순서입니다. 앱 내부 전용 보관함에 문서·주석·테마 설정이 자동 저장됩니다.')}</p><ol class="setup-steps"><li>${t('Safari 하단 또는 Chrome 주소창의 <strong>공유</strong> 버튼을 누릅니다.')}</li><li>${t('<strong>홈 화면에 추가</strong>를 선택합니다.')}</li><li>${t('이름을 확인하고 <strong>추가</strong>를 누릅니다.')}</li><li>${t('홈 화면의 <strong>LibreMemo</strong> 아이콘으로 앱을 엽니다.')}</li></ol><p class="dialog-description small">${t('홈 화면 웹앱은 브라우저 탭과 보관함이 분리되므로, 기존 문서를 옮길 때는 설정의 기기 간 동기화나 내보내기를 사용하세요.')}</p>`;
   else if(/Android/.test(navigator.userAgent||''))content=`<ol class="setup-steps"><li>${t('Chrome의 <strong>메뉴(⋮)</strong>를 엽니다.')}</li><li>${t('<strong>홈 화면에 추가 → 설치</strong>를 선택합니다.')}</li><li>${t('앱 아이콘으로 LibreMemo를 엽니다.')}</li></ol><p class="dialog-description small">${t('설치 메뉴가 보이지 않으면 첫 로딩과 오프라인 준비가 끝난 뒤 다시 시도하세요.')}</p>`;
   else content=`<ol class="setup-steps"><li>${t('Chrome 주소창 오른쪽의 <strong>설치</strong> 아이콘을 누릅니다.')}</li><li>${t('아이콘이 없다면 Chrome 메뉴의 <strong>전송, 저장 및 공유 → 페이지를 앱으로 설치</strong>를 선택합니다.')}</li><li>${t('설치를 확인하고 앱 아이콘으로 LibreMemo를 엽니다.')}</li></ol><p class="dialog-description small">${t('설치 안내가 자동으로 열리는 환경에서는 앱 설치 버튼을 다시 누르면 됩니다.')}</p>`;
   modal(`<div class="dialog-heading"><h2>${heading}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div>${content}<p class="local-only-note">${icon('check',15)} ${t('문서·주석·설정은 기기에만 저장합니다.')}</p><div class="dialog-actions"><button class="primary-button" data-dialog-close>${t('확인')}</button></div>`);
@@ -742,7 +742,7 @@ function updateChrome() {
   if(!$('.chrome').classList.contains('address-editing'))$('#address').value=local?tab.record.name:tab?.url||'';
   $('#address-icon').innerHTML=icon(local?'file':'globe',15);$('#local-label').hidden=!local;
   setIconButton('#save-page',execution?'globe':local?'download':tab?.external?'folder':'save',execution?t('URL 복사'):local?t('내보내기'):tab?.external?t('Chrome에서 가져오기'):t('페이지 저장'),17);
-  if(local){$('#save-page').title=t('내보내기 · 원본 포함 보관 파일, 읽기용 HTML, 주석 포함 PDF, 발췌 노트 복사');$('#save-page').setAttribute('aria-description',t('원본·주석·북마크를 파일로 보관하거나 표시한 글과 메모를 마크다운으로 복사합니다.'));}
+  if(local){$('#save-page').title=t('내보내기 · 주석/북마크와 원문 함께, 주석/북마크만, 원문만, 발췌 노트 복사');$('#save-page').setAttribute('aria-description',t('원문과 주석/북마크를 HTML·PDF 파일로 내보내거나 표시한 글과 메모를 마크다운으로 복사합니다.'));}
   else $('#save-page').removeAttribute('aria-description');
   $('#save-page').disabled=execution?sharingApp:!tab||!!tab.capturing;
   if(local)saveStatus(tab); else if(tab){$('#status-left').textContent=tab.external?t('웹 탐색은 브라우저 탭 · 복사한 글과 저장한 HTML은 여기서 주석 달기'):tab.capturing?t('읽기용 사본을 준비하는 중…'):tab.readable?t('페이지 저장 → 주석 달기 · 추가 설치 없음'):t('앱 문서를 준비하는 중…');if(typeof syncStatusbarVisibility==='function')syncStatusbarVisibility();}
@@ -927,9 +927,9 @@ async function createDocument(snapshot, handle = null, name = null, local = {}) 
 }
 function dataFolderGuide() {
   if(usingIOSAppStorage()){
-    return `<details class="export-guide" data-folder-guide><summary>${t('앱 전용 보관함과 새 기기로 옮기는 방법')}</summary><p>${t('iPhone·iPad에서는 LibreMemo가 앱 내부에 보관함을 자동으로 준비해 문서·주석·북마크·이력·설정을 저장합니다. 설정 → 데이터 폴더 → 관리 → 저장 상태 점검에서 확인하세요.')}</p><p>${t('다른 기기에서 이어 보려면 설정 → 기기 간 동기화에서 서재 전체를 선택하세요. 휴지통에서 남길 문서는 먼저 복원하고, 설정도 옮기려면 앱 설정도 동기화를 켜세요. 문서 하나를 따로 보관하려면 문서를 열고 내보내기 → 원본 포함 보관 파일 (.librememo)을 선택해 파일 앱 등에 저장하세요.')}</p></details>`;
+    return `<details class="export-guide" data-folder-guide><summary>${t('앱 전용 보관함과 새 기기로 옮기는 방법')}</summary><p>${t('iPhone·iPad에서는 LibreMemo가 앱 내부에 보관함을 자동으로 준비해 문서·주석·북마크·이력·설정을 저장합니다. 설정 → 데이터 폴더 → 관리 → 저장 상태 점검에서 확인하세요.')}</p><p>${t('다른 기기에서 이어 보려면 설정 → 기기 간 동기화에서 서재 전체를 선택하세요. 휴지통에서 남길 문서는 먼저 복원하고, 설정도 옮기려면 앱 설정도 동기화를 켜세요. 문서 하나를 따로 보관하려면 문서를 열고 내보내기 → 주석/북마크와 원문을 함께 내보내기를 선택해 파일 앱 등에 저장하세요.')}</p></details>`;
   }
-  return `<details class="export-guide" data-folder-guide><summary>${t('전용 폴더 자동 저장과 새 기기로 옮기는 방법')}</summary><p>${t('처음 실행할 때 Documents(문서)를 선택하면 그 아래에 <strong>입력한 이름의 전용 하위 폴더</strong>를 만듭니다. 예: <code>문서/LibreMemo</code>. 문서 폴더 전체 선택이 제한되면 선택 창에서 하위 폴더를 만든 뒤 기존 저장 폴더 연결로 선택하세요.')}</p><p>${t('연결하면 기존 서재와 앞으로 가져오는 모든 문서·표·슬라이드 원본의 복사본, 주석·북마크·주석 이력·읽기 위치·앱 설정을 자동 보관합니다. 원래 파일을 이동·삭제해도 보관한 문서는 열 수 있습니다. <strong>설정 파일을 따로 저장할 필요가 없습니다.</strong>')}</p><p>${t('폴더 연결 시 브라우저 내부 데이터의 자동 삭제 방지도 함께 요청합니다. 브라우저가 허용하지 않아도 전용 폴더 자동 저장은 계속됩니다.')}</p><p>${t('평소에는 원본 복사본과 주석을 분리해 저장하며 원본에 새 주석을 합치지 않습니다. <strong>다른 사람에게 문서와 주석을 보내려면 상단의 내보내기 → 원본 포함 보관 파일(.librememo)로 저장한 뒤 그 파일을 보내세요.</strong> 원본·현재 주석·북마크·읽던 위치를 함께 담으며, 받는 분은 LibreMemo의 파일 가져오기로 엽니다. 읽기용 HTML 사본은 읽기 화면과 주석을 한 .html 파일에 담고, PDF 원본 문서는 주석 포함 PDF로 다른 PDF 뷰어에도 전달할 수 있습니다. 원본 파일만 보내면 앱에서 추가한 주석은 전달되지 않습니다. 내보내기는 현재 문서만 포함하므로 전체 백업·새 기기 이동에는 전용 폴더 전체를 복사하세요.')}</p><ol><li>${t('새 기기로 옮기기 전에 <strong>폴더 자동 저장 완료</strong> 표시를 확인하고 앱을 닫습니다.')}</li><li>${t('<strong>전용 폴더 전체를 하위 폴더·파일 빠짐없이</strong> 새 기기의 Documents(문서) 폴더로 복사합니다. 일부 HTML만 옮기면 주석·설정이 빠집니다.')}</li><li>${t('새 기기의 LibreMemo에서 <strong>설정 → 데이터 폴더 → 폴더 연결</strong>로 옮긴 폴더를 선택하고 쓰기를 허용하면 모두 자동 복원됩니다.')}</li></ol><p>${t('브라우저가 권한을 회수하거나 폴더를 옮겼다면 다시 연결해야 합니다. 권한·용량·저장 오류는 화면 아래와 설정에 계속 표시하며 변경은 앱에 남겨둡니다. 저장이 끝나기 전에 앱을 강제 종료하지 마세요. 서로 다른 기기의 동시 편집을 실시간 동기화하지는 않습니다.')}</p></details>`;
+  return `<details class="export-guide" data-folder-guide><summary>${t('전용 폴더 자동 저장과 새 기기로 옮기는 방법')}</summary><p>${t('처음 실행할 때 Documents(문서)를 선택하면 그 아래에 <strong>입력한 이름의 전용 하위 폴더</strong>를 만듭니다. 예: <code>문서/LibreMemo</code>. 문서 폴더 전체 선택이 제한되면 선택 창에서 하위 폴더를 만든 뒤 기존 저장 폴더 연결로 선택하세요.')}</p><p>${t('연결하면 기존 서재와 앞으로 가져오는 모든 문서·표·슬라이드 원본의 복사본, 주석·북마크·주석 이력·읽기 위치·앱 설정을 자동 보관합니다. 원래 파일을 이동·삭제해도 보관한 문서는 열 수 있습니다. <strong>설정 파일을 따로 저장할 필요가 없습니다.</strong>')}</p><p>${t('폴더 연결 시 브라우저 내부 데이터의 자동 삭제 방지도 함께 요청합니다. 브라우저가 허용하지 않아도 전용 폴더 자동 저장은 계속됩니다.')}</p><p>${t('평소에는 원본 복사본과 주석을 분리해 저장하며 원본에 새 주석을 합치지 않습니다. <strong>다른 사람에게 문서와 주석/북마크를 보내려면 상단의 내보내기에서 주석/북마크와 원문을 함께 내보내기(HTML 기본, PDF 선택 가능)를 사용하세요.</strong> 동일한 원문 파일을 이미 가지고 있다면 주석/북마크만 내보내기(.html)로 전달하고, 원문 문서를 연 뒤 「주석/북마크 파일 불러오기」로 적용할 수 있습니다. 원문만 내보내기(HTML 기본, PDF 원본은 PDF 선택 가능)도 지원합니다. 원본 파일만 보내면 앱에서 추가한 주석은 전달되지 않습니다. 내보내기는 현재 문서만 포함하므로 전체 백업·새 기기 이동에는 전용 폴더 전체를 복사하세요.')}</p><ol><li>${t('새 기기로 옮기기 전에 <strong>폴더 자동 저장 완료</strong> 표시를 확인하고 앱을 닫습니다.')}</li><li>${t('<strong>전용 폴더 전체를 하위 폴더·파일 빠짐없이</strong> 새 기기의 Documents(문서) 폴더로 복사합니다. 일부 HTML만 옮기면 주석·설정이 빠집니다.')}</li><li>${t('새 기기의 LibreMemo에서 <strong>설정 → 데이터 폴더 → 폴더 연결</strong>로 옮긴 폴더를 선택하고 쓰기를 허용하면 모두 자동 복원됩니다.')}</li></ol><p>${t('브라우저가 권한을 회수하거나 폴더를 옮겼다면 다시 연결해야 합니다. 권한·용량·저장 오류는 화면 아래와 설정에 계속 표시하며 변경은 앱에 남겨둡니다. 저장이 끝나기 전에 앱을 강제 종료하지 마세요. 서로 다른 기기의 동시 편집을 실시간 동기화하지는 않습니다.')}</p></details>`;
 }
 function folderStatusText() {
   const label=isIOSAppStorageHandle(folder)?t('앱 전용 보관함({name})',{name:folder.name}):folder?.name;
@@ -1088,7 +1088,7 @@ function bindFolderConnection(onConnected,root=$('#dialog')) {
   button.onclick=safely(()=>connect());if(create)create.onclick=safely(()=>connect(false,true));if($('#resume-data-folder',root))$('#resume-data-folder',root).onclick=safely(()=>connect(true));
 }
 function iosStorageDialog({onConnected}={}) {
-  modal(`<div class="dialog-heading"><h2>${t('아이폰·아이패드 전용 보관함')}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><p class="dialog-description">${t('아이폰·아이패드에서는 브라우저의 <strong>앱 내부 전용 보관함(OPFS · LibreMemo)</strong>에 문서 원본 복사본·주석·북마크·이력·디자인 테마 설정을 자동 저장합니다.')}</p><p class="dialog-description small">${t('iOS·iPadOS는 외부 폴더 직접 연결(showDirectoryPicker)을 제공하지 않으므로 별도 폴더 선택 창 없이 안전한 내부 전용 폴더를 바로 사용합니다.')}</p><ul class="setup-steps"><li>${t('<strong>다른 기기와 함께 쓰기:</strong> 설정 → <strong>기기 간 동기화</strong>로 PC·안드로이드·아이패드와 서재 및 테마 설정을 암호화해 주고받으세요.')}</li><li>${t('<strong>개별 문서 백업·전달:</strong> 문서를 열고 상단의 <strong>내보내기 → 원본 포함 보관 파일(.librememo)</strong>로 파일 앱이나 공유 시트에 저장하세요.')}</li><li>${t('<strong>주의:</strong> 브라우저의 웹사이트 데이터를 지우면 내부 보관함도 함께 삭제됩니다. 홈 화면 웹앱과 브라우저 탭은 보관함이 각각 독립되어 있습니다.')}</li></ul><p id="folder-connection-status" class="dialog-description" role="status">${esc(folderStatusText())}</p><div class="dialog-actions"><button class="secondary-button" data-dialog-close>${t('닫기')}</button><button id="ios-storage-verify" class="primary-button" type="button">${t('저장 상태 점검')}</button></div>`,dialog=>{
+  modal(`<div class="dialog-heading"><h2>${t('아이폰·아이패드 전용 보관함')}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><p class="dialog-description">${t('아이폰·아이패드에서는 브라우저의 <strong>앱 내부 전용 보관함(OPFS · LibreMemo)</strong>에 문서 원본 복사본·주석·북마크·이력·디자인 테마 설정을 자동 저장합니다.')}</p><p class="dialog-description small">${t('iOS·iPadOS는 외부 폴더 직접 연결(showDirectoryPicker)을 제공하지 않으므로 별도 폴더 선택 창 없이 안전한 내부 전용 폴더를 바로 사용합니다.')}</p><ul class="setup-steps"><li>${t('<strong>다른 기기와 함께 쓰기:</strong> 설정 → <strong>기기 간 동기화</strong>로 PC·안드로이드·아이패드와 서재 및 테마 설정을 암호화해 주고받으세요.')}</li><li>${t('<strong>개별 문서 백업·전달:</strong> 문서를 열고 상단의 <strong>내보내기 → 주석/북마크와 원문을 함께 내보내기</strong>로 파일 앱이나 공유 시트에 저장하세요.')}</li><li>${t('<strong>주의:</strong> 브라우저의 웹사이트 데이터를 지우면 내부 보관함도 함께 삭제됩니다. 홈 화면 웹앱과 브라우저 탭은 보관함이 각각 독립되어 있습니다.')}</li></ul><p id="folder-connection-status" class="dialog-description" role="status">${esc(folderStatusText())}</p><div class="dialog-actions"><button class="secondary-button" data-dialog-close>${t('닫기')}</button><button id="ios-storage-verify" class="primary-button" type="button">${t('저장 상태 점검')}</button></div>`,dialog=>{
     $('#ios-storage-verify',dialog).onclick=safely(async()=>{
       const button=$('#ios-storage-verify',dialog);button.disabled=true;
       try{const handle=await openIOSAppStorage(navigator);await connectDataFolder(handle,onConnected,{resume:!!folder});}
@@ -1530,6 +1530,29 @@ async function exportDocument(tab) {
   if(tab.reader.bookIntegrity?.complete===false)throw Error(tab.reader.bookIntegrity.message);
   const {openDocumentExport}=await import('./document-export.js');
   openDocumentExport(tab,{modal,getDocument,toast});
+}
+function pickAnnotationsFile() {
+  const types=[{description:t('주석/북마크 파일'),accept:{'text/html':['.html','.htm'],'application/zip':['.librememo']}}];
+  if(openPicker())return window.showOpenFilePicker({types}).then(([handle])=>handle.getFile(),error=>{if(['SecurityError','NotSupportedError'].includes(error.name))return inputFile();throw error;});
+  return inputFile();
+  function inputFile(){return new Promise(resolve=>{const input=document.createElement('input');input.type='file';input.accept='.html,.htm,.librememo,text/html';input.onchange=()=>resolve(input.files[0]||null);input.oncancel=()=>resolve(null);input.click();});}
+}
+async function importAnnotationsFile(tab, preselected = null) {
+  if(!tab?.reader)return;
+  if(tab.reader.bookIntegrity?.complete===false)throw Error(tab.reader.bookIntegrity.message);
+  let file=preselected;
+  if(!file){
+    try{file=await pickAnnotationsFile();}catch(error){if(error?.name==='AbortError')return;throw error;}
+  }
+  if(!file)return;
+  const {openAnnotationsImport}=await import('./document-export.js');
+  await openAnnotationsImport(tab,file,{
+    modal,
+    getDocument,
+    checkpointAnnotations,
+    onApplied:()=>{if(active()===tab&&sidebarMode)renderSidebar(sidebarMode);},
+    toast,
+  });
 }
 
 function webContext(){return active()?.type==='browser'?active():tabs.includes(lastWebTab)?lastWebTab:null;}
@@ -2087,7 +2110,7 @@ function toolAction(action,button=null) {
     $('#zoom-fit').onclick=()=>{r.setZoom(1,true);closePopover();};$('#zoom-reset').onclick=()=>{r.setZoom(1);closePopover();};
   },button||r.zoomControl);return;}
   if(action==='more') {
-    const items=[['circle','circle',t('원')],['ellipse','ellipse',t('타원')],['arrow','arrow',t('화살표')],['strike','strike',t('취소선')],['history','history',t('주석 저장 이력')],['migrate','file-transfer',t('새 판으로 주석/북마크 옮기기')],['info','info',t('문서 정보')]];
+    const items=[['circle','circle',t('원')],['ellipse','ellipse',t('타원')],['arrow','arrow',t('화살표')],['strike','strike',t('취소선')],['history','history',t('주석 저장 이력')],['migrate','file-transfer',t('새 판으로 주석/북마크 옮기기')],['import-annotations','upload',t('주석/북마크 파일 불러오기')],['info','info',t('문서 정보')]];
     // Books already expose their three sidebar views. Plain HTML needs only a
     // way to reopen its closed panel, not a second copy of every sidebar tab.
     if((!r.documentSidebarUI?.isConnected && $('#sidebar').hidden)||r.tocStrip||(r.documentSidebarUI?.isConnected&&r.documentSidebarUI.getClientRects?.().length===0))items.unshift(['sidebar','list',t('사이드바 열기')]);
@@ -2101,6 +2124,7 @@ function toolAction(action,button=null) {
   if(action==='connect')return safely(()=>exportDocument(active()))();
   if(action==='history')return safely(()=>annotationHistory(active()))();
   if(action==='migrate')return safely(()=>migrateEdition(active()))();
+  if(action==='import-annotations')return safely(()=>importAnnotationsFile(active()))();
   if(action==='info')return documentInfo(active());
   if(action==='bookmark')return safely(async()=>{const title=await promptText('text',t('읽던 위치'));if(title){r.addBookmark(title);if(reader()===r){if(r.documentSidebarUI?.isConnected&&r.documentSidebarMode==='bookmarks')r.showDocumentSidebarView('bookmarks');else if(sidebarMode==='bookmarks')renderSidebar('bookmarks');}toast(t('북마크를 저장했습니다.'));}})();
   if(action==='clear')return safely(async()=>{if(await confirmDialog(t('주석을 모두 지울까요?'),t('{n}개의 주석을 지웁니다. 실행 취소로 복원할 수 있어요.',{n:r.metadata.annotations.length}),t('모두 지우기')))r.commit([]);})();
@@ -2527,7 +2551,7 @@ async function annotationHistory(tab, selection = {}, valid = () => true) {
 }
 function documentInfo(tab) {
   const m=tab.reader.metadata;
-  modal(`<div class="dialog-heading"><h2>${t('문서 정보')}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><dl class="document-info"><dt>${t('제목')}</dt><dd>${esc(m.title)}</dd><dt>${t('파일')}</dt><dd>${esc(tab.record.name)}</dd><dt>${t('원본')}</dt><dd>${safeWebURL(m.source)?`<a href="${esc(safeWebURL(m.source))}" target="_blank" rel="noopener noreferrer">${esc(m.source)}</a>`:m.source?esc(String(m.source)):t('로컬 문서 파일')}</dd><dt>${t('저장 위치')}</dt><dd>${t('앱 보관함 (원본 파일은 변경하지 않음)')}</dd><dt>${t('주석')}</dt><dd>${t('{n}개',{n:m.annotations.length})}</dd></dl>${m.warnings.length?`<details class="capture-warnings"><summary>${t('보관하지 못한 리소스 {n}개',{n:m.warnings.length})}</summary><ul>${m.warnings.map(w=>`<li${isSecurityWarning(w)?' class="security-warning" role="alert"':''}>${esc(w)}</li>`).join('')}</ul></details>`:''}<p class="dialog-description small">${t('작업은 이 기기의 서재에 자동 저장됩니다. 다른 사람에게 주석을 보내려면 내보내기에서 보관 파일·HTML·PDF 중 알맞은 형식을 선택하세요.')}</p>${annotationExportGuide()}`);
+  modal(`<div class="dialog-heading"><h2>${t('문서 정보')}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><dl class="document-info"><dt>${t('제목')}</dt><dd>${esc(m.title)}</dd><dt>${t('파일')}</dt><dd>${esc(tab.record.name)}</dd><dt>${t('원본')}</dt><dd>${safeWebURL(m.source)?`<a href="${esc(safeWebURL(m.source))}" target="_blank" rel="noopener noreferrer">${esc(m.source)}</a>`:m.source?esc(String(m.source)):t('로컬 문서 파일')}</dd><dt>${t('저장 위치')}</dt><dd>${t('앱 보관함 (원본 파일은 변경하지 않음)')}</dd><dt>${t('주석')}</dt><dd>${t('{n}개',{n:m.annotations.length})}</dd></dl>${m.warnings.length?`<details class="capture-warnings"><summary>${t('보관하지 못한 리소스 {n}개',{n:m.warnings.length})}</summary><ul>${m.warnings.map(w=>`<li${isSecurityWarning(w)?' class="security-warning" role="alert"':''}>${esc(w)}</li>`).join('')}</ul></details>`:''}<p class="dialog-description small">${t('작업은 이 기기의 서재에 자동 저장됩니다. 다른 사람에게 보내려면 내보내기에서 주석/북마크와 원문 함께·주석/북마크만·원문만 중 알맞은 방식을 선택하세요.')}</p>${annotationExportGuide()}`);
 }
 function pickHTMLFile() {
   if(openPicker())return window.showOpenFilePicker({types:importTypes}).then(([handle])=>handle,error=>{if(['SecurityError','NotSupportedError'].includes(error.name))return inputFile();throw error;});
@@ -2638,10 +2662,11 @@ async function emptyLibraryTrash() {
   try{await deleteTrashedDocuments(ids);await finishTrashChange(t('휴지통을 비웠습니다.'));}finally{trashBusy=false;}
 }
 function documentMenu(record) {
-  modal(`<div class="dialog-heading"><h2>${esc(record.title)}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><div class="document-actions"><button class="menu-button" id="menu-open">${icon('file')} ${t('열기')}</button><button class="menu-button" id="menu-export">${icon('download')} ${t('내보내기')}</button><button class="menu-button" id="menu-history">${icon('undo')} ${t('주석 저장 이력')}</button><button class="menu-button" id="menu-migrate">${icon('file')} ${t('새 판으로 주석/북마크 옮기기')}</button><button class="menu-button danger" id="menu-remove">${icon('trash')} ${t('휴지통으로 이동')}</button></div><p class="dialog-description small">${t('내보내기에서 원본 포함 보관 파일·읽기용 HTML·주석 포함 PDF를 선택합니다.')}</p>${annotationExportGuide()}`,()=>{
+  modal(`<div class="dialog-heading"><h2>${esc(record.title)}</h2><button class="icon-button" data-dialog-close aria-label="${t('닫기')}">${icon('close')}</button></div><div class="document-actions"><button class="menu-button" id="menu-open">${icon('file')} ${t('열기')}</button><button class="menu-button" id="menu-export">${icon('download')} ${t('내보내기')}</button><button class="menu-button" id="menu-history">${icon('undo')} ${t('주석 저장 이력')}</button><button class="menu-button" id="menu-migrate">${icon('file')} ${t('새 판으로 주석/북마크 옮기기')}</button><button class="menu-button" id="menu-import-annotations">${icon('upload')} ${t('주석/북마크 파일 불러오기')}</button><button class="menu-button danger" id="menu-remove">${icon('trash')} ${t('휴지통으로 이동')}</button></div><p class="dialog-description small">${t('내보내기에서 주석/북마크와 원문 함께·주석/북마크만·원문만 내보내기를 선택합니다. HTML이 기본이며 PDF 원본 문서는 PDF도 선택할 수 있습니다.')}</p>${annotationExportGuide()}`,()=>{
     $('#menu-open').onclick=safely(async()=>{$('#dialog').close();await openRecord(record);});$('#menu-export').onclick=safely(async()=>{$('#dialog').close();const tab=await openRecord(record);await exportDocument(tab);});
     $('#menu-history').onclick=safely(async()=>{$('#dialog').close();await annotationHistory(await openRecord(record));});
     $('#menu-migrate').onclick=safely(async()=>{$('#dialog').close();await migrateEdition(await openRecord(record));});
+    $('#menu-import-annotations').onclick=safely(async()=>{let file;try{file=await pickAnnotationsFile();}catch(error){if(error?.name==='AbortError')return;throw error;}if(!file)return;$('#dialog').close();const tab=await openRecord(record);await importAnnotationsFile(tab,file);});
     $('#menu-remove').onclick=safely(()=>moveLibraryDocumentToTrash(record));
   });
   const actions=$('#dialog .document-actions'),starred=!!record.starredAt;

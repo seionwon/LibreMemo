@@ -59,8 +59,11 @@ export async function serializeBookSource(source, metadata) {
   }
   const boundary = encoder.encode(head).length;
   parts.push(source.slice(offset, boundary));
-  const doc = new DOMParser().parseFromString('<html><head></head><body></body></html>', 'text/html');
-  parts.push(metadataElement(doc, metadata).outerHTML, source.slice(boundary));
+  if (metadata) {
+    const doc = new DOMParser().parseFromString('<html><head></head><body></body></html>', 'text/html');
+    parts.push(metadataElement(doc, metadata).outerHTML);
+  }
+  parts.push(source.slice(boundary));
   return new Blob(parts, {type:'text/html;charset=utf-8'});
 }
 export function cleanAnnotations(doc) {
@@ -363,6 +366,26 @@ export function serializeHTML(doc, metadata) {
     const holder=doc.createElement('div');holder.innerHTML=videoNotesHTML(metadata);clone.querySelector('body').append(holder.firstElementChild);
   }
   return '<!doctype html>\n' + clone.outerHTML;
+}
+export function serializeCleanHTML(doc) {
+  const book = inspectBookDocument(doc);
+  if (book && !book.complete) throw new Error(BOOK_DATA_MISSING);
+  const cleanDoc = new DOMParser().parseFromString('<html><head></head><body></body></html>', 'text/html');
+  cleanDoc.replaceChild(cleanDoc.importNode(doc.documentElement, true), cleanDoc.documentElement);
+  const root = cleanDoc.documentElement;
+  root.removeAttribute('data-htmlmemo-paged');
+  root.removeAttribute('data-htmlmemo-picking');
+  root.removeAttribute('data-htmlmemo-moving');
+  root.removeAttribute('data-htmlmemo-text-marking');
+  cleanDoc.getElementById('htmlmemo-page-top')?.remove();
+  cleanDoc.getElementById('htmlmemo-page-bottom')?.remove();
+  cleanDoc.getElementById('htmlmemo-editor-style')?.remove();
+  cleanDoc.querySelectorAll('[data-htmlmemo-preview], [data-htmlmemo-selected], [data-htmlmemo-hit]').forEach(element => element.remove());
+  cleanDoc.querySelectorAll('[data-htmlmemo-drag-source]').forEach(node => node.removeAttribute('data-htmlmemo-drag-source'));
+  clearReaderArtifacts(root);
+  cleanAnnotations(cleanDoc);
+  cleanDoc.querySelectorAll('[data-htmlmemo-anchor]').forEach(node => node.removeAttribute('data-htmlmemo-anchor'));
+  return '<!doctype html>\n' + root.outerHTML;
 }
 function textWalker(doc,root) {
   const hasSvg = root?.localName === 'svg' || !!root?.querySelector?.('svg');

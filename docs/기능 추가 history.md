@@ -6971,3 +6971,25 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **로컬 검증:** `npm run build`(`1.9.93`), `npm run check`(270개 JS/JSON), 단위 검사 **1,066개 전체 통과**(공통 도구줄·원본 상단바 `+`/`A`/`−` 표시, 중복 초기화, `textIndex` 유지, 내보내기 복원, i18n/도움말 구조 검사 포함), `git diff --check`를 통과했습니다. 신뢰된 별도 Chrome(`codememo-browser`, `1280×720`)에서 일반 HTML과 자체 상단바 HTML(`source-toolbar.html`) 모두 버튼 표시 `["+", "A", "−"]`, 글자 크기 확대·복원·축소 동작(`16px → 17.6px → 16px → 14.546px → 16px`), 오류 0건 및 화면 캡처를 확인했습니다.
 - **게시:** `tests/browser.integration.mjs`에 공통 도구줄과 자체 상단바의 `+`·`A`·`−` 표시 확인을 추가했으며, 1.9.93 GitHub Actions·Pages 게시 및 공개 검증 결과를 같은 항목에 보충합니다.
 - **최종 게시·온라인 확인 (2026-11-29 14:16:15 +09:00):** `108de764ae5874d5d358f5b2fa045d68a628270d`의 [Actions 46227161513](https://github.com/seionwon/LibreMemo/actions/runs/46227161513) `build`·`deploy`·`verify`가 모두 성공해 [LibreMemo 1.9.93](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome **94개 통과·실패 0개·생략 0개**(공통 도구줄과 원본 상단바의 `+`·`A`·`−` 표시 및 동일 스타일·배치 비교 포함), 문법/JSON 251개·빌드 통과를 확인했습니다. 공개 핵심 파일(`index.html`, `styles.css`, `manifest.webmanifest`, `src/version.js` `APP_VERSION = "1.9.93"`, `src/reader.js`, `src/document.js`, `src/ui-fonts-panel.js`, `src/locales/en/shell.js`, `src/help-content.js`, `src/help-content.en.js`)이 모두 HTTP 200으로 로컬 `dist/`와 바이트 단위로 일치하고, 서비스 워커(`sw.js`, `VERSION = "1.9.93"`, `CACHE = 'htmlmemo-dd5be367'`)도 정상 제공됨을 확인했습니다.
+
+<a id="hist-20261129-002"></a>
+### 2026-11-29 17:07:00 +09:00 — 문서 내보내기 3가지 방식 개편 및 주석/북마크 파일 불러오기 추가 (1.9.94)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-002 |
+| 변경 종류 | 문서 내보내기·불러오기(`public/src/document-export.js`, `public/src/document.js`, `public/src/reader.js`, `public/src/local-files.js`, `public/src/app.js`, `public/src/utils.js`, `public/design.tailwind.css`) · 안내/도움말/다국어(`public/index.html`, `public/src/data-folder.js`, `public/src/pdf-export-plan.js`, `public/src/help-content*.js`, `public/src/locales/en/*.js`) · 단위·브라우저 테스트 |
+| 상태 | 1.9.94 구현 및 로컬 검증 완료 · GitHub Actions/Pages 게시 대기 중 |
+
+- **변경 목적:** 기존 내보내기 창(원본 포함 보관 파일·읽기용 HTML 사본·주석 포함 PDF)을 사용자가 직관적으로 선택할 수 있는 3가지 방식과 「주석/북마크 파일 불러오기」 흐름으로 개편하고, 모든 관련 UI 문구에서 용어를 **주석/북마크**로 통일했습니다.
+- **문서 내보내기 3가지 방식(상단 내보내기 버튼):**
+  1. **주석/북마크와 원문을 함께 내보내기** (기본 선택 · **HTML 기본**, PDF 원본 문서는 **PDF 선택 가능**): HTML은 원문과 현재 주석·북마크·목차 수정을 한 `.html` 파일로 저장해 브라우저에서 바로 열거나 LibreMemo의 파일 가져오기로 이어서 편집합니다(PDF의 경우 오프라인 PDF 변환기를 함께 포함). PDF 형식은 원본 PDF에 표준 PDF 주석과 유니코드 북마크를 넣어 다른 PDF 뷰어에서도 볼 수 있게 저장합니다.
+  2. **주석/북마크만 내보내기** (**HTML 전용** · *동일한 원문 파일을 이미 가지고 있어야 함*): 원문 바이트를 빼고 주석·북마크·수정한 목차와 원문 식별 정보(`sourceIdentity` / `readingIdentity`)만 가벼운 `.html` 파일(`<!--LibreMemo-Annotations:1-->`)로 저장합니다. 스크립트 없는 CSP 아래 브라우저에서 주석·북마크 목록을 직접 읽어 볼 수도 있습니다. 이 파일을 일반 「파일 가져오기」에 넣으면 새 문서로 잘못 등록하지 않고 「주석/북마크 파일 불러오기」 안내 오류를 표시합니다.
+  3. **원문만 내보내기** (**HTML 기본**, PDF 원본 문서는 **PDF 선택 가능**): 모든 주석·북마크·LibreMemo 메타데이터와 편집 표식을 제거한 깨끗한 원문만 저장합니다. HTML은 일반 문서(`serializeCleanHTML` 또는 주석 없는 원본 바이트)·책 HTML(`serializeBookSource(source, null)`)·PDF 원문 HTML(`pdfSourceOnlyHTML`)을 각각 지원하며, PDF 형식은 원본 PDF 바이트를 그대로 저장합니다.
+- **주석/북마크 파일 불러오기 진입 위치와 동작:**
+  - 열린 문서의 플로팅 툴바 **⋯(문서 도구)** 팝오버와 내 서재 문서 **⋯ 메뉴** 모두에서 **「새 판으로 주석/북마크 옮기기」 바로 다음**에 **「주석/북마크 파일 불러오기」** 버튼을 추가했습니다.
+  - 「주석/북마크만 내보내기」 `.html`뿐 아니라 주석이 포함된 전체 `.html`과 기존 `.librememo` 보관 파일에서도 주석/북마크를 불러올 수 있습니다.
+  - 문서 형식(PDF↔HTML) 불일치는 적용 전에 차단하고, 원문 파일 일치 여부(`동일한 원문` / `원문 다를 수 있음` / `확인 불가`)를 표시합니다.
+  - **기존 주석/북마크와 합치기**(기본 · 동일 내용 중복 제외, ID 충돌 자동 해소)와 **불러온 주석/북마크로 덮어쓰기**를 선택할 수 있으며, 적용 전·후 상태를 `주석 저장 이력`에 기록하고 실행 취소(`Ctrl/⌘+Z`)도 유지합니다.
+- **호환성:** 기존 `.librememo` 파일은 내 서재 → 파일 가져오기와 주석/북마크 파일 불러오기에서 계속 지원합니다.
+- **로컬 검증:** `npm run build`(`1.9.94`), `npm run check`(271개 JS/JSON), 단위 검사 **1,073개 전체 통과**(새 `tests/document-export.test.mjs` 7개·`tests/annotation-excerpts.test.mjs`·`tests/i18n.test.mjs`·`tests/distribution.test.mjs`·`tests/reader-focus.test.mjs` 등 포함), `git diff --check`를 통과했습니다. 로컬 `codememo-browser`는 `dist/` 초기 화면 진입(HTTP 200, 콘솔 오류 0건, 영문 안내 문구 반영)을 확인했으나 새 프로필의 필수 저장 폴더 연결 모달(임의 JS 실행 불가)로 인해 문서 열린 상태의 전체 Chrome 시나리오는 GitHub Actions `verify`에서 검증합니다.
