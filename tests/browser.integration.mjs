@@ -718,7 +718,7 @@ test('real Chrome: toolbar mode groups remove semantic duplicates and keep area,
       await page.waitFor('document.querySelectorAll("[data-tool-mode]").length===2');
       assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-tool-mode]")].map(b=>b.dataset.toolMode)'),['highlight','area']);
       await writeFile(join(root,`test-results/toolbar-modes-choice-${width}.png`),await page.screenshot());await page.click('[data-popover-close]');
-      await page.click('[data-action=more]');assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-more]")].map(b=>b.dataset.more)'),['circle','ellipse','arrow','strike','history','migrate','info']);
+      await page.click('[data-action=more]');assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-more]")].map(b=>b.dataset.more)'),['circle','ellipse','arrow','strike','history','migrate','import-annotations','info']);
       assert.equal(await page.evaluate('document.querySelector("[data-more=history] svg").innerHTML===document.querySelector("[data-action=undo] svg").innerHTML'),false);
       await writeFile(join(root,`test-results/toolbar-modes-more-${width}.png`),await page.screenshot());await page.click('[data-popover-close]');
       assert.equal((await saved()).length,0,'choosing modes alone does not create annotations');
@@ -2467,7 +2467,7 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
       assert.equal(compact.height,25);assert.deepEqual(compact.buttons,[24,24,24,24,24]);assert.equal(compact.topGap,0);assert.equal(compact.sidebarPadding,'0px');assert.equal(compact.rowPadding,'0px');
       assert.equal(await page.evaluate(`(()=>{const buttons=[...${doc}.querySelectorAll('[data-htmlmemo-doc-sidebar-ui] [data-sidebar-view]')];return buttons.every(button=>button.title&&button.querySelector('svg')&&/^\\d*$/.test(button.textContent))&&Math.max(...buttons.map(button=>button.getBoundingClientRect().top))-Math.min(...buttons.map(button=>button.getBoundingClientRect().top))<1;})()`),true);
       await page.click('[data-action=more]');
-      assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-more]")].map(b=>b.dataset.more)'),['circle','ellipse','arrow','strike','history','migrate','info']);
+      assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-more]")].map(b=>b.dataset.more)'),['circle','ellipse','arrow','strike','history','migrate','import-annotations','info']);
       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/sidebar-views-tools-native-${width}.png`),await page.screenshot());
       await page.click('[data-popover-close]');await page.click('#settings-button');
       const topLabels=await page.evaluate('[...document.querySelectorAll(".settings-app-actions button")].map(b=>b.textContent.trim())');

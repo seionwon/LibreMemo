@@ -69,6 +69,7 @@ test('real Chrome: Pages-only screenshot clipboard, iframe paste, pen alignment,
     await page.click('#toolbar [data-action=select]');await page.click('[data-sidebar-view=bookmarks]');await page.click('#add-bookmark');await page.evaluate('document.querySelector("#note-text").value="스크린샷 검토 위치"');await page.click('.note-form button[value=save]');await saved(page,name,'window.__mediaRecord.metadata.bookmarks.length===1');
     const notesOnly=await exportDocument(page,'annotations-only');
     const html=await exportDocument(page,'html');
+    const pastedBytes=Buffer.from(await page.evaluate(`(async()=>{const b=new Uint8Array(await window.__mediaRecord.originalFile.arrayBuffer());let s='';for(let i=0;i<b.length;i+=16384)s+=String.fromCharCode(...b.subarray(i,i+16384));return btoa(s);})()`),'base64');
     // A real keyboard paste in the iframe must reach the app and the ordinary
     // duplicate choice, without overwriting annotations on the current image.
     await page.evaluate(`${doc}.body.tabIndex=-1;${doc}.body.focus()`);
@@ -76,7 +77,7 @@ test('real Chrome: Pages-only screenshot clipboard, iframe paste, pen alignment,
     await page.waitFor('document.querySelector("dialog[open] [data-duplicate-import]")');await page.click('[data-duplicate-import] [value=cancel]');
     receiver=await launchChrome();await receiver.page.navigate(env.url);
     await chooseFile(receiver.page,html,'screenshot-shared.html');await saved(receiver.page,'screenshot-shared.html','window.__mediaRecord.metadata.annotations.length===2&&window.__mediaRecord.metadata.bookmarks.length===1');assert.equal(await receiver.page.evaluate(geometry+'.length'),2);
-    await chooseFile(receiver.page,bytes,'same-original.png');await saved(receiver.page,'same-original.png');
+    await chooseFile(receiver.page,pastedBytes,'same-original.png');await saved(receiver.page,'same-original.png');
     await receiver.page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory(),h=await root.getFileHandle('screenshot-notes.html',{create:true}),w=await h.createWritable();await w.write(Uint8Array.from(atob(${JSON.stringify(notesOnly.toString('base64'))}),c=>c.charCodeAt(0)));await w.close();window.showOpenFilePicker=async()=>[h];})()`);
     await receiver.page.waitFor('!document.querySelector("#toolbar").hidden',30000);await receiver.page.click('#toolbar [data-action=more]');await receiver.page.click('[data-more="import-annotations"]');await receiver.page.waitFor('!!document.querySelector("#dialog[open] [data-annotations-import]")');assert.equal(await receiver.page.evaluate('document.querySelector("[data-import-match]").dataset.importMatch'),'exact');await receiver.page.click('[data-import-apply]');await receiver.page.waitFor('!document.querySelector("#dialog").open',30000);await saved(receiver.page,'same-original.png','window.__mediaRecord.metadata.annotations.length===2&&window.__mediaRecord.metadata.bookmarks.length===1');assert.equal(await receiver.page.evaluate(geometry+'.length'),2);
     await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:2,mobile:true});
