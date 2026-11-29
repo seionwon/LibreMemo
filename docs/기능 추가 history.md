@@ -7045,7 +7045,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-005 |
 | 변경 종류 | 기본 팔레트·기본 색상·레거시 1회 마이그레이션(`public/src/preferences.js`, `public/src/app.js`, `public/design.tailwind.css`, `public/styles.css`, `public/src/locales/en/*.js`) · 단위·브라우저 테스트 |
-| 상태 | 로컬 검증 완료 · 1.9.97 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+| 상태 | 1.9.97 GitHub Pages 게시 완료 · 공개 Chrome 검사 92개 통과 |
 
 - **기본 팔레트 1번 프리셋 및 도구별 기본 색상 확정:**
   - `PRESET_PALETTES[0]`(`preset-7`, `교재,논문 마킹`)의 두 번째 색을 `#fde047`에서 사용자가 선택한 **7. 진한 개나리(`#ffbf00`)**로 교체해 `['#dc2626', '#ffbf00', '#86efac', '#7dd3fc', '#c4b5fd', '#fda4af', '#2563eb', '#1e293b']` 순서로 확정했습니다.
@@ -7055,3 +7055,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `preset-7`의 예전 기본 펜 색(`#edcf67`, `#fde047`) → **`#dc2626`**, 예전 기본/임시 테스트 형광펜 색 → **`#ffbf00`**로 1회 전환하고 연결 폴더 설정에도 자동 저장합니다.
   - 사용자가 직접 고른 다른 색(예: 파란색 `#2563eb`)이나 다른 팔레트 프리셋(`preset-2` 등), 그리고 마이그레이션 이후 사용자가 직접 변경한 색상은 절대 덮어쓰지 않습니다.
 - **로컬 검증:** `npm run build`(`1.9.97`), `npm run check`(271개 JS/JSON), 단위 검사 **1,075개 전체 통과**(1번 프리셋 `#dc2626`/`#ffbf00`·도구별 기본색·1회 마이그레이션·커스텀 색상 보존·동기화 색 이름 비교 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`, `tests/browser-annotation-review.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.
+- **최종 게시·온라인 확인 (2026-11-29 19:09:24 +09:00):** 커밋 `0782eb459d80883389188c687bdc300a1e6f3048`의 [Actions 46249672685](https://github.com/seionwon/LibreMemo/actions/runs/46249672685)에서 `build`(1분 41초)·`deploy`(12초)·`verify`(12분 36초)가 모두 성공해 [LibreMemo 1.9.97](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(1번 프리셋 `preset-7` 스와치 순서 `#dc2626`→`#ffbf00`→… 확인, 초기 펜·밑줄·도형 기본 색상 `#dc2626`·형광펜 기본 색상 `#ffbf00` 요약 및 HEX 확인, `#ffbf00` 형광펜 색 이름 필터링 확인, 임시 후보 UI 제거 확인 포함)와 라이브 화면 캡처를 확인했습니다. 공개 핵심 파일 8종(`index.html`, `styles.css`, `manifest.webmanifest`, `src/version.js` `APP_VERSION = "1.9.97"`, `src/preferences.js`, `src/app.js`, `src/locales/en/app.js`, `src/locales/en/data.js`)이 모두 HTTP 200으로 로컬 `dist/`와 바이트 단위로 일치하며, 서비스 워커(`sw.js`, `VERSION = "1.9.97"`, `CACHE = 'htmlmemo-222f2bdf'`)도 정상 제공됨을 확인했습니다.
