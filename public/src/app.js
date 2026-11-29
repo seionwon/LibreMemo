@@ -3,6 +3,7 @@ import { parseHTML, SCRIPT_CSP, serializeBookSource, textIndex } from './documen
 import { bookmarkTextLocation } from './bookmark-location.js';
 import { SaveQueue, AnnotationCheckpoints, ANNOTATION_LABELS } from './model.js';
 import { Reader } from './reader.js';
+import { closeImageLightbox } from './image-lightbox.js';
 import { preparePDF, isPDFDocument } from './pdf-document.js';
 import {prepareOffice} from './office-import.js';
 import {OFFICE_MIMES,OFFICE_FORMATS} from './office-formats.js';
@@ -1717,7 +1718,7 @@ function updateToolbarState() {
     palette.setAttribute('aria-label',palette.title);
   }
 }
-function closePopover() {popoverName='';$('#tool-popover').cancelPaletteDrag?.();$('#tool-popover').hidden=true;$('#tool-popover').onkeydown=null;$$('.tool-has-modes',$('#toolbar')).forEach(button=>button.setAttribute('aria-expanded','false'));}
+function closePopover() {if(typeof closeImageLightbox==='function')closeImageLightbox();popoverName='';$('#tool-popover').cancelPaletteDrag?.();$('#tool-popover').hidden=true;$('#tool-popover').onkeydown=null;$$('.tool-has-modes',$('#toolbar')).forEach(button=>button.setAttribute('aria-expanded','false'));}
 function positionPopover() {
   const pop=$('#tool-popover');
   if(pop.classList.contains('palette-popover')&&pop.palettePosition){placePalettePopover(pop,pop.palettePosition);return;}

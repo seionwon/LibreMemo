@@ -15,6 +15,7 @@ import { textLook, textLines, validTextStyle } from './text-style.js';
 import { DEFAULT_READING_LAYOUT, ReadingPager, normalizeReadingLayout, pageNumbers, readingLayoutCss, PAGE_BOTTOM, PAGE_TOP } from './reading-layout.js';
 import { normalizeSettings, presetFit, SETTING_LABELS } from './viewer-presets.js';
 import { closeReadingLayoutPanel, closeEbookNote, openEbookNote, ebookNoteTarget, syncAutoScrollBar, toggleReadingLayoutPanel } from './reading-layout-panel.js';
+import { zoomableFigureAt, openImageLightbox, closeImageLightbox } from './image-lightbox.js';
 import { LAYER_ID, LOCAL_CSP, BOOK_FORMATS, formatBookVolumeSummary, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, serializeCleanHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -183,7 +184,7 @@ export class Reader {
     });
   }
   baseEditorStyle() {
-    return 'article[data-office-slides]>.office-slide>h2,article[data-office-pages]>.office-page>h2{display:none!important}html[data-librememo-drawing] #librememo-annotation-layer,html[data-librememo-drawing] #librememo-annotation-layer *{pointer-events:none!important}html[data-librememo-picking] [data-librememo-mark],html[data-librememo-picking] [data-librememo-mark] *{cursor:pointer!important}html[data-librememo-picking] [data-librememo-hit]{pointer-events:stroke!important;cursor:pointer!important}html[data-librememo-picking="select"] #librememo-annotation-layer,html[data-librememo-picking="select"] [data-librememo-id],html[data-librememo-picking="select"] [data-librememo-hit]{touch-action:none!important}[data-librememo-preview],[data-librememo-preview] *{pointer-events:none!important}[data-librememo-drag-source]{opacity:.25!important;pointer-events:none!important}html[data-librememo-moving],html[data-librememo-moving][data-librememo-picking] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}' + this.layoutEditorStyle() + this.textMarkingStyle() + this.readerUIScaleStyle();
+    return 'article[data-office-slides]>.office-slide>h2,article[data-office-pages]>.office-page>h2{display:none!important}html[data-librememo-drawing] #librememo-annotation-layer,html[data-librememo-drawing] #librememo-annotation-layer *{pointer-events:none!important}html[data-librememo-picking] [data-librememo-mark],html[data-librememo-picking] [data-librememo-mark] *{cursor:pointer!important}html[data-librememo-picking] [data-librememo-hit]{pointer-events:stroke!important;cursor:pointer!important}html[data-librememo-picking="select"] #librememo-annotation-layer,html[data-librememo-picking="select"] [data-librememo-id],html[data-librememo-picking="select"] [data-librememo-hit]{touch-action:none!important}html[data-librememo-picking="select"] :is(figure img,figure svg,article[data-librememo-image]>img,#reader-content img,#reader-content svg):not([data-pdf-raster]):not([data-librememo-ui]){cursor:zoom-in}html[data-librememo-picking="select"] :is(a[href],button,.katex,.MathJax,mjx-container,[data-librememo-ui],[data-pdf-page]) :is(img,svg){cursor:inherit}[data-librememo-preview],[data-librememo-preview] *{pointer-events:none!important}[data-librememo-drag-source]{opacity:.25!important;pointer-events:none!important}html[data-librememo-moving],html[data-librememo-moving][data-librememo-picking] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}' + this.layoutEditorStyle() + this.textMarkingStyle() + this.readerUIScaleStyle();
   }
   readerUIScaleStyle(){
     return `[data-librememo-doc-topbar]{zoom:var(--librememo-reader-ui-scale,1);width:var(--librememo-reader-ui-width,100%)!important;translate:var(--librememo-reader-ui-left,0px) 0px;overflow-x:auto!important;scrollbar-width:none;white-space:nowrap}
@@ -514,6 +515,16 @@ export class Reader {
       if (this.tocResizeJustEnded || this.isTocResizerNode(target)) { this.tocResizeJustEnded = false; event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.(); return; }
       const annotationId = this.annotationIdAt(target);
       if (annotationId && this.tool === 'select') { event.preventDefault(); event.stopPropagation(); this.selectedId = annotationId; this.callbacks.onSelect?.(this.selectedId); return; }
+      if (this.tool === 'select' && !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !String(this.doc.getSelection?.() || '').trim()) {
+        const figure = zoomableFigureAt(target);
+        if (figure) {
+          event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation?.();
+          openImageLightbox(figure, { ownerDoc: this.host?.ownerDocument || this.doc });
+          return;
+        }
+      }
       if (this.tocStrip) {
         const btn = target?.closest?.('button,[role="button"]');
         if (btn && !this.tocResize?.sidebar?.contains?.(btn)) {
@@ -4781,7 +4792,7 @@ export class Reader {
     this.documentSidebarUI?.cancelOutlineRename?.();this.cancelDrawingGesture();this.touchScroll=null;this.touchErase=null;
     this.searchGeneration=(this.searchGeneration||0)+1;this.searchIndexCache?.dispose();
     this.cancelBookSearchJump?.();this.documentBookSearchObserver?.disconnect();if(this.documentBookSearchResults)this.clearDocumentBookSearchHighlight();
-    closeReadingLayoutPanel(this);closeEbookNote(this);this.pager?.clear();this.autoScrollBar?.remove();this.autoScrollBar=null;
+    closeImageLightbox();closeReadingLayoutPanel(this);closeEbookNote(this);this.pager?.clear();this.autoScrollBar?.remove();this.autoScrollBar=null;
     this.stopMiddleScroll();this.readAloud?.dispose();this.readAloud=null;this.stopSpeech(); this.disposed=true;this.cancelOpeningWait?.();this.cancelAnnotationJump?.();this.cancelFrameOpen?.();this.runtime?.dispose(); clearTimeout(this.positionTimer);clearTimeout(this.dynamicTimer);clearTimeout(this.sourceFontTimer);clearTimeout(this.documentSidebarUI?.sidebarSearchTimer);this.dynamicObserver?.disconnect();this.fontObserver?.disconnect();if(this.fontFrame)this.doc.defaultView?.cancelAnimationFrame(this.fontFrame); this.resizeObserver?.disconnect(); this.hostObserver?.disconnect(); this.frame.srcdoc=''; if(this.documentURL){URL.revokeObjectURL(this.documentURL);this.documentURL=null;} this.host.remove();
   }
 }

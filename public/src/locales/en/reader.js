@@ -373,6 +373,8 @@ export const READER={
   "총 {parts}부 {chapters}장":"Total {parts} parts · {chapters} chapters",
   "총 {chapters}장 {sections}절":"Total {chapters} chapters · {sections} sections",
   "총 {chapters}장":"Total {chapters} chapters",
+  "그림 확대 보기":"Zoomable figure view",
+  "휠·핀치로 확대/축소 · 다시 누르면 닫기":"Scroll or pinch to zoom · Click or tap to close",
   '이동#view-tab': 'Go to',
   '계속#auto-scroll': 'Resume',
   '북마크#action': 'Bookmark',

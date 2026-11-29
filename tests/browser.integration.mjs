@@ -3486,3 +3486,102 @@ test('real Chrome: Pages-only quiz radio, checkbox and short-answer controls kee
     assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('real Chrome: Pages-only zoomable images and SVG diagrams open on click/tap, zoom via wheel and pinch, pan, and close on click/tap',{timeout:90000},async()=>{
+  await prepareAssets();
+  const server=createServer();let chrome;
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    chrome=await launchChrome();
+    const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    const raster='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#eef2ff"/><circle cx="320" cy="180" r="110" fill="#2563eb"/><text x="320" y="190" text-anchor="middle" font-size="36" fill="#fff">FIGURE</text></svg>').toString('base64');
+    const tinyIcon='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="7" fill="#64748b"/></svg>').toString('base64');
+    const docHTML=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>그림 확대 검증</title><style>body{font:16px/1.6 sans-serif;padding:24px;background:#fff;color:#111827}figure.ms-figure{--figure-accent:#2563eb;--figure-paper:#f8fafc;--figure-line:#cbd5e1;margin:20px 0}#photo{display:block;width:420px;height:236px}#diagram{display:block;width:440px;height:200px}</style></head><body><main><article id="reader-content"><h1>그림 확대 테스트</h1><figure id="fig-photo"><img id="photo" src="${raster}" alt="샘플 사진"><figcaption>확대 가능한 사진 그림</figcaption></figure><figure class="ms-figure" id="fig-svg"><svg id="diagram" viewBox="0 0 440 200"><rect x="4" y="4" width="432" height="192" rx="12" fill="var(--figure-paper)" stroke="var(--figure-line)" stroke-width="2"></rect><rect x="40" y="60" width="140" height="80" rx="8" fill="var(--figure-accent)"></rect><text x="110" y="106" text-anchor="middle" fill="#fff" font-size="18">입력</text><line x1="180" y1="100" x2="260" y2="100" stroke="currentColor" stroke-width="3"></line><rect x="260" y="60" width="140" height="80" rx="8" fill="var(--figure-paper)" stroke="var(--figure-accent)" stroke-width="2"></rect><text x="330" y="106" text-anchor="middle" fill="currentColor" font-size="18">출력</text></svg><figcaption>벡터 도표 그림</figcaption></figure><p><img id="tiny-icon" src="${tinyIcon}" width="16" height="16" alt="작은 아이콘"> <a id="img-link" href="#reader-content"><img id="linked-img" src="${raster}" width="120" height="68" alt="링크 그림"></a></p><span class="katex"><svg id="katex-svg" viewBox="0 0 80 80" width="80" height="80"><path d="M10 40 H70" stroke="currentColor" stroke-width="4"></path></svg></span></article></main></body></html>`;
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await page.navigate(url);
+    await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+    await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const parsed=parseHTML(${JSON.stringify(docHTML)},{title:'그림 확대 검증'});await putDocumentRevision({id:'zoomable-figure-fixture',title:'그림 확대 검증',name:'figures.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
+    await page.navigate(url);
+    await page.waitFor('!!document.querySelector("[data-open=zoomable-figure-fixture]")');
+    await page.click('[data-open=zoomable-figure-fixture]');
+    const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")',doc=frame+'.contentDocument';
+    await page.waitFor(`${doc}?.querySelector('#photo')?.complete&&${doc}.querySelector('#photo').naturalWidth>0&&!${frame}.hasAttribute('aria-hidden')`);
+
+    // 1. Tiny icon, linked image, and KaTeX SVG do NOT open lightbox.
+    for(const sel of ['#tiny-icon','#linked-img','#katex-svg']){
+      await clickDocumentControl(page,sel);
+      assert.equal(await page.evaluate('!!document.querySelector("[data-image-lightbox]")'),false,`${sel} must not open lightbox`);
+    }
+
+    // 2. Non-select tool (pen) does NOT open lightbox so drawing on images keeps working.
+    await page.click('#toolbar [data-action=pen]');
+    await clickDocumentControl(page,'#photo');
+    assert.equal(await page.evaluate('!!document.querySelector("[data-image-lightbox]")'),false);
+    await page.click('#toolbar [data-action=select]');
+
+    // 3. Clicking zoomable image opens lightbox; wheel zooms in & out; drag pans without closing; click closes.
+    await clickDocumentControl(page,'#photo');
+    await page.waitFor('!!document.querySelector("[data-image-lightbox]")');
+    assert.equal(await page.evaluate('document.querySelector("[data-lightbox-zoom]").textContent'),'100%');
+    assert.equal(await page.evaluate('document.querySelector("[data-lightbox-caption]").textContent'),'확대 가능한 사진 그림');
+
+    await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:450,deltaX:0,deltaY:-240});
+    await page.waitFor('Number(document.querySelector("[data-image-lightbox]").dataset.scale)>1.4');
+    const zoomedIn=await page.evaluate('Number(document.querySelector("[data-image-lightbox]").dataset.scale)');
+    assert.ok(zoomedIn>1.4);
+
+    // Drag to pan while zoomed in: must move surface and NOT close lightbox.
+    await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:640,y:450,button:'left',clickCount:1});
+    await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:710,y:490,button:'left',buttons:1});
+    await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:710,y:490,button:'left',clickCount:1});
+    assert.equal(await page.evaluate('!!document.querySelector("[data-image-lightbox]")'),true,'panning drag must not close lightbox');
+
+    // Wheel scroll down zooms back out below 100%.
+    await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:450,deltaX:0,deltaY:480});
+    await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:450,deltaX:0,deltaY:240});
+    await page.waitFor('Number(document.querySelector("[data-image-lightbox]").dataset.scale)<1');
+
+    // Clicking again closes zoom mode cleanly.
+    await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:640,y:450,button:'left',clickCount:1});
+    await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:450,button:'left',clickCount:1});
+    await page.waitFor('!document.querySelector("[data-image-lightbox]")');
+
+    // 4. Clicking inline SVG diagram opens themed vector lightbox and preserves CSS custom properties.
+    await clickDocumentControl(page,'#diagram');
+    await page.waitFor('!!document.querySelector("[data-image-lightbox] svg")');
+    const svgInfo=await page.evaluate(`(()=>{const box=document.querySelector('[data-image-lightbox]'),s=box.querySelector('[data-lightbox-surface]');return {caption:box.querySelector('[data-lightbox-caption]')?.textContent,accent:s.style.getPropertyValue('--figure-accent').trim(),hasSvg:!!box.querySelector('svg rect')};})()`);
+    assert.deepEqual(svgInfo,{caption:'벡터 도표 그림',accent:'#2563eb',hasSvg:true});
+    await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:450,deltaX:0,deltaY:-180});
+    await page.waitFor('Number(document.querySelector("[data-image-lightbox]").dataset.scale)>1.3');
+    await mkdir(join(root,'test-results'),{recursive:true});
+    await writeFile(join(root,'test-results/sidebar-views-image-lightbox.png'),await page.screenshot());
+    await page.send('Input.dispatchMouseEvent',{type:'mousePressed',x:200,y:200,button:'left',clickCount:1});
+    await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:200,y:200,button:'left',clickCount:1});
+    await page.waitFor('!document.querySelector("[data-image-lightbox]")');
+
+    // 5. Mobile touch: tap opens, two-finger pinch zooms without closing, tap closes.
+    await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
+    await page.send('Emulation.setTouchEmulationEnabled',{enabled:true});
+    if(await page.evaluate('!document.querySelector("#sidebar").hidden'))await page.click('#close-sidebar');
+    await page.evaluate(`${doc}.getElementById('photo').scrollIntoView({block:'center'})`);
+    await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    const tapTarget=await page.evaluate(`(()=>{const f=${frame},d=f.contentDocument,n=d.getElementById('photo');const b=f.getBoundingClientRect(),r=n.getBoundingClientRect(),z=b.width/f.offsetWidth;return {x:b.left+(r.left+r.width/2)*z,y:b.top+(r.top+r.height/2)*z};})()`);
+    await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tapTarget.x,y:tapTarget.y,id:1}]});
+    await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitFor('!!document.querySelector("[data-image-lightbox]")');
+    // Pinch out (spread two fingers from 80px to 200px apart).
+    await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:155,y:420,id:1},{x:235,y:420,id:2}]});
+    await page.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:95,y:420,id:1},{x:295,y:420,id:2}]});
+    await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitFor('Number(document.querySelector("[data-image-lightbox]").dataset.scale)>1.8');
+    assert.equal(await page.evaluate('!!document.querySelector("[data-image-lightbox]")'),true,'pinch end must keep lightbox open');
+    // Single tap closes zoom mode.
+    await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:195,y:420,id:3}]});
+    await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitFor('!document.querySelector("[data-image-lightbox]")');
+    await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+
+    assert.deepEqual(chrome.errors,[]);
+  }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
+});
