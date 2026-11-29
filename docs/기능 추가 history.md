@@ -7137,3 +7137,24 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - 목차 이름 수정(`originalTocNodeTitle`, `startTocNodeEdit` 취소·저장)과의 호환을 유지하고, HTML 내보내기(`clearReaderArtifacts`) 시 추가 속성과 래퍼를 모두 정리해 원본 `<small>24</small>` 마크업을 그대로 복원합니다.
   - 좁은 사이드바에서도 요약 문구가 어색하게 줄바꿈되거나 가로 스크롤을 만들지 않도록 `details.toc-volume > summary`에 `flex-wrap: wrap`과 숫자 고정폭(`tabular-nums`) 스타일을 적용했습니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.101`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,081개 전체 통과**(`tests/reader-sidebar.test.mjs`의 다권·다언어 포맷터, DOM 적용, `textIndex` 오프셋 불변, 런타임 재적용, 이름 수정 취소, HTML 내보내기 복원 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다. 실제 Chrome의 권별 요약 표시·펼침·가로 넘침 없음·내보내기 검사는 GitHub Actions `verify`에서 확인합니다.
+
+
+<a id="hist-20261129-010"></a>
+### 2026-11-29 22:40:54 +09:00 — 격리 런타임 퀴즈 라디오·체크박스·제어 입력 선택이 즉시 사라지던 문제 수정 (1.9.102)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-010 |
+| 변경 종류 | 격리 스크립트 런타임 폼 제어 동기화(`public/src/isolated-runtime.js`) · 버전(`package.json`, `public/src/version.js`) · 보안/단위·Chrome 통합 테스트(`tests/runtime-security.test.mjs`, `tests/browser.integration.mjs`) |
+| 상태 | 구현·로컬 검증 완료 · GitHub Actions 게시·공개 Chrome 검증 예정 |
+
+- **원인:**
+  1. `IsolatedRuntime.bind()`가 `input`/`change` 이벤트를 격리 iframe으로 전달할 때 `value`만 보내고 `checked` 상태를 전달하지 않았습니다.
+  2. 격리 iframe의 `command()`가 라디오·체크박스에 `node.value`와 `new Event('change')`만 보냈기 때문에, React의 `click` 기반 `onChange` 및 `_valueTracker`를 사용하는 `바이브 코딩 퀴즈`(`CourseQuiz`)에서 선택 이벤트가 전혀 처리되지 않았습니다.
+  3. 30ms 뒤 격리 iframe이 `publish()`에서 `checked: false` 제어 패치를 돌려보내면서, 방금 사용자가 클릭해 채워졌던 라디오 버튼 동그라미 선택이 즉시 지워졌습니다.
+  4. `html()` 직렬화도 `checked`(라디오·체크박스)와 `selected`(`<option>`) DOM 프로퍼티를 속성에 반영하지 않아, 제출·피드백 렌더링 등으로 `content` 패치가 일어날 때 선택 표시가 사라질 수 있었으며, React 제어 `<input type="text">` 단답형 입력도 인스턴스 `value` 트래커 때문에 `onChange`가 누락될 수 있었습니다.
+- **수정 내용(`public/src/isolated-runtime.js`):**
+  - `bind()`에서 `radio`/`checkbox`의 `checked` 값을 함께 전달하고, 같은 라디오 그룹(`name`·`form` 일치)의 형제 라디오 버튼의 `controlRevisions`도 함께 올려 이전 선택의 지연 패치가 새 선택을 되돌리지 않도록 했습니다.
+  - `bootstrap`의 `command()`에서 `radio`/`checkbox`의 `checked`가 달라질 때 실제 `node.click()`을 한 번만 실행해(`input`·`change` 중복 토글 방지) React와 일반 스크립트 모두 정상적으로 선택·상태 갱신이 일어나도록 했으며, `input`/`textarea`/`select` 값 변경에는 네이티브 프로토타입 `value` setter를 사용해 React 제어 단답형 입력도 정확히 반영되도록 수정했습니다.
+  - `html()` 직렬화에서 `radio`/`checkbox`의 `checked` 속성과 `<option>`의 `selected` 속성을 현재 DOM 프로퍼티와 동기화해 제출·재렌더링 `content` 패치 후에도 선택 표시가 유지되도록 했고, 연결이 끊긴 `controlNodes`를 먼저 정리해 긴 퀴즈 절에서도 제어 동기화 상한(2,048개)을 안정적으로 확보했습니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.102`), `npm run check`(272개 JS/JSON), 단위 검사 **1,083개 전체 통과**(`tests/runtime-security.test.mjs`의 라디오/체크박스 `checked` 전달·형제 리비전 방어·단일 `click()` 토글·네이티브 프로토타입 `value` setter 검사 포함), `git diff --check`를 통과했습니다. 실제 Chrome의 React 제어 라디오 선택 유지·보기 변경·제출 피드백·단답형·체크박스 검증은 GitHub Actions `verify`에서 확인합니다.

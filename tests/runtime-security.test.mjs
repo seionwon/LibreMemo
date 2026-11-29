@@ -165,3 +165,66 @@ test('local source drawer updates invalidate only their class and accessibility 
   Object.assign(r,{doc,nodes:new Map(),attributes:new Map(),send:value=>sent.push(value)});r.index(doc.documentElement);doc.body.classList.add('toc-open');doc.querySelector('#reader-menu').setAttribute('aria-expanded','false');r.setSidebar(false);
   assert.equal(r.attributes.get('r1').get('class'),'original toc-open');assert.equal(r.attributes.get('r2').get('aria-expanded'),'false');assert.deepEqual(sent,[{type:'sidebar',open:false}]);assert.equal(doc.body.getAttribute('class'),'original toc-open');
 });
+
+test('radio and checkbox bindings forward checked state and bump sibling radio revisions against stale patches',async()=>{
+  const doc=documentFor('<html><head></head><body><form><label><input type="radio" name=":r0:" value="on" data-librememo-runtime-id="r1"></label><label><input type="radio" name=":r0:" value="on" data-librememo-runtime-id="r2"></label><input type="checkbox" value="on" data-librememo-runtime-id="r3"></form></body></html>');
+  const r=new IsolatedRuntime({host:{ownerDocument:doc},doc,source:new Blob(['quiz'])});
+  const sent=[];r.send=value=>sent.push(value);r.index(doc.documentElement);r.bind();
+  const [radio1,radio2]=doc.querySelectorAll('input[type="radio"]');
+  const checkbox=doc.querySelector('input[type="checkbox"]');
+
+  radio1.checked=true;
+  radio1.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));
+  radio1.dispatchEvent(new doc.defaultView.Event('change',{bubbles:true}));
+  assert.deepEqual(sent.slice(0,2),[
+    {type:'input',id:'r1',value:'on',checked:true,revision:1},
+    {type:'change',id:'r1',value:'on',checked:true,revision:2},
+  ]);
+  assert.equal(r.controlRevisions.get('r2'),2,'sibling radio in the same group advances revision');
+
+  // Switch to radio2; a stale revision-2 patch for radio1 must not re-check radio1.
+  radio1.checked=false;radio2.checked=true;
+  radio2.dispatchEvent(new doc.defaultView.Event('change',{bubbles:true}));
+  assert.equal(r.controlRevisions.get('r1'),3);
+  await r.accept({type:'patches',patches:[{id:'r1',kind:'control',value:'on',checked:true,revision:2}]});
+  assert.equal(radio1.checked,false);assert.equal(radio2.checked,true);
+
+  checkbox.checked=true;
+  checkbox.dispatchEvent(new doc.defaultView.Event('change',{bubbles:true}));
+  assert.deepEqual(sent.at(-1),{type:'change',id:'r3',value:'on',checked:true,revision:4});
+});
+
+test('bootstrap command toggles checkable inputs once via click and writes text values through native prototype setters',async()=>{
+  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
+  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // srcdoc inherits',start);
+  const doc=documentFor('<html><head></head><body><form><input id="opt1" type="radio" name=":r0:" value="on"><input id="cb" type="checkbox" value="on"><input id="short" type="text" value=""></form></body></html>');
+  const radio=doc.getElementById('opt1'),checkbox=doc.getElementById('cb'),short=doc.getElementById('short');
+  let radioClicks=0,cbClicks=0,shortInputEvents=0,appliedInput=0,scheduled=0;
+  radio.click=()=>{radioClicks++;radio.checked=true;};
+  checkbox.click=()=>{cbClicks++;checkbox.checked=!checkbox.checked;};
+  // Mimic React valueTracker shadowing instance.value so direct assignment would hide changes.
+  let nativeValue='',trackedValue='';
+  const FakeInputProto={};
+  Object.defineProperty(FakeInputProto,'value',{get(){return nativeValue;},set(v){nativeValue=String(v);},configurable:true});
+  Object.defineProperty(short,'value',{get(){return nativeValue;},set(v){nativeValue=String(v);trackedValue=nativeValue;},configurable:true});
+  short.addEventListener('input',()=>{shortInputEvents++;assert.notEqual(trackedValue,nativeValue,'native setter must bypass instance value tracker');});
+  const nodes=new Map([['r1',radio],['r2',checkbox],['r3',short]]);
+  const runner=new Function('document','channel','nodes','appliedInput','navigationEnabled','pendingNavigation','schedule','HTMLInputElement','HTMLTextAreaElement','HTMLSelectElement','Event',
+    text.slice(start,end)+';return {command,getApplied:()=>appliedInput};'
+  )(doc,'ch',nodes,appliedInput,false,null,()=>scheduled++,{prototype:FakeInputProto},{prototype:{}},{prototype:{}},doc.defaultView.Event);
+
+  // Receiving both input and change for checked=true triggers click() exactly once.
+  runner.command({channel:'ch',type:'input',id:'r1',value:'on',checked:true,revision:1});
+  runner.command({channel:'ch',type:'change',id:'r1',value:'on',checked:true,revision:2});
+  assert.equal(radioClicks,1);assert.equal(radio.checked,true);assert.equal(runner.getApplied(),2);
+
+  runner.command({channel:'ch',type:'input',id:'r2',value:'on',checked:true,revision:3});
+  runner.command({channel:'ch',type:'change',id:'r2',value:'on',checked:true,revision:4});
+  assert.equal(cbClicks,1);assert.equal(checkbox.checked,true);
+  runner.command({channel:'ch',type:'input',id:'r2',value:'on',checked:false,revision:5});
+  runner.command({channel:'ch',type:'change',id:'r2',value:'on',checked:false,revision:6});
+  assert.equal(cbClicks,2);assert.equal(checkbox.checked,false);
+
+  runner.command({channel:'ch',type:'input',id:'r3',value:'정답',revision:7});
+  assert.equal(nativeValue,'정답');assert.equal(shortInputEvents,1);
+});

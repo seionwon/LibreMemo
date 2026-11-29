@@ -61,7 +61,7 @@ function bootstrap(channel,preferences,mutationRoots) {
   const inert=node=>node?.closest?.('script,template');
   const html=node=>{
     const clone=node.cloneNode(true),from=[node,...node.querySelectorAll('*')],to=[clone,...clone.querySelectorAll('*')];
-    for(let i=0;i<from.length;i++){to[i].setAttribute(ID,key(from[i]));if(from[i].localName==='input'&&!/^(?:file|password)$/i.test(from[i].type))to[i].setAttribute('value',from[i].value);if(from[i].localName==='textarea')to[i].textContent=from[i].value;}
+    for(let i=0;i<from.length;i++){to[i].setAttribute(ID,key(from[i]));if(from[i].localName==='input'&&!/^(?:file|password)$/i.test(from[i].type)){to[i].setAttribute('value',from[i].value);if(/^(?:checkbox|radio)$/i.test(from[i].type)){if(from[i].checked)to[i].setAttribute('checked','');else to[i].removeAttribute('checked');}}if(from[i].localName==='textarea')to[i].textContent=from[i].value;if(from[i].localName==='option'){if(from[i].selected)to[i].setAttribute('selected','');else to[i].removeAttribute('selected');}}
     // Volume/image payloads already exist in the non-executable source reader.
     // Never copy them on every chapter, and never send annotation metadata.
     for(const script of clone.querySelectorAll('script'))if(script.id!=='book-manifest')script.remove();
@@ -99,8 +99,10 @@ function bootstrap(channel,preferences,mutationRoots) {
     const roots=mutationRoots(entries);
     const patches=[];let length=0;
     for(const [node,kind] of roots){const value=kind==='attributes'?{id:key(node),kind,tag:node.localName,attributes:[...node.attributes].map(a=>[a.name,a.value]),revision:appliedInput}:{id:key(node),kind,html:html(node)};length+=value.html?.length||JSON.stringify(value.attributes).length;if(length>MAX){emit({type:'error',message:'문서 변경의 크기가 안전한 표시 한도(64MB)를 넘었습니다.'});return;}patches.push(value);}
-    for(const node of [...controlNodes].slice(0,256)){
+    let emittedControls=0;
+    for(const node of [...controlNodes]){
       if(!node.isConnected){controlNodes.delete(node);continue;}
+      if(++emittedControls>2048)break;
       if(/^(?:file|password)$/i.test(node.type)||node.value.length>200000)continue;
       const id=key(node),state=JSON.stringify([node.value,!!node.checked,appliedInput]);if(controls.get(id)!==state){controls.set(id,state);patches.push({id,kind:'control',value:node.value,checked:!!node.checked,revision:appliedInput});}
     }
@@ -169,7 +171,22 @@ function bootstrap(channel,preferences,mutationRoots) {
     if(value.type==='input'||value.type==='change'){
       if(!['input','textarea','select'].includes(node.localName)||typeof value.value!=='string'||value.value.length>200000)return;
       if(Number.isSafeInteger(value.revision)&&value.revision>=0)appliedInput=Math.max(appliedInput,value.revision);
-      navigationEnabled=true;pendingNavigation=null;node.value=value.value;node.dispatchEvent(new Event(value.type,{bubbles:true}));schedule();return;
+      navigationEnabled=true;pendingNavigation=null;
+      if(node.localName==='input'&&/^(?:checkbox|radio)$/i.test(node.type)){
+        if(typeof value.checked==='boolean'&&node.checked!==value.checked){
+          if(/^radio$/i.test(node.type)&&!value.checked){
+            const setChecked=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'checked')?.set;
+            if(setChecked)setChecked.call(node,false);else node.checked=false;
+          }else node.click();
+        }
+        schedule();return;
+      }
+      if(node.value!==value.value){
+        const proto=node.localName==='textarea'?HTMLTextAreaElement.prototype:node.localName==='select'?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+        const setValue=Object.getOwnPropertyDescriptor(proto,'value')?.set;
+        if(setValue)setValue.call(node,value.value);else node.value=value.value;
+      }
+      node.dispatchEvent(new Event(value.type,{bubbles:true}));schedule();return;
     }
     // No eval, arbitrary property access, network/file request or parent callback.
     if(value.type==='click'){
@@ -282,7 +299,7 @@ export class IsolatedRuntime {
       const target=this.nodes.get(patch.id);if(!target?.isConnected)continue;
       if(patch.kind==='control'){
         const revision=Number.isSafeInteger(patch.revision)&&patch.revision>=0?patch.revision:0;
-        if(revision>=(this.controlRevisions.get(patch.id)||0)&&['input','textarea','select'].includes(target.localName)&&!/^(?:file|password)$/i.test(target.type)&&typeof patch.value==='string'&&patch.value.length<=200000){if(target.value!==patch.value)target.value=patch.value;if(target.localName==='input')target.checked=patch.checked===true;}
+        if(revision>=(this.controlRevisions.get(patch.id)||0)&&['input','textarea','select'].includes(target.localName)&&!/^(?:file|password)$/i.test(target.type)&&typeof patch.value==='string'&&patch.value.length<=200000){if(target.value!==patch.value)target.value=patch.value;if(target.localName==='input'&&/^(?:checkbox|radio)$/i.test(target.type)&&target.checked!==(patch.checked===true))target.checked=patch.checked===true;}
       }else if(patch.kind==='attributes'){
         if(!/^[a-z][a-z0-9-]{0,63}$/.test(patch.tag)||!Array.isArray(patch.attributes)||patch.attributes.length>200)continue;
         const temp=new DOMParser().parseFromString('<html><head></head><body></body></html>','text/html'),special=['html','head','body'].includes(patch.tag),node=special?(patch.tag==='html'?temp.documentElement:temp[patch.tag]):temp.createElement(patch.tag);if(!special)temp.body.append(node);
@@ -356,7 +373,7 @@ export class IsolatedRuntime {
   bind() {
     const add=(target,type,fn,capture=true)=>{target.addEventListener(type,fn,capture);this.listeners.push(()=>target.removeEventListener(type,fn,capture));};
     const sourceTarget=event=>{const node=event.target?.nodeType===1?event.target:event.target?.parentElement,source=node?.closest('['+ID+']');return source&&this.nodes.get(source.getAttribute(ID))===source?source:null;};
-    for(const type of ['input','change'])add(this.doc,type,event=>{const node=sourceTarget(event);if(node&&['input','textarea','select'].includes(node.localName)){const id=node.getAttribute(ID),revision=++this.inputRevision;this.controlRevisions.set(id,revision);this.send({type,id,value:node.value,revision});}});
+    for(const type of ['input','change'])add(this.doc,type,event=>{const node=sourceTarget(event);if(node&&['input','textarea','select'].includes(node.localName)){const id=node.getAttribute(ID),revision=++this.inputRevision;this.controlRevisions.set(id,revision);const checkable=node.localName==='input'&&/^(?:checkbox|radio)$/i.test(node.type);if(checkable&&/^radio$/i.test(node.type)&&node.name){const scope=node.form||this.doc;for(const peer of scope.querySelectorAll('input[type="radio"]')){if(peer.name!==node.name||(peer.form||null)!==(node.form||null))continue;const peerId=peer.getAttribute(ID);if(validId(peerId))this.controlRevisions.set(peerId,revision);}}this.send({type,id,value:node.value,...(checkable?{checked:!!node.checked}:{}),revision});}});
     add(this.doc,'submit',event=>{event.preventDefault();const node=sourceTarget(event);if(node?.localName==='form')this.send({type:'submit',id:node.getAttribute(ID)});});
     add(this.doc,'click',event=>{
       const node=sourceTarget(event);let control=node?.closest('button,summary,a,[role="button"],input[type="button"],input[type="submit"]');

@@ -3376,3 +3376,113 @@ test('real Chrome: Pages-only book volume TOC summaries show part/chapter totals
     assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('real Chrome: Pages-only quiz radio, checkbox and short-answer controls keep selections and submit in isolated runtime',{timeout:90000},async()=>{
+  await prepareAssets();
+  const server=createServer();let chrome;
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    chrome=await launchChrome();
+    const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    // Simulate React controlled radio/checkbox/text inputs: own-property valueTracker
+    // plus click-driven onChange for checkable inputs and disabled submit until valid.
+    const quizHTML=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>바이브 코딩 퀴즈 검증</title><style>body{font:16px/1.6 sans-serif;padding:24px}.course-quiz-choices{display:flex;flex-direction:column;gap:8px;margin:12px 0}.course-quiz-choices label{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer}.course-quiz-choices label[data-picked="true"]{border-color:#2563eb;background:#eff6ff}</style></head><body><main><article id="reader-content"><h1>1.1 퀴즈</h1><form id="q-mc" class="course-quiz-question"><fieldset><legend>객관식 문제</legend><div class="course-quiz-choices"><label data-choice="0"><input type="radio" name=":r0:" data-choice-index="0"><span>보기 1</span></label><label data-choice="1"><input type="radio" name=":r0:" data-choice-index="1"><span>보기 2</span></label><label data-choice="2"><input type="radio" name=":r0:" data-choice-index="2"><span>보기 3</span></label></div><button type="submit" class="course-quiz-submit" disabled>제출</button></fieldset><div class="course-quiz-feedback"></div></form><form id="q-short" class="course-quiz-question"><fieldset><legend>단답형 문제</legend><input type="text" class="course-quiz-short" value=""><button type="submit" class="course-quiz-submit" disabled>제출</button></fieldset><div class="course-quiz-feedback"></div></form><label id="cb-label"><input id="q-cb" type="checkbox"><span>복습 표시</span></label><p id="cb-state">unchecked</p></article></main><script>(()=>{
+      const wrapTracker=(el,prop)=>{
+        const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,prop);
+        let tracked=String(desc.get.call(el));
+        Object.defineProperty(el,prop,{get(){return desc.get.call(el);},set(v){tracked=String(v);desc.set.call(el,v);},configurable:true});
+        return {changed(){const cur=String(desc.get.call(el));if(cur===tracked)return false;tracked=cur;return true;},sync(v){tracked=String(v);desc.set.call(el,v);}};
+      };
+      // Multiple choice: React listens to click on radios and controls checked via DOM property.
+      const mcForm=document.getElementById('q-mc'),mcFieldset=mcForm.querySelector('fieldset'),mcSubmit=mcForm.querySelector('button[type=submit]'),mcFeedback=mcForm.querySelector('.course-quiz-feedback');
+      const radios=[...mcForm.querySelectorAll('input[type=radio]')];
+      const radioTrackers=radios.map(r=>wrapTracker(r,'checked'));
+      let draft=null,done=false;
+      const renderMc=()=>{
+        radios.forEach((r,i)=>{
+          const picked=draft===i;
+          radioTrackers[i].sync(picked);
+          const lbl=r.closest('label');
+          if(picked)lbl.setAttribute('data-picked','true');else lbl.removeAttribute('data-picked');
+        });
+        mcSubmit.disabled=done||draft===null;
+        mcFieldset.disabled=done;
+        if(done){
+          mcSubmit.remove();
+          mcFeedback.innerHTML='<div data-result="'+(draft===2?'correct':'incorrect')+'"><strong>'+(draft===2?'맞았습니다.':'다시 살펴보세요.')+'</strong></div>';
+        }
+      };
+      radios.forEach((r,i)=>r.addEventListener('click',()=>{
+        if(done)return;
+        if(!radioTrackers[i].changed())return;
+        draft=i;
+        renderMc();
+      }));
+      mcForm.addEventListener('submit',e=>{e.preventDefault();if(done||draft===null)return;done=true;renderMc();});
+      renderMc();
+
+      // Controlled text input with valueTracker.
+      const sForm=document.getElementById('q-short'),sInput=sForm.querySelector('input[type=text]'),sSubmit=sForm.querySelector('button[type=submit]'),sFeedback=sForm.querySelector('.course-quiz-feedback');
+      const sTracker=wrapTracker(sInput,'value');
+      let sDraft='';
+      sInput.addEventListener('input',()=>{if(!sTracker.changed())return;sDraft=sInput.value;sTracker.sync(sDraft);sSubmit.disabled=!sDraft.trim();});
+      sForm.addEventListener('submit',e=>{e.preventDefault();if(!sDraft.trim())return;sFeedback.textContent='제출됨: '+sDraft.trim();});
+
+      // Controlled checkbox via click.
+      const cb=document.getElementById('q-cb'),cbState=document.getElementById('cb-state'),cbTracker=wrapTracker(cb,'checked');
+      let cbChecked=false;
+      cb.addEventListener('click',()=>{if(!cbTracker.changed())return;cbChecked=!cbChecked;cbTracker.sync(cbChecked);cbState.textContent=cbChecked?'checked':'unchecked';});
+    })();</script></body></html>`;
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await page.navigate(url);
+    await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+    await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const parsed=parseHTML(${JSON.stringify(quizHTML)},{title:'바이브 코딩 퀴즈 검증'},{allowScripts:true});await putDocumentRevision({id:'quiz-radio-fixture',title:'바이브 코딩 퀴즈 검증',name:'vibe-quiz.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
+    await page.navigate(url);
+    await page.waitFor('!!document.querySelector("[data-open=quiz-radio-fixture]")');
+    await page.click('[data-open=quiz-radio-fixture]');
+    const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")',doc=frame+'.contentDocument';
+    await page.waitFor(`${doc}?.querySelectorAll('#q-mc input[type=radio]').length===3&&!${frame}.hasAttribute('aria-hidden')`);
+
+    // Click option 2 label: selection must stay checked well past the 30ms runtime sync and enable submit.
+    await clickDocumentControl(page,'#q-mc label[data-choice="1"]');
+    await page.waitFor(`${doc}.querySelector('#q-mc label[data-choice="1"]').getAttribute('data-picked')==='true'&&!${doc}.querySelector('#q-mc button[type=submit]').disabled`);
+    await new Promise(resolve=>setTimeout(resolve,200));
+    const afterFirst=await page.evaluate(`(()=>{const d=${doc},rs=[...d.querySelectorAll('#q-mc input[type=radio]')];return {checked:rs.map(r=>r.checked),picked:d.querySelector('#q-mc label[data-choice="1"]').getAttribute('data-picked'),submitDisabled:d.querySelector('#q-mc button[type=submit]').disabled};})()`);
+    assert.deepEqual(afterFirst,{checked:[false,true,false],picked:'true',submitDisabled:false});
+
+    // Switch to option 3 label before submitting.
+    await clickDocumentControl(page,'#q-mc label[data-choice="2"]');
+    await page.waitFor(`${doc}.querySelector('#q-mc label[data-choice="2"]').getAttribute('data-picked')==='true'`);
+    await new Promise(resolve=>setTimeout(resolve,200));
+    const afterSwitch=await page.evaluate(`(()=>{const d=${doc},rs=[...d.querySelectorAll('#q-mc input[type=radio]')];return {checked:rs.map(r=>r.checked),picked:[...d.querySelectorAll('#q-mc label')].map(l=>l.getAttribute('data-picked'))};})()`);
+    assert.deepEqual(afterSwitch,{checked:[false,false,true],picked:[null,null,'true']});
+
+    // Submit multiple choice: feedback renders and chosen radio stays checked inside disabled fieldset.
+    await clickDocumentControl(page,'#q-mc button[type=submit]');
+    await page.waitFor(`${doc}.querySelector('#q-mc [data-result="correct"]')?.textContent.includes('맞았습니다')`);
+    await new Promise(resolve=>setTimeout(resolve,150));
+    const afterSubmit=await page.evaluate(`(()=>{const d=${doc},rs=[...d.querySelectorAll('#q-mc input[type=radio]')];return {checked:rs.map(r=>r.checked),disabled:d.querySelector('#q-mc fieldset').disabled};})()`);
+    assert.deepEqual(afterSubmit,{checked:[false,false,true],disabled:true});
+
+    // Controlled short-answer text input enables submit and submits.
+    await clickDocumentControl(page,'#q-short input[type=text]');
+    await page.send('Input.insertText',{text:'바이브'});
+    await page.waitFor(`!${doc}.querySelector('#q-short button[type=submit]').disabled`);
+    await clickDocumentControl(page,'#q-short button[type=submit]');
+    await page.waitFor(`${doc}.querySelector('#q-short .course-quiz-feedback').textContent==='제출됨: 바이브'`);
+
+    // Controlled checkbox toggles cleanly both ways without double-toggling.
+    await clickDocumentControl(page,'#cb-label');
+    await page.waitFor(`${doc}.querySelector('#cb-state').textContent==='checked'`);
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(await page.evaluate(`${doc}.querySelector('#q-cb').checked`),true);
+    await clickDocumentControl(page,'#cb-label');
+    await page.waitFor(`${doc}.querySelector('#cb-state').textContent==='unchecked'`);
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(await page.evaluate(`${doc}.querySelector('#q-cb').checked`),false);
+
+    await mkdir(join(root,'test-results'),{recursive:true});
+    await writeFile(join(root,'test-results/sidebar-views-quiz-radio-selection.png'),await page.screenshot());
+    assert.deepEqual(chrome.errors,[]);
+  }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
+});
