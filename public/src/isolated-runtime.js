@@ -167,7 +167,13 @@ function bootstrap(channel,preferences,mutationRoots) {
     if(!['click','input','change','toggle','submit'].includes(value.type)||!/^r\d{1,12}$/.test(value.id))return;
     const node=nodes.get(value.id);if(!node?.isConnected)return;
     if(value.type==='toggle'&&node.localName==='details'){if(Number.isSafeInteger(value.revision)&&value.revision>=0)appliedInput=Math.max(appliedInput,value.revision);if(node.open!==!!value.open)node.open=!!value.open;return;}
-    if(value.type==='submit'&&node.localName==='form'){navigationEnabled=true;pendingNavigation=null;node.requestSubmit();return;}
+    const dispatchFormSubmit=(form,submitter=null)=>{
+      if(!form?.isConnected)return;
+      if(typeof form.checkValidity==='function'&&!form.noValidate&&!form.checkValidity())return;
+      const event=typeof SubmitEvent==='function'?new SubmitEvent('submit',{bubbles:true,cancelable:true,...(submitter?{submitter}:{})}):new Event('submit',{bubbles:true,cancelable:true});
+      form.dispatchEvent(event);
+    };
+    if(value.type==='submit'&&node.localName==='form'){navigationEnabled=true;pendingNavigation=null;dispatchFormSubmit(node);schedule();return;}
     if(value.type==='input'||value.type==='change'){
       if(!['input','textarea','select'].includes(node.localName)||typeof value.value!=='string'||value.value.length>200000)return;
       if(Number.isSafeInteger(value.revision)&&value.revision>=0)appliedInput=Math.max(appliedInput,value.revision);
@@ -191,7 +197,22 @@ function bootstrap(channel,preferences,mutationRoots) {
     // No eval, arbitrary property access, network/file request or parent callback.
     if(value.type==='click'){
       const silent=value.navigate===false,before=location.href;navigationEnabled=!silent;pendingNavigation=null;if(silent)navigationSuppressed++;
-      try{node.click();}finally{if(silent){navigationSuppressed--;if(location.href!==before&&!silentHashes.includes(location.href))rememberSilentHash(location.href);}if(typeof dirty!=='undefined'&&dirty.get(node)!=='content')dirty.set(node,'attributes');schedule();}
+      const submitForm=(!node.disabled&&!node.matches?.(':disabled')&&((node.localName==='button'&&/^submit$/i.test(node.type||'submit'))||(node.localName==='input'&&/^submit$/i.test(node.type))))?node.form:null;
+      let clickPrevented=false;
+      const trackClick=event=>{if(event.defaultPrevented)clickPrevented=true;};
+      if(submitForm)document.addEventListener('click',trackClick,false);
+      try{
+        node.click();
+        // sandbox="allow-scripts" blocks native form submission before firing
+        // submit, so dispatch the JS submit event directly without widening the
+        // sandbox or permitting network form-action submission.
+        if(submitForm&&!clickPrevented&&node.isConnected&&!node.disabled&&!node.matches?.(':disabled'))dispatchFormSubmit(submitForm,node);
+      }finally{
+        if(submitForm)document.removeEventListener('click',trackClick,false);
+        if(silent){navigationSuppressed--;if(location.href!==before&&!silentHashes.includes(location.href))rememberSilentHash(location.href);}
+        if(typeof dirty!=='undefined'&&dirty.get(node)!=='content')dirty.set(node,'attributes');
+        schedule();
+      }
     }
   };
   // srcdoc inherits the app's base URL. Hash links belong to this source

@@ -228,3 +228,29 @@ test('bootstrap command toggles checkable inputs once via click and writes text 
   runner.command({channel:'ch',type:'input',id:'r3',value:'정답',revision:7});
   assert.equal(nativeValue,'정답');assert.equal(shortInputEvents,1);
 });
+
+test('bootstrap command dispatches JS submit events for sandboxed forms and submit buttons without widening sandbox',async()=>{
+  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
+  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // srcdoc inherits',start);
+  const doc=documentFor('<html><head></head><body><form id="quiz"><button id="sub" type="submit">제출</button><button id="plain" type="button">초기화</button></form></body></html>');
+  const form=doc.getElementById('quiz'),sub=doc.getElementById('sub'),plain=doc.getElementById('plain');
+  let submits=0,buttonClicks=0;
+  form.addEventListener('submit',e=>{e.preventDefault();submits++;});
+  sub.form=form;plain.form=form;
+  sub.click=()=>{buttonClicks++;sub.dispatchEvent(new doc.defaultView.Event('click',{bubbles:true,cancelable:true}));};
+  plain.click=()=>{buttonClicks++;plain.dispatchEvent(new doc.defaultView.Event('click',{bubbles:true,cancelable:true}));};
+  const nodes=new Map([['r1',form],['r2',sub],['r3',plain]]);
+  const runner=new Function('document','channel','nodes','appliedInput','navigationEnabled','pendingNavigation','navigationSuppressed','location','silentHashes','rememberSilentHash','schedule','Event',
+    text.slice(start,end)+';return command;'
+  )(doc,'ch',nodes,0,false,null,0,{href:'about:srcdoc'},[],()=>{},()=>{},doc.defaultView.Event);
+
+  runner({channel:'ch',type:'click',id:'r2'});
+  assert.equal(buttonClicks,1);assert.equal(submits,1,'clicking a submit button dispatches form submit');
+  runner({channel:'ch',type:'click',id:'r3'});
+  assert.equal(buttonClicks,2);assert.equal(submits,1,'type=button does not dispatch form submit');
+  runner({channel:'ch',type:'submit',id:'r1'});
+  assert.equal(submits,2,'direct submit command dispatches form submit');
+  sub.disabled=true;
+  runner({channel:'ch',type:'click',id:'r2'});
+  assert.equal(submits,2,'disabled submit button does not submit');
+});

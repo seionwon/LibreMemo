@@ -7124,7 +7124,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-009 |
 | 변경 종류 | 책 목차 요약 포맷터·사이드바 렌더링·내보내기 정리(`public/src/document.js`, `public/src/reader.js`, `public/design.tailwind.css`, `public/styles.css`, `public/src/locales/en/reader.js`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/reader-sidebar.test.mjs`, `tests/browser.integration.mjs`) |
-| 상태 | 구현·로컬 검증 완료 · GitHub Actions 게시·공개 Chrome 검증 예정 |
+| 상태 | 1.9.101 GitHub Pages 게시 완료 · 실제 Chrome 권별 요약·펼침·내보내기 검증 및 캡처 확인 완료 |
 
 - **변경 목적·표시 규칙(`public/src/document.js` `formatBookVolumeSummary`):**
   - `book-html-v1` / `memosuite-book-html-v1` 형식 책의 최상위 목차(`#reader-tree > details.toc-volume > summary > small`)에 표시되던 단순 숫자(`24`, `4455`, `525`, `4303`, `6620`) 대신 `#book-manifest`의 권별 분류 계층을 읽어 **부·장·절 요약 문구**로 표시하도록 개선했습니다.
@@ -7136,7 +7136,8 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - 하위 분류(`details.toc-part`, `details.toc-chapter`) 배지는 간결한 숫자 표기를 유지하며, 최상위 권을 펼치거나 책 전체 검색을 지워 런타임이 목차 트리를 다시 그려도(`onRuntimePatch`·`syncDocumentBookSearchResults`) 요약 문구가 유지됩니다.
   - 목차 이름 수정(`originalTocNodeTitle`, `startTocNodeEdit` 취소·저장)과의 호환을 유지하고, HTML 내보내기(`clearReaderArtifacts`) 시 추가 속성과 래퍼를 모두 정리해 원본 `<small>24</small>` 마크업을 그대로 복원합니다.
   - 좁은 사이드바에서도 요약 문구가 어색하게 줄바꿈되거나 가로 스크롤을 만들지 않도록 `details.toc-volume > summary`에 `flex-wrap: wrap`과 숫자 고정폭(`tabular-nums`) 스타일을 적용했습니다.
-- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.101`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,081개 전체 통과**(`tests/reader-sidebar.test.mjs`의 다권·다언어 포맷터, DOM 적용, `textIndex` 오프셋 불변, 런타임 재적용, 이름 수정 취소, HTML 내보내기 복원 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다. 실제 Chrome의 권별 요약 표시·펼침·가로 넘침 없음·내보내기 검사는 GitHub Actions `verify`에서 확인합니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.101`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,081개 전체 통과**(`tests/reader-sidebar.test.mjs`의 다권·다언어 포맷터, DOM 적용, `textIndex` 오프셋 불변, 런타임 재적용, 이름 수정 취소, HTML 내보내기 복원 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다.
+- **게시·공개 Chrome 확인 (2026-11-29 22:59:46 +09:00):** 커밋 `2211d95`의 [Actions 46264407824](https://github.com/seionwon/LibreMemo/actions/runs/46264407824)에서 `build`·`deploy`·기존 92종 `verify`가 모두 통과해 `1.9.101`이 [LibreMemo](https://seionwon.github.io/LibreMemo/)에 게시됐으며 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.101"`, `src/document.js`, `src/reader.js`, `src/locales/en/reader.js`, `sw.js`)의 HTTP 200·바이트 일치를 확인했습니다. 신규 테스트를 `Pages-only` 필터에 포함한 첫 실행([Actions 46265922703](https://github.com/seionwon/LibreMemo/actions/runs/46265922703))에서는 `총 6부 24장`·`총 2부 3장 1,005절` 표시는 통과했으나 테스트의 가로 넘침 계산이 `zoom`이 다른 `#reader-tree`와 `#reader-nav` 좌표계를 혼용해 실패했고, 동일 좌표계 비교로 보정(`1a235ec`)한 후속 실행([Actions 46268797944](https://github.com/seionwon/LibreMemo/actions/runs/46268797944))에서 **신규 책 권별 요약 실제 Chrome 검사 전체 통과**와 공개 캡처(`sidebar-views-book-volume-summaries.png`)의 `▸ 바이브 코딩 입문 총 6부 24장`·`▸ 바이브 코딩 실전 총 2부 3장 1,005절` 한 줄 표시·가로 넘침 없음을 시각 확인했습니다.
 
 
 <a id="hist-20261129-010"></a>
@@ -7146,7 +7147,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-010 |
 | 변경 종류 | 격리 스크립트 런타임 폼 제어 동기화(`public/src/isolated-runtime.js`) · 버전(`package.json`, `public/src/version.js`) · 보안/단위·Chrome 통합 테스트(`tests/runtime-security.test.mjs`, `tests/browser.integration.mjs`) |
-| 상태 | 구현·로컬 검증 완료 · GitHub Actions 게시·공개 Chrome 검증 예정 |
+| 상태 | 구현·보완 및 로컬 검증 완료 · GitHub Actions 후속 게시·공개 Chrome 검증 예정 |
 
 - **원인:**
   1. `IsolatedRuntime.bind()`가 `input`/`change` 이벤트를 격리 iframe으로 전달할 때 `value`만 보내고 `checked` 상태를 전달하지 않았습니다.
@@ -7157,4 +7158,5 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `bind()`에서 `radio`/`checkbox`의 `checked` 값을 함께 전달하고, 같은 라디오 그룹(`name`·`form` 일치)의 형제 라디오 버튼의 `controlRevisions`도 함께 올려 이전 선택의 지연 패치가 새 선택을 되돌리지 않도록 했습니다.
   - `bootstrap`의 `command()`에서 `radio`/`checkbox`의 `checked`가 달라질 때 실제 `node.click()`을 한 번만 실행해(`input`·`change` 중복 토글 방지) React와 일반 스크립트 모두 정상적으로 선택·상태 갱신이 일어나도록 했으며, `input`/`textarea`/`select` 값 변경에는 네이티브 프로토타입 `value` setter를 사용해 React 제어 단답형 입력도 정확히 반영되도록 수정했습니다.
   - `html()` 직렬화에서 `radio`/`checkbox`의 `checked` 속성과 `<option>`의 `selected` 속성을 현재 DOM 프로퍼티와 동기화해 제출·재렌더링 `content` 패치 후에도 선택 표시가 유지되도록 했고, 연결이 끊긴 `controlNodes`를 먼저 정리해 긴 퀴즈 절에서도 제어 동기화 상한(2,048개)을 안정적으로 확보했습니다.
-- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.102`), `npm run check`(272개 JS/JSON), 단위 검사 **1,083개 전체 통과**(`tests/runtime-security.test.mjs`의 라디오/체크박스 `checked` 전달·형제 리비전 방어·단일 `click()` 토글·네이티브 프로토타입 `value` setter 검사 포함), `git diff --check`를 통과했습니다. 실제 Chrome의 React 제어 라디오 선택 유지·보기 변경·제출 피드백·단답형·체크박스 검증은 GitHub Actions `verify`에서 확인합니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.102`), `npm run check`(272개 JS/JSON), 단위 검사 **1,083개 전체 통과**(`tests/runtime-security.test.mjs`의 라디오/체크박스 `checked` 전달·형제 리비전 방어·단일 `click()` 토글·네이티브 프로토타입 `value` setter 검사 포함), `git diff --check`를 통과했습니다.
+- **1차 공개 Chrome 확인·후속 보완 (2026-11-29 23:00:51 +09:00):** 커밋 `69775d1`의 [Actions 46268797944](https://github.com/seionwon/LibreMemo/actions/runs/46268797944)에서 `build`·`deploy`는 성공했고, 신규 퀴즈 Chrome 검사에서 **객관식 라디오 선택 유지(`200ms` 후에도 유지)·보기 전환·제출 버튼 활성화**까지는 통과했으나 **제출 버튼 클릭(`button[type="submit"]`) 시 `submit` 이벤트가 발생하지 않아 타임아웃**으로 실패했습니다(별도로 무관한 기존 PDF 래스터 대기 1건도 타임아웃). 원인은 격리 iframe의 `sandbox="allow-scripts"`(`allow-forms` 없음)가 브라우저 기본 폼 제출을 `submit` 이벤트 발생 전에 차단하기 때문이었습니다. 보안 샌드박스(`sandbox="allow-scripts"`, `form-action 'none'`)는 넓히지 않고, `bootstrap`의 `command()`에서 활성 제출 버튼 클릭·`submit` 명령 시 `SubmitEvent('submit')`를 안전하게 직접 디스패치(`dispatchFormSubmit`)하도록 보완하고 단위 테스트를 추가했습니다. 후속 배포 및 전체 94종 공개 Chrome 검증 결과는 이 항목에 보충합니다.
