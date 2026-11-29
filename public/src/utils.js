@@ -29,6 +29,7 @@ const paths = {
   plus: '<path d="M12 5v14M5 12h14"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
   back: '<path d="m14 6-6 6 6 6M8 12h13"/>', forward: '<path d="m10 6 6 6-6 6M3 12h13"/>',
   reload: '<path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a19 19 0 0 1 0 18 19 19 0 0 1 0-18"/>',
   library: '<path d="M4 4h4v16H4zM11 4h4v16h-4zM18 4l4 15-3 1-4-15z"/>',
   folder: '<path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',

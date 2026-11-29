@@ -90,11 +90,11 @@ test('real Chrome: Pages-only help and search reopen offline after a complete ap
   await page.click('.help-results [data-help-open="review-tutorial"]');
   assert.equal(await page.evaluate('document.querySelector("#help-article-title").textContent'),'새 기능 따라 하기');
   const guide=await page.evaluate('document.querySelector(".help-article").textContent');
-  for(const phrase of ['내 주석에서 찾기','형광펜 색 이름','현재 문서 전체','이 장면 10초 반복','UI 글자 크기','목차 이름 편집','펜 표시 시간','저장 폴더 연결'])assert.ok(guide.includes(phrase),phrase);
+  for(const phrase of ['내 주석에서 찾기','형광펜 색 이름','현재 문서 전체','구간 반복','UI 글자 크기','목차 이름 편집','펜 표시 시간','저장 폴더 연결'])assert.ok(guide.includes(phrase),phrase);
   assert.equal(await fits(page),true);
   await mkdir(root+'/test-results',{recursive:true});await writeFile(root+'/test-results/pages-only-help-offline.png',await page.screenshot());
   await page.click('[data-help-related="youtube"]');
-  assert.match(await page.evaluate('document.querySelector(".help-article").textContent'),/이 장면 10초 반복/);
+  assert.match(await page.evaluate('document.querySelector(".help-article").textContent'),/원하는 구간 반복하기/);
   assert.equal(await fits(page),true);assert.deepEqual(await preserved(page),before);assert.deepEqual(f.browser.errors,[]);
  }finally{await f.close();}
 });

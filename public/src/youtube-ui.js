@@ -5,7 +5,24 @@ import {pt,t} from './i18n.js';
 // cross-origin reads; the playlist's video IDs come from the embedded player.
 import {cueTimes,cueAt,clock,thumbnailURL,watchURL,playlistURL} from './youtube.js';
 import {icon,escapeHTML as esc} from './utils.js';
-import {videoNotes,videoNotesHTML,VIDEO_NOTES_CSS,isVideoNote,videoNoteURL,SCENE_REPEAT_SECONDS} from './youtube-notes.js';
+import {videoNotes,videoNotesHTML,VIDEO_NOTES_CSS,isVideoNote,videoNoteURL} from './youtube-notes.js';
+import {
+  YT_LOOP_COUNT_PRESETS,
+  clearLoopState,
+  evaluateLoopTick,
+  formatLoopTime,
+  hasValidLoopRange,
+  loadSavedYtLoop,
+  nudgeLoopPoint,
+  parseLoopTime,
+  saveYtLoop,
+  setLoopMaxCount,
+  setLoopPointA,
+  setLoopPointB,
+  shouldPauseLoopOnManualSeek,
+  toggleLoopActive,
+  updateLoopEndpoint,
+} from './youtube-loop.js';
 
 const PLAYER_HOST='https://www.youtube-nocookie.com';
 let apiPromise=null;
@@ -69,6 +86,7 @@ export const YOUTUBE_SHORTCUTS=[
   ['Space · K',t('재생 / 일시정지')],['← / →',t('5초 뒤로 / 앞으로')],['J / L',t('10초 뒤로 / 앞으로')],
   [', / .',t('일시정지 중 한 프레임 뒤로 / 앞으로')],['< / >',t('재생 속도 느리게 / 빠르게')],['0 – 9',t('영상의 0% – 90% 위치로')],
   ['Home / End',t('처음 / 끝으로')],['↑ / ↓',t('볼륨 5% 높이기 / 낮추기')],['M',t('음소거 / 해제')],['C',t('YouTube 자막 켜기 / 끄기')],
+  ['[ / ]',t('구간 반복 시작(A) / 끝(B)')],['R / Shift + R',t('구간 반복 켜기·끄기 / 초기화')],
   ['F',t('영상 전체 화면 / 돌아오기')],['Shift + N / Shift + P',t('재생목록의 다음 / 이전 영상')],['?',t('이 단축키 목록')],
 ];
 const pref=(key,fallback,valid)=>{try{const v=Number(localStorage.getItem('librememo-youtube-'+key));return valid(v)?v:fallback;}catch{return fallback;}};
@@ -110,6 +128,7 @@ export class YouTubePane {
   constructor(tab,callbacks){
     this.tab=tab;this.reader=tab.reader;this.callbacks=callbacks;this.youtube=this.reader.metadata.youtube;
     this.cues=[];this.current=-1;this.follow=true;this.quietUntil=0;this.savedAt=Number(this.reader.metadata.view?.mediaTime)||0;
+    this.loopState=loadSavedYtLoop(this.youtube?.videoId);this.loopOpen=false;this.loopTimer=0;this.loopSeekCooldown=0;
     const pane=this.pane=document.createElement('section');pane.className='youtube-pane';pane.dataset.youtubePane='';pane.setAttribute('aria-label',t('YouTube 영상'));
     const skip=skipSeconds(),rate=pref('rate',1,v=>RATES.includes(v));
     // The picture itself is the control: left quarter back, middle half play/pause, right quarter forward.
@@ -123,7 +142,7 @@ export class YouTubePane {
         <span class="youtube-clock" data-yt="clock">0:00</span>
         <select class="youtube-rate" data-yt="rate" title="${t('재생 속도')}" aria-label="${t('재생 속도')}">${RATES.map(r=>`<option value="${r}" ${r===rate?'selected':''}>${r}×</option>`).join('')}</select>
         <button type="button" class="youtube-button" data-yt="note" title="${t('현재 시점에 메모 남기기')}" aria-label="${t('현재 시점 메모')}">${icon('video-note',15)}<span>${t('시점 메모')}</span></button>
-        <button type="button" class="youtube-button" data-yt="loop-stop" hidden>${icon('reload',15)} ${t('반복 종료')}</button>
+        <button type="button" class="youtube-button" data-yt="loop" aria-expanded="false" aria-pressed="false" title="${t('구간 반복')}">${icon('repeat',15)}<span>${t('구간 반복')}</span></button>
         <button type="button" class="youtube-button" data-yt="mark" title="${t('지금 장면을 북마크')}">${icon('bookmark',15)}<span>${pt('action','북마크')}</span></button>
         <button type="button" class="youtube-button" data-yt="chapters" title="${t('영상 설명란의 챕터를 붙여넣어 목차로 쓰기')}">${icon('list',15)}<span>${t('목차')}</span></button>
         <button type="button" class="youtube-button" data-yt="attach" title="${t('자막 파일(.srt, .vtt 등) 붙이기')}">${icon('subtitles',15)}<span>${this.hasCues()?t('자막 바꾸기'):t('자막 붙이기')}</span></button>
@@ -132,7 +151,37 @@ export class YouTubePane {
         <a class="youtube-button youtube-open" data-yt="open" href="${esc(watchURL(this.youtube.videoId,this.youtube.playlistId))}" target="_blank" rel="noopener noreferrer" title="${t('YouTube에서 열기')}">${icon('external',15)}</a>
         <p class="youtube-now" data-yt="now" aria-live="off"></p>
       </div>
-      <div class="youtube-resize" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="${t('영상 크기 조절')}" title="${t('위아래로 끌어 영상 크기 조절 · 두 번 누르면 기본 크기')}"></div>`;
+      <div class="youtube-resize" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="${t('영상 크기 조절')}" title="${t('위아래로 끌어 영상 크기 조절 · 두 번 누르면 기본 크기')}"></div>
+      <div class="youtube-loop-popover" data-yt-loop-popover hidden role="dialog" aria-label="${t('구간 반복')}">
+        <div class="youtube-loop-head">
+          <span class="youtube-loop-title">${icon('repeat',14)}<span>${t('구간 반복')}</span><span class="youtube-loop-progress" data-yt-loop-progress hidden></span></span>
+          <button type="button" class="youtube-loop-close" data-yt-loop-close aria-label="${t('닫기')}">${icon('close',14)}</button>
+        </div>
+        <div class="youtube-loop-row">
+          <button type="button" class="youtube-loop-point" data-yt-loop-jump="start" title="${t('시작 (A)')}" disabled>A</button>
+          <input type="text" class="youtube-loop-input" data-yt-loop-input="start" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0:00" aria-label="${t('시작 (A)')}">
+          <button type="button" class="youtube-loop-nudge" data-yt-loop-nudge="start:-0.5" title="-0.5s" disabled>-0.5</button>
+          <button type="button" class="youtube-loop-nudge" data-yt-loop-nudge="start:0.5" title="+0.5s" disabled>+0.5</button>
+          <button type="button" class="youtube-loop-now" data-yt-loop-now="start">${t('현재')}</button>
+        </div>
+        <div class="youtube-loop-row">
+          <button type="button" class="youtube-loop-point" data-yt-loop-jump="end" title="${t('끝 (B)')}" disabled>B</button>
+          <input type="text" class="youtube-loop-input" data-yt-loop-input="end" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="0:00" aria-label="${t('끝 (B)')}">
+          <button type="button" class="youtube-loop-nudge" data-yt-loop-nudge="end:-0.5" title="-0.5s" disabled>-0.5</button>
+          <button type="button" class="youtube-loop-nudge" data-yt-loop-nudge="end:0.5" title="+0.5s" disabled>+0.5</button>
+          <button type="button" class="youtube-loop-now" data-yt-loop-now="end">${t('현재')}</button>
+        </div>
+        <div class="youtube-loop-counts" role="group" aria-label="${t('반복 횟수')}">
+          <span>${t('반복 횟수')}</span>
+          ${YT_LOOP_COUNT_PRESETS.map(c=>`<button type="button" data-yt-loop-count="${c}" aria-pressed="${c===0?'true':'false'}">${c===0?t('무한'):t('{n}회',{n:c})}</button>`).join('')}
+        </div>
+        <div class="youtube-loop-actions">
+          <button type="button" class="youtube-loop-toggle" data-yt-loop-toggle aria-pressed="false" disabled>${t('반복 시작')}</button>
+          <button type="button" class="youtube-loop-secondary" data-yt-loop-jump-a hidden>${t('A로 이동')}</button>
+          <button type="button" class="youtube-loop-secondary" data-yt-loop-clear hidden>${t('초기화')}</button>
+        </div>
+        <p class="youtube-loop-hint">${t('[ 시작 · ] 끝 · r 켜기/끄기')}</p>
+      </div>`;
     const viewport=this.reader.viewport;viewport.before(pane);tab.host.classList.add('has-youtube');
     const $=name=>pane.querySelector(`[data-yt="${name}"]`);this.$=$;this.video=pane.querySelector('.youtube-video');
     // One tap acts after a short wait; a second tap in that time toggles full screen instead.
@@ -152,7 +201,8 @@ export class YouTubePane {
     $('follow').onclick=()=>{this.follow=!this.follow;$('follow').setAttribute('aria-pressed',String(this.follow));this.quietUntil=0;if(this.follow)this.reveal(true);};
     $('mark').onclick=()=>this.bookmark();
     $('note').onclick=()=>this.addSceneNote();
-    $('loop-stop').onclick=()=>{this.stopSceneLoop();$('note').focus();};
+    $('loop').onclick=()=>this.setLoopOpen(!this.loopOpen);
+    this.bindLoopControls();
     $('open').onclick=()=>{$('open').href=watchURL(this.youtube.videoId,this.youtube.playlistId)+'&t='+Math.floor(this.time())+'s';};
     $('chapters').onclick=()=>callbacks.onChapters();$('attach').onclick=()=>callbacks.onAttach();
     $('prev').onclick=()=>callbacks.onNavigate(-1);$('next').onclick=()=>callbacks.onNavigate(1);
@@ -164,7 +214,7 @@ export class YouTubePane {
     // Only a plain click on a cue's time plays from there. Marking text (a drag that
     // often starts on the time at the line's beginning) or any annotation tool never does,
     // so annotating keeps a paused video paused.
-    this.onDocPointerDown=event=>{this.docPress={x:event.clientX,y:event.clientY};};
+    this.onDocPointerDown=event=>{if(this.loopOpen)this.setLoopOpen(false);this.docPress={x:event.clientX,y:event.clientY};};
     this.onDocClick=event=>{
       const time=event.target?.closest?.('.subtitle-time');if(!time)return;
       if(this.reader.tool&&this.reader.tool!=='select')return;
@@ -182,13 +232,14 @@ export class YouTubePane {
     document.addEventListener('click',this.onOutlineClick,true);
     // A hidden tab stops speaking; the learner returns to the same place.
     this.visibility=new MutationObserver(()=>{
-      if(tab.host.hidden){this.stopSceneLoop();this.player?.pauseVideo?.();}
+      if(tab.host.hidden){this.setLoopOpen(false);this.pauseLoopActive();this.player?.pauseVideo?.();}
     });
     this.visibility.observe(tab.host,{attributes:true,attributeFilter:['hidden']});
     this.onPageVisibility=()=>{
-      if(document.hidden&&this.sceneLoop){this.stopSceneLoop();this.player?.pauseVideo?.();}
+      if(document.hidden&&this.loopState?.active){this.pauseLoopActive();this.player?.pauseVideo?.();}
     };
     document.addEventListener('visibilitychange',this.onPageVisibility);
+    this.renderLoopUI();
     this.indexCues();
     this.renderNotes();
     this.timer=setInterval(()=>this.tick(),250);
@@ -197,7 +248,6 @@ export class YouTubePane {
   hasCues(){return !!this.reader.doc?.querySelector?.('.subtitle-cue .subtitle-time');}
   addSceneNote(note=null){
     const seconds=note?.videoAnchor.seconds??Math.floor(this.time());
-    this.stopSceneLoop();
     this.player?.pauseVideo?.();
     this.callbacks.onNote?.(seconds,note);
   }
@@ -205,9 +255,6 @@ export class YouTubePane {
     const doc=this.reader.doc;if(!doc?.body||this.disposed)return;
     const notes=videoNotes(this.reader.metadata),key=JSON.stringify(notes);
     if(this.notesKey===key&&this.notes?.isConnected)return;this.notesKey=key;
-    if(this.sceneLoop&&!notes.some(note=>note.id===this.sceneLoop.id&&note.videoAnchor.seconds===this.sceneLoop.start&&note.videoAnchor.videoId===this.youtube.videoId)){
-      this.stopSceneLoop();
-    }
     let box=this.notes;
     if(!box?.isConnected){
       box=doc.createElement('div');box.setAttribute('data-librememo-ui','video-notes');
@@ -216,7 +263,6 @@ export class YouTubePane {
       box.addEventListener('toggle',()=>this.reader.measure?.(),true);
     }
     box.innerHTML=videoNotesHTML(this.reader.metadata,{interactive:true});box.prepend(this.notesStyle);
-    if(this.sceneLoop)this.updateLoopControls();
     box.onclick=event=>{
       const control=event.target.closest('button,a');if(!control||!box.contains(control))return;
       if(control.hasAttribute('data-scene-add')){event.preventDefault();this.addSceneNote();return;}
@@ -225,7 +271,6 @@ export class YouTubePane {
       const menu=control.closest('.youtube-scene-menu');
       if(menu){menu.open=false;menu.querySelector('summary')?.focus();}
       if(control.hasAttribute('data-scene-play')){if(note.videoAnchor.videoId!==this.youtube.videoId){window.open(videoNoteURL(note),'_blank','noopener,noreferrer');return;}event.preventDefault();this.revealNote(note,true);}
-      else if(control.hasAttribute('data-scene-loop'))this.toggleSceneLoop(note);
       else if(control.hasAttribute('data-scene-edit'))this.addSceneNote(note);
       else if(control.hasAttribute('data-scene-delete'))this.callbacks.onDeleteNote?.(note);
     };
@@ -242,68 +287,230 @@ export class YouTubePane {
   }
   expandAtScene(){
     this.quietUntil=Date.now()+8000;
-    this.pane.classList.remove('youtube-collapsed');
-    this.$('size').setAttribute('aria-pressed','false');
-    this.$('size').title=t('영상 접기');
+    this.pane?.classList?.remove('youtube-collapsed');
+    const size=this.$?.('size');
+    if(size){size.setAttribute('aria-pressed','false');size.title=t('영상 접기');}
   }
-  toggleSceneLoop(note){
-    if(this.disposed||this.tab.host.hidden||note.videoAnchor.videoId!==this.youtube.videoId)return;
-    if(this.sceneLoop?.id===note.id){this.stopSceneLoop();return;}
-    if(this.playerError){this.sceneStatus(this.playerError);return;}
-    this.sceneStatus('');
-    this.sceneLoop={id:note.id,start:note.videoAnchor.seconds};
-    this.pendingSeek=null;
-    this.expandAtScene();
-    this.updateLoopControls();
-    if(this.ready)this.playSceneLoop();
+  duration(){let d=0;try{d=this.player?.getDuration?.()||0;}catch{}return Number.isFinite(d)&&d>0?d:undefined;}
+  getLoopState(){return this.loopState||clearLoopState();}
+  loopFlash(message){if(message)this.flash?.('<span>'+esc(message)+'</span>');}
+  bindLoopControls(){
+    const pop=this.pane?.querySelector('[data-yt-loop-popover]');if(!pop)return;
+    const commit=(which,input)=>{
+      const parsed=parseLoopTime(input.value,this.duration());
+      if(parsed!==null){
+        this.applyLoopState(updateLoopEndpoint(this.getLoopState(),which,parsed,this.duration()));
+      }else{
+        const val=which==='start'?this.getLoopState().start:this.getLoopState().end;
+        input.value=val!==null?formatLoopTime(val):'';
+      }
+    };
+    for(const which of ['start','end']){
+      const input=pop.querySelector(`[data-yt-loop-input="${which}"]`);
+      if(!input)continue;
+      input.addEventListener('blur',()=>commit(which,input));
+      input.addEventListener('keydown',event=>{
+        event.stopPropagation();
+        if(event.key==='Enter'){event.preventDefault();commit(which,input);input.blur();}
+        else if(event.key==='Escape'){
+          event.preventDefault();
+          const val=which==='start'?this.getLoopState().start:this.getLoopState().end;
+          input.value=val!==null?formatLoopTime(val):'';
+          input.blur();
+        }
+      });
+    }
+    pop.addEventListener('click',event=>{
+      const btn=event.target?.closest?.('button');if(!btn||!pop.contains(btn)||btn.disabled)return;
+      if(btn.hasAttribute('data-yt-loop-close')){this.setLoopOpen(false);this.$?.('loop')?.focus?.();return;}
+      if(btn.hasAttribute('data-yt-loop-jump')){
+        const pt=btn.dataset.ytLoopJump==='start'?this.getLoopState().start:this.getLoopState().end;
+        this.jumpToLoopPoint(pt,false);return;
+      }
+      if(btn.hasAttribute('data-yt-loop-nudge')){
+        const [which,delta]=btn.dataset.ytLoopNudge.split(':');
+        this.applyLoopState(nudgeLoopPoint(this.getLoopState(),which,Number(delta),this.duration()));return;
+      }
+      if(btn.hasAttribute('data-yt-loop-now')){
+        if(btn.dataset.ytLoopNow==='start')this.markLoopA();else this.markLoopB();return;
+      }
+      if(btn.hasAttribute('data-yt-loop-count')){
+        this.applyLoopState(setLoopMaxCount(this.getLoopState(),Number(btn.dataset.ytLoopCount)));return;
+      }
+      if(btn.hasAttribute('data-yt-loop-toggle')){this.toggleLoop();return;}
+      if(btn.hasAttribute('data-yt-loop-jump-a')){this.jumpToLoopPoint(this.getLoopState().start,true);return;}
+      if(btn.hasAttribute('data-yt-loop-clear')){this.clearLoop();return;}
+    });
+    this.onLoopOutside=event=>{
+      if(!this.loopOpen)return;
+      if(event.target?.closest?.('[data-yt-loop-popover],[data-yt="loop"]'))return;
+      this.setLoopOpen(false);
+    };
+    document.addEventListener('pointerdown',this.onLoopOutside,true);
   }
-  sceneStatus(message){
-    const status=this.notes?.querySelector('[data-scene-status]');
-    if(status){status.textContent=message;status.hidden=!message;}
+  positionLoopPopover(){
+    const pop=this.pane?.querySelector('[data-yt-loop-popover]'),btn=this.$?.('loop');
+    if(!pop||!btn||!this.pane)return;
+    const paneRect=this.pane.getBoundingClientRect?.(),btnRect=btn.getBoundingClientRect?.();
+    if(!paneRect?.width||!btnRect?.width)return;
+    const width=Math.min(296,Math.max(0,paneRect.width-16));
+    const left=Math.max(8,Math.min(btnRect.left-paneRect.left,paneRect.width-width-8));
+    pop.style.left=Math.round(left)+'px';
   }
-  updateLoopControls(){
-    const stop=this.$('loop-stop');
-    stop.hidden=!this.sceneLoop;
-    if(this.sceneLoop)stop.title=t('{time}부터 장면 반복 종료',{time:clock(this.sceneLoop.start)});
-    for(const button of this.notes?.querySelectorAll('[data-scene-loop]')||[]){
-      const active=button.dataset.sceneLoop===this.sceneLoop?.id;
-      if(button.getAttribute('aria-pressed')===String(active))continue;
-      button.setAttribute('aria-pressed',String(active));
-      button.querySelector('span').textContent=active?t('반복 종료'):t('이 장면 {n}초 반복',{n:SCENE_REPEAT_SECONDS});
+  setLoopOpen(open){
+    this.loopOpen=!!open;
+    this.renderLoopUI();
+    if(this.loopOpen)this.positionLoopPopover();
+  }
+  closeLoopPopover(){
+    if(!this.loopOpen)return false;
+    this.setLoopOpen(false);
+    this.$?.('loop')?.focus?.();
+    return true;
+  }
+  renderLoopUI(){
+    const state=this.getLoopState(),valid=hasValidLoopRange(state),hasAny=state.start!==null||state.end!==null;
+    const btn=this.$?.('loop');
+    if(btn){
+      btn.setAttribute('aria-expanded',String(!!this.loopOpen));
+      btn.setAttribute('aria-pressed',String(!!state.active));
+      if(state.active&&valid)btn.dataset.loopState='active';
+      else if(hasAny)btn.dataset.loopState='saved';
+      else delete btn.dataset.loopState;
+      const span=btn.querySelector('span');
+      if(span){
+        if(valid)span.textContent=`${formatLoopTime(state.start)}–${formatLoopTime(state.end)}${state.active&&state.maxCount>0?` ${state.completed}/${state.maxCount}`:''}`;
+        else if(state.start!==null)span.textContent=`A ${formatLoopTime(state.start)}`;
+        else span.textContent=t('구간 반복');
+      }
+      btn.title=valid?`${t('구간 반복')}: ${formatLoopTime(state.start)} – ${formatLoopTime(state.end)}`:t('구간 반복');
+    }
+    const pop=this.pane?.querySelector?.('[data-yt-loop-popover]');if(!pop)return;
+    pop.hidden=!this.loopOpen;
+    pop.dataset.active=String(!!state.active);
+    const prog=pop.querySelector('[data-yt-loop-progress]');
+    if(prog){
+      const showProg=state.active&&state.maxCount>0;
+      prog.hidden=!showProg;
+      prog.textContent=showProg?`${state.completed}/${state.maxCount}`:'';
+    }
+    const activeEl=pop.ownerDocument?.activeElement;
+    for(const [which,val] of [['start',state.start],['end',state.end]]){
+      const jump=pop.querySelector(`[data-yt-loop-jump="${which}"]`);
+      if(jump)jump.disabled=val===null;
+      const input=pop.querySelector(`[data-yt-loop-input="${which}"]`);
+      if(input&&activeEl!==input)input.value=val!==null?formatLoopTime(val):'';
+      for(const nudge of pop.querySelectorAll(`[data-yt-loop-nudge^="${which}:"]`))nudge.disabled=val===null;
+    }
+    for(const countBtn of pop.querySelectorAll('[data-yt-loop-count]')){
+      countBtn.setAttribute('aria-pressed',String(Number(countBtn.dataset.ytLoopCount)===state.maxCount));
+    }
+    const toggle=pop.querySelector('[data-yt-loop-toggle]');
+    if(toggle){
+      toggle.disabled=!valid;
+      toggle.setAttribute('aria-pressed',String(!!state.active));
+      toggle.textContent=state.active?t('반복 중지'):t('반복 시작');
+    }
+    const jumpA=pop.querySelector('[data-yt-loop-jump-a]');
+    if(jumpA)jumpA.hidden=state.start===null;
+    const clear=pop.querySelector('[data-yt-loop-clear]');
+    if(clear)clear.hidden=!hasAny;
+  }
+  syncLoopMonitor(){
+    const active=!!(this.playing&&this.loopState?.active&&hasValidLoopRange(this.loopState)&&!this.disposed&&!this.tab?.host?.hidden&&!this.pane?.ownerDocument?.hidden);
+    if(active){
+      if(!this.loopTimer)this.loopTimer=setInterval(()=>this.runLoopCheck(false),100);
+    }else if(this.loopTimer){
+      clearInterval(this.loopTimer);
+      this.loopTimer=0;
     }
   }
-  stopSceneLoop(){
-    if(!this.sceneLoop)return;
-    this.sceneLoop=null;
-    this.updateLoopControls();
-  }
-  sceneLoopEnd(){
-    const duration=this.player?.getDuration?.();
-    const end=this.sceneLoop.start+SCENE_REPEAT_SECONDS;
-    return duration>0?Math.min(end,duration):end;
-  }
-  playSceneLoop(){
-    if(this.tab.host.hidden||this.pane.ownerDocument.hidden){this.stopSceneLoop();return;}
-    if(this.sceneLoopEnd()<=this.sceneLoop.start){
-      this.stopSceneLoop();
-      this.sceneStatus(t('이 메모의 시점이 영상 끝에 있어 반복할 구간이 없습니다.'));
-      return;
+  applyLoopState(next,{seekToStart=false,play=false,flash=''}={}){
+    this.loopState=next;
+    saveYtLoop(this.youtube?.videoId,next);
+    this.renderLoopUI();
+    this.syncLoopMonitor();
+    if(seekToStart&&next.start!==null){
+      this.loopSeekCooldown=Date.now();
+      this.expandAtScene?.();
+      this.seekPlayer(next.start,play);
     }
-    this.seekPlayer(this.sceneLoop.start,true);
-    this.remember();
+    if(flash)this.loopFlash(flash);
   }
-  maintainSceneLoop(time,ended=false){
-    if(!this.sceneLoop||(!ended&&!this.playing))return false;
-    const {start}=this.sceneLoop,end=this.sceneLoopEnd();
-    // A scrub away from the passage takes precedence. Allow for keyframe seeks
-    // and the existing quarter-second clock, including double-speed playback.
-    if(this.tab.host.hidden||this.pane.ownerDocument.hidden||end<=start||time<start-1.5||time>end+1.5){
-      this.stopSceneLoop();
+  pauseLoopActive(flash=''){
+    if(!this.loopState?.active)return;
+    this.applyLoopState({...this.loopState,active:false},{flash});
+  }
+  maybePauseLoopForSeek(seconds){
+    if(!this.loopState?.active)return;
+    if(shouldPauseLoopOnManualSeek(this.loopState,seconds)){
+      this.pauseLoopActive(t('구간 반복 일시 중지'));
+    }else{
+      this.loopSeekCooldown=Date.now();
+    }
+  }
+  runLoopCheck(ended=false){
+    const state=this.getLoopState();
+    if(this.disposed||!state.active||!hasValidLoopRange(state))return false;
+    if(this.tab?.host?.hidden||this.pane?.ownerDocument?.hidden){this.pauseLoopActive();return false;}
+    if(!ended&&!this.playing)return false;
+    let nowTime=0;
+    if(ended)nowTime=this.duration()??state.end??0;
+    else{try{nowTime=this.player?.getCurrentTime?.()??0;}catch{nowTime=0;}}
+    const res=evaluateLoopTick(state,nowTime,{nowMs:Date.now(),lastSeekMs:this.loopSeekCooldown||0,ended});
+    if(res.action==='seek_start'&&res.nextState.start!==null){
+      this.loopSeekCooldown=Date.now();
+      this.loopState=res.nextState;
+      this.renderLoopUI();
+      this.seekPlayer(res.nextState.start,ended||this.player?.getPlayerState?.()!==1);
+      return true;
+    }
+    if(res.action==='complete'){
+      this.applyLoopState(res.nextState,{flash:t('구간 반복 완료 ({n}회)',{n:res.nextState.maxCount})});
       return false;
     }
-    if(!ended&&time<end)return false;
-    this.seekPlayer(start,ended);
-    return true;
+    return false;
+  }
+  markLoopA(){
+    const next=setLoopPointA(this.getLoopState(),this.time(),this.duration());
+    this.applyLoopState(next,{flash:t('시작(A) {time}',{time:formatLoopTime(next.start)})});
+  }
+  markLoopB(){
+    const next=setLoopPointB(this.getLoopState(),this.time(),this.duration());
+    if(!hasValidLoopRange(next))return;
+    this.applyLoopState(next,{
+      seekToStart:true,
+      play:true,
+      flash:t('구간 반복 {a} – {b}',{a:formatLoopTime(next.start),b:formatLoopTime(next.end)}),
+    });
+  }
+  toggleLoop(){
+    const state=this.getLoopState();
+    if(!hasValidLoopRange(state)){this.setLoopOpen(true);return;}
+    const next=toggleLoopActive(state);
+    if(next.active){
+      const now=this.time();
+      const outside=next.start!==null&&next.end!==null&&(now<next.start-0.1||now>=next.end-0.2);
+      this.applyLoopState(next,{
+        seekToStart:outside,
+        play:true,
+        flash:t('구간 반복 {a} – {b}',{a:formatLoopTime(next.start),b:formatLoopTime(next.end)}),
+      });
+      if(!outside&&!this.playing)try{this.player?.playVideo?.();}catch{}
+    }else{
+      this.applyLoopState(next,{flash:t('구간 반복 꺼짐')});
+    }
+  }
+  clearLoop(){
+    const state=this.getLoopState();
+    if(state.start===null&&state.end===null)return;
+    this.applyLoopState(clearLoopState(),{flash:t('구간 반복 초기화')});
+  }
+  jumpToLoopPoint(seconds,play=false){
+    if(seconds===null||seconds===undefined||!Number.isFinite(seconds)||this.disposed)return;
+    this.loopSeekCooldown=Date.now();
+    this.expandAtScene?.();
+    this.seekPlayer(seconds,play);
   }
   indexCues(){
     const doc=this.reader.doc;if(!doc)return;
@@ -321,21 +528,22 @@ export class YouTubePane {
         if(this.disposed)return;
         this.ready=true;
         this.player.setPlaybackRate?.(Number(this.$('rate').value));
-        if(this.sceneLoop)this.playSceneLoop();
-        else if(this.pendingSeek){
+        if(this.pendingSeek){
           const {seconds,play,prepare}=this.pendingSeek;
           this.pendingSeek=null;
           if(prepare)this.prepareScene(seconds);else this.seek(seconds,play);
         }
+        this.syncLoopMonitor();
       },
       onStateChange:event=>{
         if(this.disposed)return;
         if(event.data===1)this.preparedTime=null;
         const playing=event.data===1;this.playing=playing;if(playing)this.resumeZones();
+        this.syncLoopMonitor();
         if(event.data===5)this.player?.setPlaybackRate?.(Number(this.$('rate').value));
         this.$('play').setAttribute('aria-label',playing?t('일시정지'):t('재생'));
-        if(event.data===0&&this.sceneLoop&&this.maintainSceneLoop(this.player.getDuration?.()||this.time(),true))return;
-        if(!playing&&this.ready&&(!this.sceneLoop||event.data===2))this.remember(true);
+        if(event.data===0&&this.loopState?.active&&this.runLoopCheck(true))return;
+        if(!playing&&this.ready&&(!this.loopState?.active||event.data===2))this.remember(true);
         if(event.data===0)this.callbacks.onEnded?.();
       },
       onError:event=>this.message([101,150,153].includes(event.data)?t('이 영상은 다른 사이트에서 재생할 수 없게 막혀 있습니다. 「YouTube에서 열기」로 보세요. 자막과 주석은 여기서 계속 쓸 수 있습니다.'):t('영상을 재생하지 못했습니다. (YouTube 오류 {code})',{code:event.data})),
@@ -350,6 +558,7 @@ export class YouTubePane {
     const target=event.target?.nodeType===1?event.target:null,key=event.key;
     if(target?.closest?.('input,textarea,select,[contenteditable=""],[contenteditable=true],[role=separator],[role=slider]'))return false;
     if((key===' '||key==='Enter')&&target?.closest?.('button,a,summary,[role=button]')&&!target.closest('.youtube-zones'))return false;
+    if(key==='Escape'&&this.loopOpen){this.closeLoopPopover();return true;}
     const p=this.player,ok=!!p?.seekTo&&this.ready,lower=key.length===1?key.toLowerCase():key;
     const skip=seconds=>{this.seekBy(seconds);this.flash(seconds<0?icon('undo',26)+'<span>'+t('{n}초',{n:-seconds})+'</span>':'<span>'+t('{n}초',{n:seconds})+'</span>'+icon('redo',26));};
     if(key==='?'){this.callbacks.onShortcuts?.();return true;}
@@ -376,6 +585,10 @@ export class YouTubePane {
       try{if(this.captionsOn){p.unloadModule?.('captions');this.captionsOn=false;}else{p.loadModule?.('captions');p.setOption?.('captions','reload',true);this.captionsOn=true;}}catch{}
       this.flash('<span>'+(this.captionsOn?t('YouTube 자막 켬'):t('YouTube 자막 끔'))+'</span>');return true;
     }
+    if(key==='['&&!event.shiftKey){this.markLoopA();return true;}
+    if(key===']'&&!event.shiftKey){this.markLoopB();return true;}
+    if(lower==='r'&&!event.shiftKey){this.toggleLoop();return true;}
+    if((lower==='r'&&event.shiftKey)||(key==='\\'&&!event.shiftKey)){this.clearLoop();return true;}
     return false;
   }
   yieldZones(active){
@@ -384,7 +597,7 @@ export class YouTubePane {
   }
   resumeZones(){this.pane?.querySelector('.youtube-zones')?.removeAttribute('data-yield');}
   // An unplayable video keeps YouTube's own message and links reachable.
-  message(text){this.playerError=text;this.stopSceneLoop();const el=this.pane.querySelector('.youtube-message');el.textContent=text;el.hidden=false;this.pane.querySelector('.youtube-zones').hidden=true;}
+  message(text){this.playerError=text;this.pauseLoopActive();const el=this.pane.querySelector('.youtube-message');el.textContent=text;el.hidden=false;this.pane.querySelector('.youtube-zones').hidden=true;}
   /**
    * Full screen for the video with its tap zones. Browsers without element full screen
    * (iPhone Safari) get the same picture filling the window; Esc or a double tap returns.
@@ -398,7 +611,7 @@ export class YouTubePane {
     try{const result=request.call(video);result?.catch?.(fill);}catch{fill();}
   }
   /** A short sign in the middle of the picture, as YouTube shows for taps. */
-  flash(html){const el=this.pane.querySelector('.youtube-flash');el.innerHTML=html;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');}
+  flash(html){const el=this.pane?.querySelector?.('.youtube-flash');if(!el)return;el.innerHTML=html;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');}
   /** The playing time; right after a seek, the target until the player reports it (it answers with the old time for a moment). */
   // "current / total"; the total is left out until the player reports a duration.
   clockText(t){let total=0;try{total=this.player?.getDuration?.()||0;}catch{}return total>0?clock(t)+' / '+clock(total):clock(t);}
@@ -415,14 +628,14 @@ export class YouTubePane {
   // instead cue the scene, which loads only a preview until the user plays.
   prepareScene(seconds){
     if(!Number.isFinite(seconds)||this.disposed)return;
-    this.stopSceneLoop();
+    this.maybePauseLoopForSeek(seconds);
     this.preparedTime=seconds;this.savedAt=seconds;this.target=null;
     if(!this.ready||!this.player?.cueVideoById){this.pendingSeek={seconds,play:false,prepare:true};return;}
     this.player.cueVideoById({videoId:this.youtube.videoId,startSeconds:seconds});this.tick(true);
   }
   seek(seconds,play=false){
     if(!Number.isFinite(seconds)||this.disposed)return;
-    this.stopSceneLoop();
+    this.maybePauseLoopForSeek(seconds);
     this.seekPlayer(seconds,play);
   }
   seekPlayer(seconds,play){
@@ -439,7 +652,6 @@ export class YouTubePane {
   tick(force=false){
     if(this.disposed||!this.ready)return;
     const t=this.time();
-    if(!force&&this.sceneLoop&&this.maintainSceneLoop(t))return;
     this.$('clock').textContent=this.clockText(t);
     const index=cueAt(this.cues,t);
     if(index!==this.current||force){
@@ -449,7 +661,7 @@ export class YouTubePane {
       // Following keeps the playing line in the middle of the subtitle area.
       if(cue&&this.follow&&(this.playing||force)&&Date.now()>this.quietUntil)this.reveal(true);
     }
-    if(this.playing&&!this.sceneLoop&&Math.abs(t-this.savedAt)>=5)this.remember();
+    if(this.playing&&!this.loopState?.active&&Math.abs(t-this.savedAt)>=5)this.remember();
   }
   /** Scroll the current cue into view only when it has left the visible area. */
   reveal(always=false,behavior='smooth'){
@@ -516,7 +728,7 @@ export class YouTubePane {
   bindResize(){
     const handle=this.pane.querySelector('.youtube-resize');this.videoShare=pref('height',0,v=>v>=VIDEO_SHARE_MIN&&v<=VIDEO_SHARE_MAX)||null;
     this.applyVideoHeight();
-    this.onWindowResize=()=>this.applyVideoHeight();window.addEventListener('resize',this.onWindowResize);
+    this.onWindowResize=()=>{this.applyVideoHeight();if(this.loopOpen)this.positionLoopPopover();};window.addEventListener('resize',this.onWindowResize);
     // Tab activation, sidebar resizing and wrapping controls can change the
     // available height without resizing the browser window.
     if(typeof ResizeObserver!=='undefined'){
@@ -590,7 +802,8 @@ export class YouTubePane {
   }
   dispose(){
     document.removeEventListener('visibilitychange',this.onPageVisibility);
-    this.stopSceneLoop();
+    if(this.onLoopOutside)document.removeEventListener('pointerdown',this.onLoopOutside,true);
+    if(this.loopTimer){clearInterval(this.loopTimer);this.loopTimer=0;}
     this.notes?.remove();
     if(this.disposed)return;this.disposed=true;this.sizeObserver?.disconnect();window.removeEventListener('resize',this.onWindowResize);window.removeEventListener('blur',this.onWindowBlur);window.removeEventListener('focus',this.onWindowFocus);clearInterval(this.timer);clearTimeout(this.tapTimer);document.removeEventListener('keydown',this.onFullscreenKey);this.visibility.disconnect();document.removeEventListener('click',this.onOutlineClick,true);
     if(this.ready)this.remember(true);

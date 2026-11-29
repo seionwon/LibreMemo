@@ -7075,3 +7075,23 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **보존한 역사적 기록·외부 경계:** 이전 작업 이력(`docs/기능 추가 history.md`의 기존 항목, `docs/verification/`, `docs/rename-to-librememo*.md`), `AGENTS.md`, `codememo-integration/` 미적용 패치, `.codememo-design/` 아카이브 카탈로그 및 CodeMemo 대화에 연결된 물리 소스 디렉터리 경로는 정책에 따라 유지했습니다.
 - **로컬 검증:** `npm run build`(`1.9.98`), `npm run check`(271개 JS/JSON), 단위 검사 **1,075개 전체 통과**, `git diff --check`를 통과했으며, 빌드 결과물(`dist/`)과 활성 소스·확장·스크립트·워크플로·README·테스트 전체에서 구 명칭 0건을 확인했습니다. 실제 Chrome 검사 92종은 GitHub Actions `verify`에서 확인합니다.
 - **최종 게시·온라인 확인 (2026-11-29 19:49:25 +09:00):** 커밋 `18c768e4811fbbcac4026c3c01e0b13d10a2b621`의 [Actions 46252973269](https://github.com/seionwon/LibreMemo/actions/runs/46252973269)에서 `build`(2분 37초)·`deploy`(11초)·`verify`(11분 41초)가 모두 성공해 [LibreMemo 1.9.98](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(`LibreMemo-v1` IndexedDB·`/LibreMemo/` manifest·`LibreMemo-library.json`·`data-librememo-mark`·PDF 픽스처·동기화·업데이트 포함)를 확인했습니다. 공개 핵심 파일 12종(`index.html`, `styles.css`, `manifest.webmanifest` `id: "/LibreMemo/"`, `src/version.js` `APP_VERSION = "1.9.98"`, `src/data-folder.js`, `src/storage.js`, `src/preferences.js`, `src/document.js`, `src/pdf-document.js`, `src/sync-adapter.js`, `src/app.js`, `sw.js` `VERSION = "1.9.98"`, `CACHE = 'librememo-d80237e1'`)이 모두 HTTP 200, `dist/`와 바이트 단위 일치, 구 명칭 검출 **0건**임을 확인했습니다.
+
+
+<a id="hist-20261129-007"></a>
+### 2026-11-29 20:07:19 +09:00 — 유튜브 장면 10초 반복 제거 및 MemoSuite 구간 반복(A–B) 기능 도입·도움말 전면 개편 (1.9.99)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-007 |
+| 변경 종류 | YouTube 구간 반복 엔진·플레이어 UI·단축키(`public/src/youtube-loop.js`, `public/src/youtube-ui.js`, `public/src/youtube-notes.js`, `public/src/app.js`, `public/src/utils.js`, `public/src/distribution.js`, `public/design.tailwind.css`, `public/styles.css`) · About/도움말/영어 번역/README(`public/index.html`, `public/src/help-content.js`, `public/src/help-content.en.js`, `public/src/locales/en/*.js`, `README.md`) · 배포 검증/테스트(`.github/workflows/deploy-pages.yml`, `tests/youtube-loop.test.mjs`, `tests/youtube-notes.test.mjs`, `tests/help.test.mjs`, `tests/browser-help.integration.mjs`, `tests/browser-youtube-notes.integration.mjs`) |
+| 상태 | 1.9.99 로컬 검증 완료 · GitHub Pages 배포 진행 중 |
+
+- **기존 장면 10초 반복 제거:** 시점 메모의 ⋯ 메뉴에서 `이 장면 10초 반복` 버튼과 상수(`SCENE_REPEAT_SECONDS`), 영상 막대의 `반복 종료` 버튼 및 관련 상태·번역·테스트(`tests/youtube-scene-repeat.test.mjs`)를 모두 제거했습니다. 시점 메모 메뉴에는 `메모 편집`과 `메모 삭제`만 유지됩니다.
+- **MemoSuite 방식 YouTube 구간 반복(A–B) 이식(`public/src/youtube-loop.js`, `public/src/youtube-ui.js`):**
+  - 영상 막대에 **구간 반복** 버튼(`[data-yt="loop"]`)과 전용 설정 팝오버(`[data-yt-loop-popover]`)를 추가했습니다.
+  - **시작(A)·끝(B) 지정:** `현재` 버튼으로 지금 재생 위치를 바로 찍거나 `1:23`·`1:23.5`·`1:02:03` 형식으로 직접 입력하고, `-0.5` / `+0.5` 버튼으로 0.5초 단위 미세 조정 및 `A`/`B` 버튼으로 즉시 이동할 수 있습니다. A 없이 B를 찍으면 `0:00`부터 B까지, B가 A보다 앞이면 자동 스왑하며 최소 구간 0.5초를 보장합니다.
+  - **반복 횟수·고정밀 감시:** `무한`·`3회`·`5회`·`10회` 프리셋과 진행 표시(`완료/전체`)를 지원합니다. 재생 중이면서 반복이 켜진 동안에만 100ms 간격으로 감시하고(350ms 쿨다운으로 중복 카운트 방지), 영상 끝(`onStateChange(0)`) 도달 시에도 정상 되돌림·횟수 완료 처리를 수행합니다.
+  - **키보드 단축키:** `[`(시작 A), `]`(끝 B 지정 후 즉시 반복 시작), `R`(구간 반복 켜기·끄기), `Shift+R` 또는 `\`(초기화), `Esc`(팝오버 닫기)를 지원하며 YouTube 단축키 목록(`?`)에도 반영했습니다.
+  - **재생 흐름·보존:** 일시정지 후 다시 재생하면 반복을 이어가며, B 이후 시점으로 수동 이동(다른 자막·시점 메모 클릭 등)하면 A·B는 남긴 채 반복만 일시 중지합니다. 탭 전환·숨김 시 재생과 반복을 안전하게 멈춥니다. 지정한 A·B와 반복 횟수는 영상별로 `localStorage`(`librememo-yt-loop-<videoId>`)에 기억하며, 다시 열 때는 비활성으로 시작해 일반 재생을 방해하지 않습니다. 내보낸 HTML에는 팝오버나 반복 상태를 남기지 않습니다.
+- **도움말·About·영어 번역·README 갱신:** `새 기능 따라 하기`, `영상의 중요한 장면만 시점 메모로 모으기`, `외국어 영상으로 듣고 따라 말하며 공부하기`, `유튜브 시점 메모와 자막 주석`, `키보드 단축키와 폰에서 조작하기`(한국어·영어 모두 동일 구조), About 모달, `public/src/locales/en/reader.js`·`shell.js`, `README.md`의 10초 반복 안내를 모두 구간 반복(A–B)으로 교체했습니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.99`), `npm run check`(272개 JS/JSON), 단위 검사 **1,079개 전체 통과**(신규 `tests/youtube-loop.test.mjs`·`i18n.test.mjs`·`help.test.mjs`·`youtube-notes.test.mjs`·`youtube.test.mjs` 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser-youtube-notes.integration.mjs`, `tests/browser-help.integration.mjs` 포함 92종)는 GitHub Actions `verify`에서 확인합니다.

@@ -54,7 +54,7 @@ test('the new features guide can be opened from the first tutorial or found by e
  assert.equal(f.doc.querySelector('#help-article-title').textContent,'새 기능 따라 하기');
  const tasks=[
    ['내 주석에서 찾기','search-outline'],['형광펜 색 이름','colors'],
-   ['발췌 노트','export-html'],['장면 10초 반복','youtube'],
+   ['발췌 노트','export-html'],['구간 반복','youtube'],
    ['UI 글자 크기','reading-view'],['목차 이름 편집','search-outline'],
    ['짧은 획','pen-and-shapes'],['저장 폴더 연결','storage-folder']
  ];

@@ -85,8 +85,8 @@ export const HELP_TOPICS = [
   "id": "review-tutorial",
   "group": "tutorial",
   "title": "Try the new features",
-  "summary": "Find annotations you left in a document, group them by color name, and copy excerpt notes. Also covers repeating a YouTube scene with a moment note and recent changes to reading and writing controls.",
-  "keywords": "new features what’s new recent review reading notes find marked sentences excerpt notes markdown search my annotations highlight color names YouTube scene repeat 10 seconds loop UI text size font size rename contents TOC pen dot short stroke reconnect storage folder",
+  "summary": "Find annotations you left in a document, group them by color name, and copy excerpt notes. Also covers repeating a YouTube section with A-B loop and recent changes to reading and writing controls.",
+  "keywords": "new features what’s new recent review reading notes find marked sentences excerpt notes markdown search my annotations highlight color names YouTube A-B loop section repeat repeat count UI text size font size rename contents TOC pen dot short stroke reconnect storage folder",
   "sections": [
    {
     "title": "Search my annotations",
@@ -111,10 +111,10 @@ export const HELP_TOPICS = [
     ]
    },
    {
-    "title": "Repeat a YouTube scene for 10 seconds",
+    "title": "YouTube A-B section loop",
     "paragraphs": [
-     "Open a YouTube document and, at a scene you want to watch again, tap Moment note in the video bar. Type a line and tap Save moment note. Scenes that already have a note are easy to find in the moment note list below the video.",
-     "Tap ⋯ on the right of the note → Repeat this scene for 10 seconds. For a note left at 1:23, it loops from 1:23 to 1:33. If the end of the video is closer, it repeats the remaining part up to the end. Tap Stop repeating in the video bar or in the same note’s ⋯ to keep watching from the current position."
+     "Open a YouTube document and tap A-B Loop in the video bar. Use Now on the Start (A) and End (B) rows to capture the current time, or type a time like 1:23 directly, and fine-tune in 0.5-second steps with -0.5/+0.5. On the keyboard, press [ to mark Start (A) and ] to mark End (B) and start looping right away.",
+     "Choose a repeat count from ∞, 3×, 5×, or 10×. Tap Stop loop (or press R) to continue watching from your current position, and Clear (or Shift+R / \\) removes the saved A and B points. Tap Go to A to jump back to the start; your A-B range is remembered per video so it is ready the next time you open it."
     ]
    },
    {
@@ -594,8 +594,8 @@ export const HELP_TOPICS = [
   "id": "tut-youtube-moments",
   "group": "tutorial",
   "title": "Collect key scenes from a video as moment notes",
-  "summary": "Even without subtitles, leave a video time and a one-line note, then find the scenes you need and repeat them 10 seconds at a time.",
-  "keywords": "YouTube moment notes timestamp time stamp scene bookmark cooking workout exercise instrument practice repeat loop 10 seconds search by time tutorial",
+  "summary": "Even without subtitles, leave a video time and a one-line note, then find the scenes you need and loop any A-B section.",
+  "keywords": "YouTube moment notes timestamp time stamp scene bookmark cooking workout exercise instrument practice repeat A-B loop section repeat search by time tutorial",
   "sections": [
    {
     "title": "When to use this",
@@ -619,8 +619,8 @@ export const HELP_TOPICS = [
       "text": "Notes collect in time order in the list below the video. Tap a time to play from that scene, and use ⋯ on the right of a note to edit its time and text or delete it."
      },
      {
-      "title": "Repeat tricky scenes.",
-      "text": "Tap ⋯ on the note you want to practice → Repeat this scene for 10 seconds. It loops the 10 seconds from that time. After trying it yourself, tap Stop repeating in the video bar to keep watching."
+      "title": "Loop tricky sections.",
+      "text": "Tap a note’s time to jump there, then open A-B Loop in the video bar (or press [ and ] on the keyboard) to set Start (A) and End (B). Fine-tune with -0.5/+0.5 and pick a repeat count (∞, 3×, 5×, 10×); when you are done practicing, tap Stop loop (or press R) to keep watching."
      },
      {
       "title": "Slow it down for a closer look.",
@@ -684,8 +684,8 @@ export const HELP_TOPICS = [
       "text": "Tap the time at the start of a subtitle line to play from that line. Press ← to go back 5 seconds and listen again. Try saying the sentence aloud after hearing it."
      },
      {
-      "title": "Loop the hard scenes.",
-      "text": "Leave a note like ‘Pronunciation practice’ on that scene with Moment note in the video bar, then tap the note’s ⋯ → Repeat this scene for 10 seconds. Repeat until it feels natural, then exit with Stop repeating."
+      "title": "Loop the hard sections.",
+      "text": "Press [ at the start of a line and ] at the end, or open A-B Loop in the video bar to set Start (A) and End (B). Use ±0.5s fine-tuning and repeat counts (∞, 3×, 5×, 10×) until it feels natural, then exit with Stop loop (or R)."
      },
      {
       "title": "Adjust the speed.",
@@ -1956,7 +1956,7 @@ export const HELP_TOPICS = [
   "group": "features",
   "title": "YouTube moment notes and subtitle annotations",
   "summary": "Keep just the time and a note for a particular scene, or annotate subtitles while you watch.",
-  "keywords": "YouTube video moment note timestamp time link scene 10 seconds loop repeat playlist subtitles captions SRT chapters contents translation thumbnail bookmark follow scene resize size full screen",
+  "keywords": "YouTube video moment note timestamp time link scene A-B loop section repeat start end repeat count playlist subtitles captions SRT chapters contents translation thumbnail bookmark follow scene resize size full screen",
   "sections": [
    {
     "title": "Moment notes without subtitles",
@@ -1974,17 +1974,17 @@ export const HELP_TOPICS = [
     ]
    },
    {
-    "title": "Repeat a scene for 10 seconds",
+    "title": "Repeat a section (A-B loop)",
     "paragraphs": [
-     "Tap ⋯ → Loop this scene for 10 seconds on the moment note you want to watch again. It plays 10 seconds from the time in the note and then goes back to the same spot. If there are fewer than 10 seconds left in the video, it repeats what remains. To pause briefly, tap Pause. When you play again, the same section repeats.",
-     "To keep watching, tap Stop loop on the video bar or in the same note menu. Tapping another note’s time or a subtitle time ends the loop and plays from that scene. Switching to another document tab ends the loop and pauses the video."
+     "Tap A-B Loop on the video bar to set Start (A) and End (B). Capture the current position with Now, type times like 1:23 or 1:23.5 directly, adjust in 0.5-second steps with -0.5/+0.5, or tap A and B to jump to each point. On the keyboard, [ marks A and ] marks B and immediately starts looping from A. Pressing ] without A loops from 0:00 to B, and marking B before A swaps them automatically. Pick a repeat count from ∞, 3×, 5×, or 10×.",
+     "To pause briefly, tap Pause; playing again continues the loop. To keep watching, tap Stop loop in the A-B Loop popover or press R. Clear (or Shift+R / \\) erases the saved A and B points. Jumping past B via another moment note or subtitle pauses looping while keeping your A and B markers. Switching to another document tab pauses playback and looping. Your A-B markers and repeat count are remembered per video, and reopen inactive so normal playback is never trapped."
     ]
    },
    {
     "title": "Tapping the video",
     "paragraphs": [
      "Tap the middle of the video once to play or pause, and the left or right edge to skip back or forward. Choose how far to skip in the options of Library → YouTube → Annotate subtitles: set Skip back and forward to 5, 10 or 15 seconds. Double-tap the video or press F to switch to video full screen, and do it again to return. The YouTube progress bar and menus below the video still work.",
-     "The video bar has Follow, current position / total time, playback speed, Moment note, Bookmark, Contents, Attach subtitles or Replace subtitles, Collapse video and Open in YouTube. Previous and next video buttons for a playlist appear when there is a video to move to. When you reopen it, the video is ready at the moment you last watched, and you start playback yourself."
+     "The video bar has Follow, current position / total time, playback speed, Moment note, A-B Loop, Bookmark, Contents, Attach subtitles or Replace subtitles, Collapse video and Open in YouTube. Previous and next video buttons for a playlist appear when there is a video to move to. When you reopen it, the video is ready at the moment you last watched, and you start playback yourself."
     ]
    },
    {
@@ -2016,7 +2016,7 @@ export const HELP_TOPICS = [
    {
     "title": "Keyboard and offline",
     "paragraphs": [
-     "Space or K plays or pauses, ←/→ moves 5 seconds and J/L moves 10 seconds. , and . step one frame while paused, < and > change speed, 0–9, Home and End jump to a position, ↑/↓ change volume, M mutes, C toggles YouTube captions, F toggles video full screen, and Shift+N/P go to the next or previous video in a playlist. Press ? to open the list. When an input field, button or the resize strip has focus, that control’s own keys come first.",
+     "Space or K plays or pauses, ←/→ moves 5 seconds and J/L moves 10 seconds. , and . step one frame while paused, < and > change speed, 0–9, Home and End jump to a position, ↑/↓ change volume, M mutes, C toggles YouTube captions, [ and ] set A-B loop start and end, R toggles looping, Shift+R or \\ clears the loop, F toggles video full screen, and Shift+N/P go to the next or previous video in a playlist. Press ? to open the list. When an input field, button or the resize strip has focus, that control’s own keys come first.",
      "The storage folder and exports contain the video information, thumbnail, imported subtitles, annotations and bookmarks, but not the video file itself. Subtitles and notes can be read offline, but playing the video needs the internet. If embedded playback is restricted, use Open in YouTube and keep taking subtitle notes in LibreMemo."
     ]
    }
@@ -3015,7 +3015,7 @@ export const HELP_TOPICS = [
    {
     "title": "Shortcuts for video and page turning",
     "paragraphs": [
-     "In YouTube documents, video shortcuts take priority. F is video full screen, and Shift+P is the previous video in the playlist. Press ? to open the list of video shortcuts. In paginated ebook reading, the arrow keys, PageUp, PageDown and Space turn pages. When a button or input field has focus, that control’s keys take priority."
+     "In YouTube documents, video shortcuts take priority. [ and ] set A-B loop start and end, R toggles looping (Shift+R or \\ clears it), F is video full screen, and Shift+P is the previous video in the playlist. Press ? to open the list of video shortcuts. In paginated ebook reading, the arrow keys, PageUp, PageDown and Space turn pages. When a button or input field has focus, that control’s keys take priority."
     ]
    },
    {

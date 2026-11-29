@@ -58,25 +58,52 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
     await sceneAction(second,'edit');await fill('[data-scene-time]','1:35');await fill('[data-scene-text]','수정한 장면');await page.click('[data-scene-save]');await page.waitFor('!document.querySelector("#dialog").open');
     saved=await state();assert.equal(saved.annotations.find(a=>a.id===second).videoAnchor.seconds,95);assert.equal(saved.body,original,'notes never rewrite the immutable reading source');
     await clickSceneControl(second,'play');assert.deepEqual(await page.evaluate('({time:window.__ytPlayers.at(-1).t,state:window.__ytPlayers.at(-1).state})'),{time:95,state:1});assert.equal(await page.evaluate('document.querySelectorAll(".tab").length'),1,'playing a scene never opens a browser tab');
-    await sceneAction(second,'loop');
-    const stopLoop='.document-host:not([hidden]) [data-yt=loop-stop]';
+    // Old 10-second scene repeat is removed; MemoSuite A-B section loop replaces it.
+    assert.equal(await inFrame('!!d.querySelector("[data-scene-loop]")'),false,'old 10s scene repeat button is removed');
+    const loopBtn='.document-host:not([hidden]) [data-yt=loop]';
+    const loopPop='.document-host:not([hidden]) [data-yt-loop-popover]';
     const seekCount=()=>page.evaluate("window.__ytPlayers.at(-1).calls.filter(c=>c[0]==='seek').length");
-    assert.equal(await inFrame(`d.querySelector('[data-scene-loop="${second}"]').getAttribute('aria-pressed')`),'true');
-    assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(stopLoop)}).getClientRects().length`),true);
+    await page.click(loopBtn);
+    assert.equal(await page.evaluate(`!document.querySelector(${JSON.stringify(loopPop)}).hidden`),true);
+    // Mark A at 1:35 (95s), move to 1:45 (105s) and mark B to activate looping from A
+    await page.click(`${loopPop} [data-yt-loop-now=start]`);
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-input=start]').value`),'1:35');
+    await page.evaluate('window.__ytPlayers.at(-1).t=105');
+    await page.click(`${loopPop} [data-yt-loop-now=end]`);
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-input=end]').value`),'1:45');
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(loopBtn)}).dataset.loopState`),'active');
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(loopBtn)}).getAttribute('aria-pressed')`),'true');
+    assert.equal(await page.evaluate('window.__ytPlayers.at(-1).t'),95,'marking B seeks to A');
+    // Fine-tune ±0.5s and choose 3x repeat count
+    await page.click(`${loopPop} [data-yt-loop-nudge="end:0.5"]`);
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-input=end]').value`),'1:45.5');
+    await page.click(`${loopPop} [data-yt-loop-nudge="end:-0.5"]`);
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-input=end]').value`),'1:45');
+    await page.click(`${loopPop} [data-yt-loop-count="3"]`);
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-progress]').textContent`),'0/3');
+    await writeFile(root+'/test-results/youtube-moments-repeat.png',await page.screenshot());
+    // Wait for cooldown (350ms) and verify loop triggers at B (105s) but not before (104.5s)
     const beforeRepeat=await seekCount();
-    await page.evaluate('window.__ytPlayers.at(-1).t=104.75');
+    await page.evaluate('window.__ytPlayers.at(-1).t=104.5');
     await page.waitFor('document.querySelector(".document-host:not([hidden]) [data-yt=clock]").textContent.startsWith("1:44 /")');
     assert.equal(await seekCount(),beforeRepeat);
     await page.evaluate('window.__ytPlayers.at(-1).t=105');
     await page.waitFor('window.__ytPlayers.at(-1).t===95');
     assert.equal(await seekCount(),beforeRepeat+1);
-    await writeFile(root+'/test-results/youtube-moments-repeat.png',await page.screenshot());
-    await page.click(stopLoop);
-    assert.equal(await inFrame(`d.querySelector('[data-scene-loop="${second}"]').getAttribute('aria-pressed')`),'false');
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-progress]').textContent`),'1/3');
+    // Switch back to infinite, verify Stop loop lets playback continue past B, then Clear removes A & B
+    await page.click(`${loopPop} [data-yt-loop-count="0"]`);
+    await page.click(`${loopPop} [data-yt-loop-toggle]`);
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(loopBtn)}).getAttribute('aria-pressed')`),'false');
     assert.equal(await page.evaluate('window.__ytPlayers.at(-1).state'),1);
     await page.evaluate('window.__ytPlayers.at(-1).t=106');
     await page.waitFor('document.querySelector(".document-host:not([hidden]) [data-yt=clock]").textContent.startsWith("1:46 /")');
     assert.equal(await seekCount(),beforeRepeat+1);
+    await page.click(`${loopPop} [data-yt-loop-clear]`);
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-input=start]').value`),'');
+    assert.equal(await page.evaluate(`document.querySelector('${loopPop} [data-yt-loop-input=end]').value`),'');
+    await page.click(`${loopPop} [data-yt-loop-close]`);
+    assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(loopPop)}).hidden`),true);
     await sceneAction(second,'edit');await fill('[data-scene-text]','취소할 변경');await page.click('#dialog [data-dialog-close]');assert.equal((await state()).annotations.find(a=>a.id===second).text,'수정한 장면');
     await sceneAction(second,'delete');await page.click('#dialog button[value=confirm]');await page.waitFor('!document.querySelector("#dialog").open');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-scene-row]").length===1');
     await page.click('#toolbar [data-action=undo]');await page.waitFor('document.querySelector(".document-host:not([hidden]) iframe").contentDocument.querySelectorAll("[data-scene-row]").length===2');
@@ -168,7 +195,7 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
     assert.equal(scoped.length,2);assert.equal(scoped.find(r=>r.id===rootId).notes.length,3);
     const sub=scoped.find(r=>r.folder==='scene-folder');assert.equal(sub.notes.length,2);assert.equal(sub.notes.find(a=>a.seconds===83).text,'폴더의 첫 메모 + 보충');assert.equal(sub.notes.find(a=>a.seconds===95).text,'폴더의 두 번째 메모');
     assert.deepEqual(browser.errors,[]);
-    await writeFile(root+'/test-results/youtube-moments-verification.json',JSON.stringify({layouts,annotations:3,singleDocument:true,sourceUnchanged:true,reload:true,exportRoundTrip:true,sceneMenuEditDelete:true,tenSecondLoop:true,loopStopContinuesPlayback:true,sceneAnnotationSearch:true,excerptIncludesTimeLinks:true,deleteUndo:true,captionAttachmentPreservesTimes:true,withinThreeSecondsEditsExisting:true,folderScopedVideos:true,folderSecondTimeAddsNote:true,playerBoundary:'deterministic YouTube API fixture; no external playback assertion'},null,2));
+    await writeFile(root+'/test-results/youtube-moments-verification.json',JSON.stringify({layouts,annotations:3,singleDocument:true,sourceUnchanged:true,reload:true,exportRoundTrip:true,sceneMenuEditDelete:true,abSectionLoop:true,loopStopContinuesPlayback:true,sceneAnnotationSearch:true,excerptIncludesTimeLinks:true,deleteUndo:true,captionAttachmentPreservesTimes:true,withinThreeSecondsEditsExisting:true,folderScopedVideos:true,folderSecondTimeAddsNote:true,playerBoundary:'deterministic YouTube API fixture; no external playback assertion'},null,2));
   }catch(error){if(browser)await writeFile(root+'/test-results/youtube-moments-failure.png',await browser.page.screenshot()).catch(()=>{});throw error;}
   finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });

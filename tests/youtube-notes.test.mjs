@@ -38,7 +38,7 @@ test('readable HTML keeps safe clickable scene notes without changing reimported
 test('scene rendering is time-ordered and escapes notes, with explicit play, edit and delete controls',()=>{
   const a=makeVideoNote(id,83,'<img src=x onerror=alert(1)>'),b=makeVideoNote(id,0,'처음'),metadata={annotations:[a,b]};
   assert.deepEqual(videoNotes(metadata).map(n=>n.id),[b.id,a.id]);const doc=new DOMParser().parseFromString(videoNotesHTML(metadata,{interactive:true}),'text/html');
-  assert.equal(doc.querySelectorAll('[data-scene-play]').length,2);assert.equal(doc.querySelectorAll('[data-scene-edit]').length,2);assert.equal(doc.querySelectorAll('[data-scene-delete]').length,2);assert.equal(doc.querySelector('img'),null);assert.ok(doc.querySelector('.youtube-notes[data-librememo-ui]'));
+  assert.equal(doc.querySelectorAll('[data-scene-play]').length,2);assert.equal(doc.querySelectorAll('[data-scene-edit]').length,2);assert.equal(doc.querySelectorAll('[data-scene-delete]').length,2);assert.equal(doc.querySelector('[data-scene-loop]'),null);assert.equal(doc.querySelector('img'),null);assert.ok(doc.querySelector('.youtube-notes[data-librememo-ui]'));
 });
 
 test('a portable archive keeps the player identity and time notes, including when captions are replaced',async()=>{
