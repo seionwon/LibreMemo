@@ -7002,7 +7002,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-003 |
 | 변경 종류 | 팔레트·주석 기본 색상(`public/src/preferences.js`, `public/src/reader.js`, `public/src/app.js`) · 단위·브라우저 테스트(`tests/preferences.test.mjs`, `tests/browser.integration.mjs`) |
-| 상태 | 로컬 검증 완료 · 1.9.95 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+| 상태 | 1.9.95 GitHub Pages 게시 완료 · 공개 Chrome 검사 92개 통과 |
 
 - **기본 팔레트 1번 프리셋 순서 조정:** `PRESET_PALETTES[0]`(`preset-7`, `교재,논문 마킹`)에서 6번째에 있던 빨간색(`#dc2626`)을 첫 번째 위치로 옮겨 `['#dc2626', '#fde047', '#86efac', '#7dd3fc', '#c4b5fd', '#fda4af', '#2563eb', '#1e293b']` 순서로 변경했습니다.
 - **도구별 기본 색상 변경:**
@@ -7010,3 +7010,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - **나머지 모든 주석 도구(`pen`, `underline`, `area-underline`, `strike`, `rect`, `circle`, `ellipse`, `arrow`, `note`, `text` → `color`):** 1번 프리셋의 첫 번째 색인 빨간색(`#dc2626`)을 기본값으로 설정했습니다.
   - `Reader` 초기값, `hexToRgb` 폴백, 사용자 색상 추가 폴백 및 팔레트 프리셋에서 `preset-7`으로 전환할 때의 도구별 폴백 색상도 동일 규칙을 따릅니다. 기존 사용자가 이미 저장해 둔 색상은 덮어쓰지 않고 유지합니다.
 - **로컬 검증:** `npm run build`(`1.9.95`), `npm run check`(271개 JS/JSON), 단위 검사 **1,074개 전체 통과**(1번 프리셋 순서·형광펜 `#fde047`·나머지 10개 도구 `#dc2626` 기본값 확인 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.
+- **최종 게시·온라인 확인 (2026-11-29 18:15:11 +09:00):** 커밋 `6418f0b52b1519c0b05945b83ab939e8499921e0`의 [Actions 46245142299](https://github.com/seionwon/LibreMemo/actions/runs/46245142299)에서 `build`(2분 35초)·`deploy`(10초)·`verify`(12분 35초)가 모두 성공해 [LibreMemo 1.9.95](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(1번 프리셋 `preset-7` 스와치 순서 `#dc2626`→`#fde047`→… 확인, 초기 펜 색상 `#dc2626`·형광펜 색상 `#fde047` 요약 및 HEX 입력창 확인, 도형 채움 기본 색상 `#dc2626` 확인 포함)를 확인했습니다. 공개 핵심 파일(`index.html`, `styles.css`, `manifest.webmanifest`, `src/version.js` `APP_VERSION = "1.9.95"`, `src/preferences.js`, `src/reader.js`, `src/app.js`)이 모두 HTTP 200으로 로컬 `dist/`와 바이트 단위로 일치하며, 서비스 워커(`sw.js`, `VERSION = "1.9.95"`, `CACHE = 'htmlmemo-fb3fa61b'`)도 정상 제공됨을 확인했습니다.
