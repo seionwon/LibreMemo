@@ -340,6 +340,9 @@ html[data-app-sidebar-resizing] iframe{pointer-events:none!important}
 :is(.sidebar-outline-tree,[data-librememo-native-sidebar] #reader-tree) summary::-webkit-details-marker{display:none}
 :is(.sidebar-outline-tree,[data-librememo-native-sidebar] #reader-tree) summary::before{content:'▸';display:block;flex:none;width:12px;color:var(--muted)}
 :is(.sidebar-outline-tree,[data-librememo-native-sidebar] #reader-tree) details[open]>summary::before{transform:rotate(90deg)}
+[data-librememo-native-sidebar] #reader-tree details.toc-volume>summary{flex-wrap:wrap;row-gap:2px}
+[data-librememo-native-sidebar] #reader-tree details.toc-volume>summary>small[data-librememo-toc-count]{flex:0 0 auto;max-width:100%;margin-left:.45rem;color:var(--muted);font-size:.82em;font-weight:450;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-librememo-native-sidebar] #reader-tree details.toc-volume>summary>small[data-librememo-toc-count]>[data-librememo-toc-count-raw]{display:none!important}
 :is(#sidebar,[data-librememo-doc-sidebar-ui]) .sidebar-outline-tree summary>.outline-item{flex:1;padding:0;border-radius:0;font-weight:600}
 :is(#sidebar,[data-librememo-doc-sidebar-ui]) .sidebar-outline-tree summary>.outline-item[aria-current]{font-weight:650}
 :is(.sidebar-outline-tree,[data-librememo-native-sidebar] #reader-tree) :is(.outline-group-body,.toc-children){min-width:0;margin-left:6px;padding-left:8px;border-left:1px solid var(--line)}

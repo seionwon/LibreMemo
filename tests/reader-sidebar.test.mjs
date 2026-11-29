@@ -10,8 +10,8 @@ import {namedHighlightColors} from '../public/src/highlight-color-names.js';
 import {isVideoNote} from '../public/src/youtube-notes.js';
 import {ANNOTATION_LABELS} from '../public/src/model.js';
 import {documentFor,installDOM} from './dom.mjs';
-import {textIndex,serializeHTML,parseHTML} from '../public/src/document.js';
-import {t,locale} from '../public/src/i18n.js';
+import {textIndex,serializeHTML,parseHTML,formatBookVolumeSummary} from '../public/src/document.js';
+import {t,locale,useLanguage,loadLanguage,language} from '../public/src/i18n.js';
 
 const source=await readFile(new URL('../public/src/app.js',import.meta.url),'utf8');
 const sidebarCode=source.slice(source.indexOf('function closeSidebar('),source.indexOf('function annotationDialog('));
@@ -999,4 +999,94 @@ test('saving a matching annotation refreshes an active search and reveals its fo
   assert.equal(nextChapter.hidden, false); assert.equal(nextChapter.hasAttribute('open'), true);
   assert.equal(a.doc.querySelector('[data-annotation-count]').textContent,'2개 결과');
   assert.equal(nextChapter.querySelector('[data-annotation=new]').parentElement.hidden,false);
+});
+
+test('formatBookVolumeSummary reports part, chapter and section totals across book structures and languages',async()=>{
+  const makeSections=(specs)=>specs.flatMap(([category,count],gi)=>Array.from({length:count},(_,i)=>({key:`s-${gi}-${i}`,category,title:`${gi+1}.${i+1}`})));
+  const intro={label:'바이브 코딩 입문',sections:makeSections([['1부 · 시작',4],['2부 · 도구',3],['3부 · 만들기',3],['4부 · 키우기',3],['5부 · 다음',3],['6부 · 세상',5],['부록',3]])};
+  assert.equal(formatBookVolumeSummary(intro),'총 6부 24장');
+
+  const practicalSections=[
+    ...makeSections([['0부 · 읽는 길 › 경험에 따라',2],['0부 · 읽는 길 › 하는 일에 따라',2]]),
+    ...Array.from({length:44},(_,p)=>({key:`p-${p}`,category:`${p+1}부 · 파트 › ${p+1}장 · 챕터`,title:`${p+1}.1`})),
+    ...Array.from({length:453},(_,c)=>({key:`c-${c}`,category:`44부 · 파트 › ${c+45}장 · 챕터`,title:`${c+45}.1`})),
+    ...Array.from({length:3954},(_,i)=>({key:`e-${i}`,category:'44부 · 파트 › 497장 · 챕터',title:`497.${i+2}`})),
+  ];
+  assert.equal(practicalSections.length,4455);
+  assert.equal(formatBookVolumeSummary({label:'바이브 코딩 실전',sections:practicalSections}),'총 44부 497장 4,455절');
+
+  const examples={label:'바이브 코딩 예제집',sections:makeSections([['0부 · 쓰는 법 › 예제를 읽고 따라 하는 법',2],['1부 · 시작 › 1부의 예제 지도',1],['1부 · 시작 › 1장 · 가볍게',4],['2부 · 생활 › 2장 · 업무',5]])};
+  assert.equal(formatBookVolumeSummary(examples),'총 2부 2장 12절');
+
+  const twoTierChapter={label:'장 중심 책',sections:makeSections([['1장 · 첫 장',6],['2장 · 둘째 장',8]])};
+  assert.equal(formatBookVolumeSummary(twoTierChapter),'총 2장 14절');
+
+  const flat={label:'단권 책',sections:makeSections([['',12]])};
+  assert.equal(formatBookVolumeSummary(flat),'총 12장');
+
+  const englishBook={label:'Vibe Coding, from Scratch',sections:makeSections([['Part 1 · Before',4],['Part 2 · Tools',4],['Part 3 · Build',4],['Part 4 · Grow',4],['Part 5 · Next',4],['Part 6 · World',2],['Appendix',2]])};
+  assert.equal(formatBookVolumeSummary(englishBook),'총 6부 24장');
+  const prevLang=language();
+  try{
+    await loadLanguage('en');
+    assert.equal(formatBookVolumeSummary(englishBook),'Total 6 parts · 24 chapters');
+    assert.equal(formatBookVolumeSummary({label:'Practical',sections:practicalSections}),'Total 44 parts · 497 chapters · 4,455 sections');
+    assert.equal(formatBookVolumeSummary(twoTierChapter),'Total 2 chapters · 14 sections');
+    assert.equal(formatBookVolumeSummary(flat),'Total 12 chapters');
+  }finally{useLanguage(prevLang);}
+});
+
+test('book volume summaries enhance top-level TOC badges without shifting textIndex offsets or altering exported HTML',async()=>{
+  installDOM();const a=sidebar();
+  const introSections=Array.from({length:24},(_,i)=>({key:`v0:s${i}`,category:i<21?`${Math.min(6,Math.floor(i/3)+1)}부 · 제목`:'부록',title:`장 ${i+1}`}));
+  const practicalSections=[
+    {key:'v1:intro',category:'0부 · 읽는 길 › 경험에 따라',title:'길 1'},
+    ...Array.from({length:11},(_,i)=>({key:`v1:s${i}`,category:i<4?'1부 · 파트 › 1장 · 챕터':i<8?'1부 · 파트 › 2장 · 챕터':'2부 · 파트 › 3장 · 챕터',title:`절 ${i+1}`})),
+  ];
+  const manifest={format:'book-html-v1',volumes:[{book:'vibe',label:'바이브 코딩 입문',sections:introSections},{book:'vibe2',label:'바이브 코딩 실전',sections:practicalSections}]};
+  const html=`<html><head></head><body><nav id="reader-nav"><div id="reader-tree"><details class="toc-volume"><summary data-librememo-anchor="n1">바이브 코딩 입문<small>24</small></summary><div class="toc-children"><details class="toc-part"><summary>1부 · 제목<small>3</small></summary></details></div></details><details class="toc-volume"><summary data-librememo-anchor="n2">바이브 코딩 실전<small>12</small></summary></details></div></nav><article id="reader-content" data-section="v0:s0"><p data-librememo-anchor="n3">본문 문장입니다.</p></article><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script><script id="book-volume-0" type="application/octet-stream">data</script><script id="book-volume-1" type="application/octet-stream">data</script><script>window.inflateBook=true;</script></body></html>`;
+  const doc=documentFor(html),beforeIndex=textIndex(doc);
+  Object.setPrototypeOf(a.r,Reader.prototype);
+  a.r.doc=doc;a.r.tocResize={sidebar:doc.getElementById('reader-nav')};
+  a.r.metadata={annotations:[],bookmarks:[],view:{}};
+  a.r.callbacks={onChange(){a.calls.saved++;},onSidebarView:(mode,panel,documentReader)=>a.context.renderSidebar(mode,{panel,embedded:true,documentReader})};
+  a.r.setupDocumentSidebar();
+
+  const badges=[...doc.querySelectorAll('#reader-tree > details.toc-volume > summary > small')];
+  assert.equal(badges.length,2);
+  assert.equal(badges[0].querySelector('[data-librememo-toc-count-label]')?.textContent,'총 6부 24장');
+  assert.equal(badges[0].querySelector('[data-librememo-toc-count-raw]')?.textContent,'24');
+  assert.equal(badges[0].querySelector('[data-librememo-toc-count-raw]')?.hidden,true);
+  assert.equal(badges[1].querySelector('[data-librememo-toc-count-label]')?.textContent,'총 2부 3장 12절');
+  // Sub-part badges stay untouched.
+  const subBadge=doc.querySelector('details.toc-part > summary > small');
+  assert.equal(subBadge.textContent,'3');
+  assert.equal(subBadge.hasAttribute('data-librememo-toc-count'),false);
+
+  // textIndex offsets and originalTocNodeTitle stay 100% identical.
+  assert.equal(textIndex(doc).text,beforeIndex.text);
+  assert.deepEqual(textIndex(doc).nodes.map(n=>[n.start,n.end]),beforeIndex.nodes.map(n=>[n.start,n.end]));
+  const firstSummary=doc.querySelector('#reader-tree > details.toc-volume > summary');
+  assert.equal(a.r.originalTocNodeTitle(firstSummary),'바이브 코딩 입문24');
+
+  // Re-applying after runtime rebuild restores formatted badge cleanly.
+  badges[0].removeAttribute('data-librememo-toc-count');
+  badges[0].textContent='24';
+  a.r.onRuntimePatch();
+  assert.equal(badges[0].querySelector('[data-librememo-toc-count-label]')?.textContent,'총 6부 24장');
+
+  // Cancelling a TOC rename with Escape restores the volume summary without leaking edited state.
+  await a.r.startTocNodeEdit(firstSummary);
+  const input=firstSummary.querySelector('[data-outline-edit-input]');
+  assert.equal(input.value,'바이브 코딩 입문 총 6부 24장');
+  const escEvent=doc.createEvent('Event');escEvent.initEvent('keydown',true,true);escEvent.key='Escape';
+  input.dispatchEvent(escEvent);
+  assert.equal(firstSummary.hasAttribute('data-librememo-toc-edited'),false);
+  assert.equal(firstSummary.querySelector('[data-librememo-toc-count-label]')?.textContent,'총 6부 24장');
+
+  // Exporting HTML restores original bare numeric <small> without leaking attributes.
+  const exported=documentFor(serializeHTML(doc,a.r.metadata));
+  const exportedBadges=[...exported.querySelectorAll('#reader-tree > details.toc-volume > summary > small')];
+  assert.deepEqual(exportedBadges.map(el=>el.textContent),['24','12']);
+  assert.equal(exported.querySelector('[data-librememo-toc-count],[data-librememo-toc-count-raw],[data-librememo-toc-count-label]'),null);
 });

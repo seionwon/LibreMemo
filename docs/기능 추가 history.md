@@ -7115,3 +7115,25 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `.toolbar-grip`을 `display: flex; align-items: center; justify-content: center;`로 변경하고 `.floating-toolbar .tool-button, .floating-toolbar .toolbar-grip`에 `line-height: 1`을 추가해 모든 테마·글꼴에서 아이콘이 정확히 세로 중앙에 놓이고 19px 높이를 넘지 않도록 했습니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.100`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,079개 전체 통과**(`tests/app-themes.test.mjs`의 `.floating-toolbar` `overflow-y: hidden` 및 `.toolbar-grip` 중앙 정렬 규칙 검사 포함), `git diff --check`를 통과했습니다. `neo-brutal-pop`(어둡게·밝게)과 `hc-yellow-black` 테마의 실제 Chrome 휠 스크롤·정렬·화면 캡처(`toolbar-brutal-theme.png`)는 GitHub Actions `verify`에서 확인합니다.
 - **최종 게시·온라인 확인 (2026-11-29 21:32:44 +09:00):** 커밋 `3b0a85e18c704e4f14f77879cb0e145f1bfef88d`의 [Actions 46260155679](https://github.com/seionwon/LibreMemo/actions/runs/46260155679)에서 `build`(2분 16초)·`deploy`(12초)가 성공해 [LibreMemo 1.9.100](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 첫 `verify` 실행에서는 새 굵은 테두리 테마 툴바 검사를 포함해 91/92가 통과했고, 무관한 기존 주석 드래그 검사(`browser-annotation-picking.integration.mjs:85`) 1건이 일시적 타이밍 오류로 실패해 동일한 배포본의 `verify`를 재실행([attempt 2](https://github.com/seionwon/LibreMemo/actions/runs/46260155679/attempts/2), 13분 20초)하여 공개 Chrome 검사 **92개 전체 통과·실패 0개·생략 0개**(`neo-brutal-pop` 어둡게·밝게, `hc-yellow-black` 어둡게에서 `overflowY: hidden`·`overflowX: auto`·`borderTopWidth: 2px`·`scrollHeight <= clientHeight`·휠 이벤트 후 `scrollTop === 0`·손잡이 SVG 세로 중앙 정렬 확인 포함)를 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.100"`) HTTP 200 및 `dist/` 바이트 일치와 서비스 워커(`sw.js`, `VERSION = "1.9.100"`, `CACHE = 'librememo-9796d770'`) 정상 제공도 확인했습니다.
+
+
+<a id="hist-20261129-009"></a>
+### 2026-11-29 21:50:24 +09:00 — 책 목차 최상위 권별 요약 표기 개선 ("총 6부 24장" 형식) (1.9.101)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-009 |
+| 변경 종류 | 책 목차 요약 포맷터·사이드바 렌더링·내보내기 정리(`public/src/document.js`, `public/src/reader.js`, `public/design.tailwind.css`, `public/styles.css`, `public/src/locales/en/reader.js`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/reader-sidebar.test.mjs`, `tests/browser.integration.mjs`) |
+| 상태 | 구현·로컬 검증 완료 · GitHub Actions 게시·공개 Chrome 검증 예정 |
+
+- **변경 목적·표시 규칙(`public/src/document.js` `formatBookVolumeSummary`):**
+  - `book-html-v1` / `memosuite-book-html-v1` 형식 책의 최상위 목차(`#reader-tree > details.toc-volume > summary > small`)에 표시되던 단순 숫자(`24`, `4455`, `525`, `4303`, `6620`) 대신 `#book-manifest`의 권별 분류 계층을 읽어 **부·장·절 요약 문구**로 표시하도록 개선했습니다.
+  - **2단계 계층(부 → 장):** 번호가 붙은 부(`1부..N부` 또는 `Part 1..N`, `0부`·`부록`/`Appendix` 제외)와 전체 장 수로 **`총 6부 24장`**처럼 표기합니다(예: 바이브 코딩 입문 `총 6부 24장`).
+  - **3단계 계층(부 → 장 → 절):** 번호가 붙은 부·장(`1장..M장` 또는 `Chapter 1..M`, `0부` 안내·예제 지도 제외)과 전체 절 수를 천 단위 구분 기호와 함께 **`총 44부 497장 4,455절`**처럼 표기합니다(예: 실전·예제집·퀴즈·개발 용어).
+  - 그 밖에 장 중심 2단계 책은 `총 N장 M절`, 단일 계층 책은 `총 N장`으로 표기하며 영어 UI에서는 `Total {parts} parts · {chapters} chapters` 등 대응 영어 문구를 사용합니다.
+- **기존 기능·주석 오프셋·내보내기 보존(`public/src/reader.js`, `public/src/document.js`, `public/design.tailwind.css`):**
+  - 원본 숫자 텍스트 노드는 `[data-librememo-toc-count-raw]`에 숨겨 그대로 두고 요약 문구는 `[data-librememo-ui][data-librememo-toc-count-label]`로 표시하므로 본문 주석용 `textIndex` 글자 오프셋이 1자도 밀리지 않습니다.
+  - 하위 분류(`details.toc-part`, `details.toc-chapter`) 배지는 간결한 숫자 표기를 유지하며, 최상위 권을 펼치거나 책 전체 검색을 지워 런타임이 목차 트리를 다시 그려도(`onRuntimePatch`·`syncDocumentBookSearchResults`) 요약 문구가 유지됩니다.
+  - 목차 이름 수정(`originalTocNodeTitle`, `startTocNodeEdit` 취소·저장)과의 호환을 유지하고, HTML 내보내기(`clearReaderArtifacts`) 시 추가 속성과 래퍼를 모두 정리해 원본 `<small>24</small>` 마크업을 그대로 복원합니다.
+  - 좁은 사이드바에서도 요약 문구가 어색하게 줄바꿈되거나 가로 스크롤을 만들지 않도록 `details.toc-volume > summary`에 `flex-wrap: wrap`과 숫자 고정폭(`tabular-nums`) 스타일을 적용했습니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.101`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,081개 전체 통과**(`tests/reader-sidebar.test.mjs`의 다권·다언어 포맷터, DOM 적용, `textIndex` 오프셋 불변, 런타임 재적용, 이름 수정 취소, HTML 내보내기 복원 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다. 실제 Chrome의 권별 요약 표시·펼침·가로 넘침 없음·내보내기 검사는 GitHub Actions `verify`에서 확인합니다.

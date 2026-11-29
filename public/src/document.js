@@ -2,7 +2,7 @@ import {normalizeReadingLayout} from './reading-layout.js';
 import { FORMAT_VERSION, validateAnnotations, validateOutlineEdits, cleanSourceStorage,validPDFPosition, normalizeReadingFontFamily, validThumbnail } from './model.js';
 import {validateYouTube} from './youtube.js';
 import {videoNotes,videoNotesHTML,VIDEO_NOTES_CSS} from './youtube-notes.js';
-import {t} from './i18n.js';
+import {t, locale} from './i18n.js';
 
 export const LAYER_ID = 'librememo-annotation-layer';
 export const DATA_ID = 'librememo-data';
@@ -15,6 +15,40 @@ export const BOOK_DATA_MISSING = t('이 파일에는 책의 목차 제목만 남
 // MemoSuite book exports were renamed from memosuite-book-html-v1 to
 // book-html-v1 on 2026-10-25; files written under either name must open.
 export const BOOK_FORMATS = ['book-html-v1', 'memosuite-book-html-v1'];
+const BOOK_PART_RE = /(?:^|[\s[(（])(?:제\s*)?[1-9]\d*\s*부(?=$|[\s·—–\-:.)\]）])|\bpart\s+[1-9]\d*\b/i;
+const BOOK_CHAPTER_RE = /(?:^|[\s[(（])(?:제\s*)?[1-9]\d*\s*장(?=$|[\s·—–\-:.)\]）])|\bchapter\s+[1-9]\d*\b/i;
+/** Summarize a multi-tier book volume's hierarchy (e.g. "총 6부 24장" or "총 44부 497장 4,455절"). */
+export function formatBookVolumeSummary(volume) {
+  const sections = Array.isArray(volume?.sections) ? volume.sections : [];
+  const total = sections.length;
+  if (!total) return '';
+  const level0 = new Set(), level1 = new Set(), partLevel1 = new Set();
+  for (const section of sections) {
+    const chain = String(section?.category || '').split(' › ').map(s => s.trim()).filter(Boolean);
+    if (chain[0]) level0.add(chain[0]);
+    if (chain[1]) {
+      const pair = chain[0] + '\0' + chain[1];
+      level1.add(pair);
+      if (BOOK_PART_RE.test(chain[0])) partLevel1.add(pair);
+    }
+  }
+  const format = n => Number(n).toLocaleString(locale());
+  let parts = 0, chapters = 0;
+  for (const name of level0) if (BOOK_PART_RE.test(name)) parts++;
+  if (parts > 0) {
+    for (const pair of level1) {
+      const name = pair.slice(pair.indexOf('\0') + 1);
+      if (BOOK_CHAPTER_RE.test(name)) chapters++;
+    }
+    if (chapters === 0 && partLevel1.size > 0) chapters = partLevel1.size;
+  } else {
+    for (const name of level0) if (BOOK_CHAPTER_RE.test(name)) chapters++;
+  }
+  if (parts > 0 && chapters > 0) return t('총 {parts}부 {chapters}장 {sections}절', {parts: format(parts), chapters: format(chapters), sections: format(total)});
+  if (parts > 0) return t('총 {parts}부 {chapters}장', {parts: format(parts), chapters: format(total)});
+  if (chapters > 0) return t('총 {chapters}장 {sections}절', {chapters: format(chapters), sections: format(total)});
+  return t('총 {chapters}장', {chapters: format(total)});
+}
 export function inspectBookDocument(doc) {
   const data = doc.getElementById('book-manifest');
   let manifest;
@@ -133,13 +167,16 @@ function clearReaderArtifacts(root) {
     if(slot)slot.replaceWith(part);else part.closest('[data-librememo-native-sidebar]')?.append(part);
     part.removeAttribute('data-librememo-book-search-part');
   }
-  for(const node of root.querySelectorAll?.('[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui],[data-librememo-toc-toggle],[data-librememo-toc-resizer],[data-librememo-toc-edit],[data-outline-edit-input]')||[])node.remove();
+  for(const node of root.querySelectorAll?.('[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui],[data-librememo-toc-toggle],[data-librememo-toc-resizer],[data-librememo-toc-edit],[data-librememo-toc-count-label],[data-outline-edit-input]')||[])node.remove();
   for(const orig of root.querySelectorAll?.('[data-librememo-toc-original]')||[]){
     const target=orig.previousElementSibling;
     if(target?.hasAttribute?.('data-librememo-toc-edited'))target.replaceChildren(...orig.childNodes);
     orig.remove();
   }
   for(const edited of root.querySelectorAll?.('[data-librememo-toc-edited]')||[])edited.removeAttribute('data-librememo-toc-edited');
+  for(const label of root.querySelectorAll?.('[data-librememo-toc-count-label]')||[])label.remove();
+  for(const raw of root.querySelectorAll?.('[data-librememo-toc-count-raw]')||[])raw.replaceWith(...raw.childNodes);
+  for(const count of root.querySelectorAll?.('[data-librememo-toc-count]')||[])count.removeAttribute('data-librememo-toc-count');
   for(const group of root.querySelectorAll?.('[data-librememo-book-search-open]')||[]){group.toggleAttribute('open',group.getAttribute('data-librememo-book-search-open')==='true');group.removeAttribute('data-librememo-book-search-open');}
   for(const title of root.querySelectorAll?.('[data-librememo-redundant-toc-title]')||[])title.removeAttribute('data-librememo-redundant-toc-title');
   for(const warning of root.querySelectorAll?.('[data-librememo-security-warning]')||[])warning.removeAttribute('data-librememo-security-warning');

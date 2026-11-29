@@ -3330,3 +3330,48 @@ test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and
     assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('real Chrome: book volume TOC summaries show part/chapter totals without overflow and export cleanly',{timeout:90000},async()=>{
+  await prepareAssets();
+  const server=createServer();let chrome;
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    chrome=await launchChrome();
+    const page=chrome.page,url=`http://127.0.0.1:${server.address().port}/`;
+    const introSections=Array.from({length:24},(_,i)=>({key:`v0:s${i}`,id:`s${i}`,volume:0,index:i,category:i<21?`${Math.min(6,Math.floor(i/3)+1)}부 · 시작하기`:'부록',title:`${Math.min(6,Math.floor(i/3)+1)}.${(i%3)+1} · 입문 장`}));
+    const practicalSections=[
+      {key:'v1:intro',id:'p0',volume:1,index:0,category:'0부 · 읽는 길 › 경험에 따라',title:'길 1'},
+      ...Array.from({length:1004},(_,i)=>({key:`v1:s${i}`,id:`p${i+1}`,volume:1,index:i+1,category:i<300?'1부 · 만들기 › 1장 · 본론':i<600?'1부 · 만들기 › 2장 · 본론':'2부 · 확장 › 3장 · 응용',title:`${i<300?1:i<600?2:3}.${i+1} · 절`})),
+    ];
+    const manifest={format:'book-html-v1',title:'바이브 코딩 책',language:'ko',volumes:[{book:'vibe',label:'바이브 코딩 입문',sections:introSections},{book:'vibe2',label:'바이브 코딩 실전',sections:practicalSections}]};
+    const bookHTML=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>바이브 코딩 책</title><style>html,body{height:100%;margin:0;overflow:hidden;font:16px/1.6 sans-serif}.reader-layout{display:grid;grid-template-columns:280px minmax(0,1fr);height:100%}#reader-nav{min-width:0;overflow:auto;padding:12px;border-right:1px solid #ddd}#reader-tree small{display:block;color:#666;font-size:.78em;font-weight:400}#reader-tree summary small{display:inline;margin-left:.5rem}#reader-main{overflow:auto;padding:24px}</style></head><body><div class="reader-layout"><nav id="reader-nav"><div class="nav-head"><strong>목차</strong></div><div id="reader-tree"></div></nav><main id="reader-main"><article id="reader-content"></article></main></div><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script><script id="book-volume-0" type="application/octet-stream">ZGF0YQ==</script><script id="book-volume-1" type="application/octet-stream">ZGF0YQ==</script><script>(()=>{const m=JSON.parse(document.getElementById('book-manifest').textContent),tree=document.getElementById('reader-tree'),content=document.getElementById('reader-content');for(const [vi,v] of m.volumes.entries()){const d=document.createElement('details');d.className='toc-volume';const s=document.createElement('summary');s.textContent=v.label;const small=document.createElement('small');small.textContent=String(v.sections.length);s.append(small);d.append(s);let filled=false;d.addEventListener('toggle',()=>{if(!d.open||filled)return;filled=true;const kids=document.createElement('div');kids.className='toc-children';const p=document.createElement('details');p.className='toc-part';const ps=document.createElement('summary');ps.textContent='1부 · 시작하기';const psmall=document.createElement('small');psmall.textContent='3';ps.append(psmall);p.append(ps);kids.append(p);d.append(kids);});tree.append(d);}content.dataset.section='v0:s0';content.innerHTML='<h1>첫 장</h1><p>책 본문입니다.</p>';})();</script></body></html>`;
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await page.navigate(url);
+    await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+    await page.evaluate(`(async()=>{const {putDocumentRevision}=await import('./src/storage.js'),{parseHTML}=await import('./src/document.js');const parsed=parseHTML(${JSON.stringify(bookHTML)},{title:'바이브 코딩 책'},{allowScripts:true});await putDocumentRevision({id:'book-volume-summary-doc',title:'바이브 코딩 책',name:'vibe-book.html',created:Date.now(),modified:Date.now(),html:parsed.html,metadata:parsed.metadata});})()`);
+    await page.navigate(url);
+    await page.waitFor('!!document.querySelector("[data-open=book-volume-summary-doc]")');
+    await page.click('[data-open=book-volume-summary-doc]');
+    const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")',doc=frame+'.contentDocument';
+    await page.waitFor(`${doc}?.querySelectorAll('#reader-tree > details.toc-volume > summary > small[data-librememo-toc-count]').length===2&&!${frame}.hasAttribute('aria-hidden')`);
+    const summaryState=await page.evaluate(`(()=>{const d=${doc},nav=d.getElementById('reader-nav'),tree=d.getElementById('reader-tree');const rows=[...tree.children].filter(n=>n.matches('details.toc-volume')).map(g=>{const s=g.querySelector(':scope > summary'),b=s.querySelector(':scope > small'),raw=b.querySelector('[data-librememo-toc-count-raw]'),lbl=b.querySelector('[data-librememo-toc-count-label]');return {visible:b.innerText.trim(),label:lbl?.textContent||'',rawWidth:raw.getBoundingClientRect().width,labelRect:lbl.getBoundingClientRect().width>0};});return {rows,overflow:tree.scrollWidth-nav.clientWidth};})()`);
+    assert.deepEqual(summaryState.rows,[
+      {visible:'총 6부 24장',label:'총 6부 24장',rawWidth:0,labelRect:true},
+      {visible:'총 2부 3장 1,005절',label:'총 2부 3장 1,005절',rawWidth:0,labelRect:true},
+    ]);
+    assert.ok(summaryState.overflow<=1,`expected no horizontal overflow, got ${summaryState.overflow}`);
+    await mkdir(join(root,'test-results'),{recursive:true});
+    await writeFile(join(root,'test-results/book-volume-summaries.png'),await page.screenshot());
+    // Expanding the first volume preserves its summary badge and keeps sub-part badges numeric.
+    await clickDocumentControl(page,'#reader-tree > details.toc-volume:first-child > summary');
+    await page.waitFor(`${doc}.querySelector('#reader-tree details.toc-part > summary > small')?.textContent==='3'`);
+    const afterExpand=await page.evaluate(`(()=>{const d=${doc};return {vol:d.querySelector('#reader-tree > details.toc-volume:first-child > summary > small').innerText.trim(),sub:d.querySelector('#reader-tree details.toc-part > summary > small').innerText.trim()};})()`);
+    assert.deepEqual(afterExpand,{vol:'총 6부 24장',sub:'3'});
+    // Exporting HTML strips count-wrapper attributes and preserves original source bytes.
+    await page.evaluate(`window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('book-volume-summary-export.html',{create:true});`);
+    await chooseDocumentExport(page,'html');
+    const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();let file;for(let i=0;i<50;i++){try{file=await(await root.getFileHandle('book-volume-summary-export.html')).getFile();if(file.size)break;}catch{}await new Promise(r=>setTimeout(r,50));}const html=await file.text();return {leaked:/data-librememo-toc-count/.test(html),hasManifest:/book-manifest/.test(html)};})()`);
+    assert.deepEqual(exported,{leaked:false,hasManifest:true});
+    assert.deepEqual(chrome.errors,[]);
+  }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
+});
