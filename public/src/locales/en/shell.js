@@ -77,6 +77,7 @@ export const SHELL={
 
   // index.html: status bar, toolbar, folder setup, update dialog
   "새 버전을 확인하는 중…":"Checking for a new version…",
+  "새 버전을 준비하는 중…":"Preparing the new version…",
   "데이터 폴더 연결":"Connect data folder",
   "폴더 미연결":"No folder connected",
   "온라인":"Online",

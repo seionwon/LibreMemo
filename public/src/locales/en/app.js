@@ -737,6 +737,7 @@ export const APP={
   "예제 문서를 불러오지 못했습니다.":"Couldn't load the example document.",
   "서재를 준비하지 못했습니다.":"Couldn't prepare the Library.",
   "새 버전을 확인하는 중…":"Checking for a new version…",
+  "새 버전을 준비하는 중…":"Preparing the new version…",
   "웹페이지 가져오기 안내":"Web page import guide",
   "서재 준비 중…":"Preparing Library…",
   "업데이트 취소":"Cancel update",

@@ -611,8 +611,8 @@ test('canceling a remembered-folder permission request ignores a late grant unti
 
 test('first-run guidance waits for the version check and follows it without touching the folder first',async()=>{
   let finish,pickers=0;const app=await fileApp({firstRun:true,waitingForUpdate:true,address:PUBLIC_APP_URL,directoryPicker:async()=>{pickers++;return memoryFolder();},navigator:{serviceWorker:{register:()=>new Promise(resolve=>finish=resolve)}}});
-  assert.equal(!!app.doc.querySelector('#dialog').open,false);assert.equal(app.doc.querySelector('[data-folder-welcome]'),null);assert.equal(app.doc.querySelector('#app').inert,true);assert.equal(app.databaseOpens,0);assert.equal(pickers,0);
-  finish(undefined);await settleUntil(()=>app.doc.documentElement.dataset.storageSetup==='required');assert.equal(app.doc.querySelector('#dialog').open,true);assert.ok(app.doc.querySelector('[data-folder-welcome]'));assert.equal(app.doc.querySelector('#app').inert,false);assert.equal(pickers,0);
+  assert.equal(!!app.doc.querySelector('#dialog').open,false);assert.equal(app.doc.querySelector('[data-folder-welcome]'),null);assert.equal(app.doc.querySelector('#app').inert,true);assert.equal(app.doc.querySelector('#hero-import').onclick,null);assert.equal(app.databaseOpens,0);assert.equal(pickers,0);
+  finish(undefined);await settleUntil(()=>app.doc.documentElement.dataset.storageSetup==='required');assert.equal(app.doc.querySelector('#dialog').open,true);assert.ok(app.doc.querySelector('[data-folder-welcome]'));assert.equal(app.doc.querySelector('#app').inert,false);assert.equal(typeof app.doc.querySelector('#hero-import').onclick,'function');assert.equal(pickers,0);
 });
 
 test('folder setup guides users to a subfolder and saves a handle only after an explicit picker action',async()=>{

@@ -83,3 +83,112 @@ test('stalled startup lookups and registration end, while a stalled online refre
  }
  const prepared=fixture({checkTimeout:10,accept:false});prepared.registration.update=()=>new Promise(()=>{});await prepared.controller.start();assert.equal(prepared.offers,1);assert.equal(prepared.states.at(-1).state,'deferred');assert.equal(prepared.reloads,0);
 });
+
+test('reload upgrades legacy updateViaCache registrations and skips network checks immediately when offline',async()=>{
+  const legacy=fixture({accept:false});
+  legacy.registration.updateViaCache='imports';
+  let registerOptions;
+  legacy.service.register=async(script,options)=>{legacy.calls.push('register');registerOptions={script,options};legacy.registration.updateViaCache=options.updateViaCache;return legacy.registration;};
+  await legacy.controller.start();
+  assert.deepEqual(registerOptions,{script:'./sw.js',options:{updateViaCache:'none'}});
+  assert.deepEqual(legacy.calls,['register','update','LIBREMEMO_UPDATE_INFO']);
+  assert.equal(legacy.offers,1);
+
+  const offline=fixture({accept:false});
+  offline.registration.updateViaCache='imports';
+  offline.controller.navigator={serviceWorker:offline.service,onLine:false};
+  await offline.controller.start();
+  assert.deepEqual(offline.calls,['LIBREMEMO_UPDATE_INFO']);
+  assert.equal(offline.offers,1);
+  assert.equal(offline.states.at(-1).state,'deferred');
+});
+
+test('reload catches an installing worker announced by updatefound and emits preparing',async()=>{
+  const f=fixture({accept:false});
+  const reg=Object.assign(new EventTarget(),{
+    active:f.service.controller,installing:null,waiting:null,updateViaCache:'none',
+    update:async()=>{
+      f.calls.push('update');
+      setTimeout(()=>{
+        f.worker.state='installing';
+        reg.installing=f.worker;
+        reg.dispatchEvent(new Event('updatefound'));
+        setTimeout(()=>{f.worker.state='installed';reg.installing=null;reg.waiting=f.worker;f.worker.dispatchEvent(new Event('statechange'));},5);
+      },0);
+    },
+  });
+  f.service.getRegistration=async()=>reg;
+  await f.controller.start();
+  assert.deepEqual(f.states.map(entry=>entry.state),['checking','preparing','available','deferred']);
+  assert.equal(f.offers,1);
+});
+
+test('reload probes src/version.js with no-store when current and triggers a verified SW refresh on version mismatch',async()=>{
+  const probed=[];
+  const f=fixture({available:false,accept:true});
+  f.worker.postMessage=(message,ports)=>{f.calls.push(message.type);ports[0].postMessage({ok:true,available:false,currentVersion:'1.0.0',version:'1.0.0',build:'test-old',selected:true});};
+  const fresh=new f.worker.constructor();
+  fresh.state='installing';
+  fresh.postMessage=(message,ports)=>{
+    f.calls.push('fresh:'+message.type);
+    if(message.type==='LIBREMEMO_UPDATE_INFO')ports[0].postMessage({ok:true,available:true,currentVersion:'1.0.0',version:'1.0.1',build:'test-new',selected:false});
+    else{f.service.controller=fresh;f.service.dispatchEvent(new Event('controllerchange'));ports[0].postMessage({ok:true,navigationReady:true});}
+  };
+  let updateCount=0;
+  f.registration.scope='https://app.test/LibreMemo/';
+  f.registration.update=async()=>{
+    updateCount++;f.calls.push('update#'+updateCount);
+    if(updateCount===2){
+      f.registration.installing=fresh;
+      queueMicrotask(()=>{fresh.state='installed';f.registration.installing=null;f.registration.waiting=fresh;fresh.dispatchEvent(new Event('statechange'));});
+    }
+  };
+  const controller=new UpdateController({
+    navigator:{serviceWorker:f.service,onLine:true},
+    location:new URL('https://app.test/LibreMemo/'),
+    Channel:MessageChannel,
+    currentVersion:'1.0.0',
+    fetch:async(url,options)=>{probed.push({url,options});return {ok:true,text:async()=>'export const APP_VERSION = "1.0.1";\n'};},
+    onOffer:async info=>{assert.equal(info.version,'1.0.1');return true;},
+    beforeUpdate:async()=>f.calls.push('save'),
+    onState:(state,error)=>f.states.push({state,error}),
+    reload:()=>f.calls.push('reload'),
+  });
+  await controller.start();
+  assert.equal(probed.length,1);
+  assert.match(probed[0].url,/^https:\/\/app\.test\/LibreMemo\/src\/version\.js\?librememo-version-check=\d+$/);
+  assert.equal(probed[0].options.cache,'no-store');
+  assert.equal(probed[0].options.credentials,'same-origin');
+  assert.deepEqual(f.calls,['update#1','LIBREMEMO_UPDATE_INFO','register','update#2','fresh:LIBREMEMO_UPDATE_INFO','save','fresh:LIBREMEMO_UPDATE_APPLY','reload']);
+  assert.equal(f.states.at(-1).state,'reloading');
+
+  const same=fixture({available:false});
+  const sameProbes=[];
+  const sameController=new UpdateController({
+    navigator:{serviceWorker:same.service,onLine:true},
+    location:new URL('https://app.test/LibreMemo/'),
+    Channel:MessageChannel,
+    currentVersion:'1.0.0',
+    fetch:async url=>{sameProbes.push(url);return {ok:true,text:async()=>'export const APP_VERSION = "1.0.0";\n'};},
+    onState:state=>same.states.push({state}),
+  });
+  await sameController.start();
+  assert.equal(sameProbes.length,1);
+  assert.deepEqual(same.calls,['update','LIBREMEMO_UPDATE_INFO']);
+  assert.equal(same.states.at(-1).state,'current');
+
+  const offline=fixture({available:false});
+  let offlineFetches=0;
+  const offlineController=new UpdateController({
+    navigator:{serviceWorker:offline.service,onLine:false},
+    location:new URL('https://app.test/LibreMemo/'),
+    Channel:MessageChannel,
+    currentVersion:'1.0.0',
+    fetch:async()=>{offlineFetches++;return {ok:true,text:async()=>'export const APP_VERSION = "9.9.9";\n'};},
+    onState:state=>offline.states.push({state}),
+  });
+  await offlineController.start();
+  assert.equal(offlineFetches,0);
+  assert.deepEqual(offline.calls,['LIBREMEMO_UPDATE_INFO']);
+  assert.equal(offline.states.at(-1).state,'current');
+});

@@ -7183,3 +7183,23 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - 확대 보기는 최상위 앱 계층에만 표시되므로 원본 문서 DOM·`textIndex` 오프셋·HTML 내보내기에 어떠한 흔적도 남기지 않으며, 탭 전환·대화상자 열기·문서 닫기 시 자동으로 닫힙니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.103`, Tailwind CSS v4.3.3), `npm run check`(274개 JS/JSON), 단위 검사 **1,087개 전체 통과**(`tests/image-lightbox.test.mjs`의 대상 판별·초점 기준 줌/핀치 수학·SVG 소독 및 테마 변수 복사·휠/핀치/클릭 닫기/`Esc` 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다.
 - **최종 게시·온라인 확인 (2026-11-30 00:02:33 +09:00):** 1차 실행([Actions 46273150178](https://github.com/seionwon/LibreMemo/actions/runs/46273150178), `f22d14e`)에서 펜 도구 검증 단계가 그림 정중앙에 정상적으로 찍은 펜 주석이 다음 선택 클릭 위치와 겹쳐 테스트를 `undo`로 정리(`16c2581`)했고, 후속 실행([Actions 46274727012](https://github.com/seionwon/LibreMemo/actions/runs/46274727012))에서 `build`(1분 36초, 단위 1,087개)·`deploy`(13초)·`verify`(12분 55초)가 모두 성공해 [LibreMemo 1.9.103](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **95개 전체 통과·실패 0개·생략 0개**(작은 아이콘·링크 이미지·KaTeX SVG·펜 도구 제외, 그림 클릭 열기·마우스 휠 확대/축소·확대 중 드래그 이동·클릭 닫기, 인라인 SVG 테마 변수 보존 확대, 모바일 390px 터치 탭 열기·두 손가락 핀치 줌·탭 닫기)와 공개 캡처(`sidebar-views-image-lightbox.png`)를 시각 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.103"`, `src/image-lightbox.js`, `src/reader.js`, `src/app.js`, `src/distribution.js`, `src/locales/en/reader.js`) HTTP 200·`dist/` 바이트 일치 및 서비스 워커(`sw.js`, `VERSION = "1.9.103"`, `CACHE = 'librememo-40c6285d'`) 정상 제공을 확인했습니다.
+
+
+<a id="hist-20261130-001"></a>
+### 2026-11-30 00:19:59 +09:00 — 앱 reload 시 새 버전 최우선 확인 및 캐시 우회 업데이트 감지 강화 (1.9.104)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261130-001 |
+| 변경 종류 | 앱 초기화 순서(`public/src/app.js`) · 업데이트 컨트롤러(`public/src/updates.js`) · 서비스 워커(`public/sw.js`) · 영문 번역(`public/src/locales/en/app.js`, `public/src/locales/en/shell.js`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/updates.test.mjs`, `tests/service-worker.test.mjs`, `tests/distribution.test.mjs`, `tests/browser-updates.integration.mjs`) |
+| 상태 | 로컬 빌드·검사·단위 테스트 통과 · GitHub Pages 게시 및 공개 Chrome 검증 진행 중 |
+
+- **개선 목적:** 앱을 새로고침(reload)할 때 다른 UI 초기화·설정 마이그레이션·데이터 폴더 준비·서재 로딩보다 **가장 먼저** 새 버전이 게시되었는지 확인하고, GitHub Pages CDN/브라우저 HTTP 캐시(`cache-control: max-age=600`)나 `updatefound` 타이밍으로 인해 새 버전을 놓치지 않도록 강화했습니다.
+- **변경 내용:**
+  - **초기화 최우선 실행(`public/src/app.js`):** `initialize()`에서 `UpdateController.start()`를 설정 마이그레이션, `DataFolder` 생성, `bindUI()`, `setupSelectLabels()`, `fitHeader()`, `network()`, 폴더 조회, 서재 로딩보다 앞선 가장 첫 단계에서 실행하고 완료될 때까지 UI 입력을 잠근 상태(`#app.inert = true`, `새 버전을 확인하는 중…`)로 유지합니다. 새 버전이 설치 중인 경우 `새 버전을 준비하는 중…` 상태를 표시하며, `beforeUpdate`에서 아직 초기화 전인 `dataFolder`를 안전하게 가드했습니다.
+  - **업데이트 감지 보강(`public/src/updates.js`, `public/sw.js`):**
+    1. 기존 서비스 워커 등록의 `updateViaCache`가 `'none'`이 아니면 온라인에서 `service.register('./sw.js', { updateViaCache: 'none' })`로 갱신해 `sw.js` HTTP 캐시 지연을 제거했습니다.
+    2. 온라인 확인 시간 제한을 `2.5s`에서 `8s`로, 새 버전 준비(`workerReady`) 대기를 `15s`에서 `30s`로 여유 있게 늘렸고, `navigator.onLine === false`인 오프라인 새로고침에서는 네트워크 대기 없이 즉시 준비된 업데이트 여부를 확인합니다.
+    3. `registration.update()` 전에 `updatefound` 리스너를 걸어 비동기 설치 워커(`registration.installing`)를 놓치지 않고 즉시 `'preparing'` 상태로 이어받습니다.
+    4. 온라인 새로고침에서 1차 서비스 워커 확인이 현재 버전(`available: false`, 설치 시도 없음)으로 끝나면 `sw.js` 캐시와 HTTP/CDN 캐시를 우회하는 경량 버전 조회(`./src/version.js?librememo-version-check=...`, `cache: 'no-store'`)를 수행하고, 원격 버전이 다르면 `updateViaCache: 'none'` 재등록·`registration.update()`·CRC32 검증 설치를 다시 실행해 같은 새로고침 안에서 바로 새 버전을 제안합니다(`sw.js`는 `src/version.js`의 `librememo-version-check` 요청만 캐시 우회하고 나머지 앱 파일 핀 고정과 무결성 검증은 그대로 유지합니다).
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.104`), `npm run check`(274개 JS/JSON), 단위 검사 **1,091개 전체 통과**(`tests/updates.test.mjs`, `tests/service-worker.test.mjs`, `tests/distribution.test.mjs` 신규·강화 테스트 포함), `git diff --check`를 통과했습니다.

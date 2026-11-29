@@ -109,3 +109,10 @@ test('new release reuses unchanged verified assets from previous cache and dedup
   await two.message('page',{type:'LIBREMEMO_UPDATE_APPLY',build:'librememo-two'});
   assert.match(await(await two.fetch('styles.css',{id:'updated'})).text(),/one/);
 });
+test('explicit version check probes bypass SW cache while normal module and asset fetches stay pinned',async()=>{
+  const f=fixture();f.client('page');const one=f.worker('one');await one.event('install');await one.event('activate');
+  await one.fetch('',{navigation:true,next:'page'});
+  assert.equal(await one.fetch('src/version.js?librememo-version-check=12345',{id:'page'}),null);
+  assert.match(await(await one.fetch('src/version.js',{id:'page'})).text(),/one/);
+  assert.match(await(await one.fetch('styles.css?librememo-version-check=12345',{id:'page'})).text(),/one/);
+});

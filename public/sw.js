@@ -84,6 +84,7 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(event.request.method!=='GET'||url.origin!==BASE.origin||!url.pathname.startsWith(BASE.pathname))return;
+  if(url.searchParams.has('librememo-version-check')&&url.pathname===new URL('src/version.js',BASE).pathname)return;
   event.respondWith((async()=>{
     const navigation=event.request.mode==='navigate'&&application(url.href);
     const value=navigation?await locked(async()=>pin(event.resultingClientId,await read('selected')||identity)):await chosen(event.clientId);

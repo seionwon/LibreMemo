@@ -197,6 +197,10 @@ function appUpdateState(state,error){
   document.documentElement.dataset.appUpdate=state;
   const dialog=$('#app-update-dialog'),busy=['saving','applying','reloading'].includes(state),committing=['applying','reloading'].includes(state);
   updateAppInteraction();
+  if(!dialog.open){
+    if(state==='checking')setStatusLeft(t('새 버전을 확인하는 중…'));
+    else if(state==='preparing')setStatusLeft(t('새 버전을 준비하는 중…'));
+  }
   $('#app-update-install').disabled=busy;$('#app-update-cancel').disabled=committing;$('#app-update-close').disabled=committing;
   $('#app-update-install').textContent=busy?t('설치 중…'):t('설치');
   if(!dialog.open)return;
@@ -2830,20 +2834,20 @@ async function initialize() {
   const iosStorage=usingIOSAppStorage();
   if(!supportsDataFolder(window,navigator)&&!iosStorage){chromeRequiredDialog();return;}
   document.documentElement.dataset.storageSetup='checking';updateAppInteraction();setStatusLeft(t('새 버전을 확인하는 중…'));
-  let migratedDefaultColors=false;
-  try{const migrated=migrateLegacyDefaultAnnotationColors(loadPreferences(localStorage),localStorage);preferences=migrated.preferences;migratedDefaultColors=migrated.migrated;}catch(error){toast(t('설정 일부를 읽지 못했습니다. 연결한 데이터 폴더로 복원할 수 있습니다.'),true);}
-  dataFolder=new DataFolder({storage:localStorage,report:state=>{if(state.handle)folder=state.handle;renderFolderState();},onRestored:async result=>{reloadStoredPreferences();applyTheme(preferences.theme,preferences.designTheme);$('#library-sort').value=preferences.librarySort+':'+preferences.librarySortDirection;for(const tab of tabs)if(tab.reader)Object.assign(tab.reader,preferences.annotation);applyToolbarPosition();await refreshLibrary();if(result.recovered)toast(t('이전의 온전한 폴더 저장본에서 복원했습니다. 최신 변경 일부가 빠졌을 수 있습니다.'),true);}});
-  if(migratedDefaultColors)dataFolder.schedule({settingsOnly:true});
-  applyTheme(preferences.theme,preferences.designTheme);bindUI();setupSelectLabels();fitHeader();$('#library-sort').value=preferences.librarySort+':'+preferences.librarySortDirection;network();
-  // The old app must be able to update before requesting access to its folder.
-  // Data already committed to this device survives the version change.
-  updateController=new UpdateController({navigator,location,onOffer:offerAppUpdate,onState:appUpdateState,beforeUpdate:async()=>{if(folderSetupController)throw Error(t('진행 중인 폴더 연결을 마친 뒤 다시 시도해주세요.'));await flushInternalDocuments();await dataFolder.flush();},reload:()=>location.reload()});
+  // Check for a new app version first on every load/reload, before UI setup,
+  // preference migration, folder connection, or library loading.
+  updateController=new UpdateController({navigator,location,currentVersion:APP_VERSION,fetch:globalThis.fetch?.bind(globalThis),onOffer:offerAppUpdate,onState:appUpdateState,beforeUpdate:async()=>{if(folderSetupController)throw Error(t('진행 중인 폴더 연결을 마친 뒤 다시 시도해주세요.'));await flushInternalDocuments();if(dataFolder)await dataFolder.flush();},reload:()=>location.reload()});
   await updateController.start();
   if(document.documentElement.dataset.appUpdate==='reloading')return;
   // An installation failure leaves retry/cancel available in the update dialog.
   // Folder setup follows only after the user closes that dialog.
   if($('#app-update-dialog').open)await new Promise(resolve=>$('#app-update-dialog').addEventListener('close',resolve,{once:true}));
   if(document.documentElement.dataset.appUpdate==='reloading')return;
+  let migratedDefaultColors=false;
+  try{const migrated=migrateLegacyDefaultAnnotationColors(loadPreferences(localStorage),localStorage);preferences=migrated.preferences;migratedDefaultColors=migrated.migrated;}catch(error){toast(t('설정 일부를 읽지 못했습니다. 연결한 데이터 폴더로 복원할 수 있습니다.'),true);}
+  dataFolder=new DataFolder({storage:localStorage,report:state=>{if(state.handle)folder=state.handle;renderFolderState();},onRestored:async result=>{reloadStoredPreferences();applyTheme(preferences.theme,preferences.designTheme);$('#library-sort').value=preferences.librarySort+':'+preferences.librarySortDirection;for(const tab of tabs)if(tab.reader)Object.assign(tab.reader,preferences.annotation);applyToolbarPosition();await refreshLibrary();if(result.recovered)toast(t('이전의 온전한 폴더 저장본에서 복원했습니다. 최신 변경 일부가 빠졌을 수 있습니다.'),true);}});
+  if(migratedDefaultColors)dataFolder.schedule({settingsOnly:true});
+  applyTheme(preferences.theme,preferences.designTheme);bindUI();setupSelectLabels();fitHeader();$('#library-sort').value=preferences.librarySort+':'+preferences.librarySortDirection;network();
   setStatusLeft(t('서재 준비 중…'));
   const savedFolder=await getSetting('folder');settingsFileHandle=await getSetting('settings-file');settingsFolderHint=await getSetting('settings-folder-hint')||'';
   folder=iosStorage?await openIOSAppStorage(navigator):savedFolder;

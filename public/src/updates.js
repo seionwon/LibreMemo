@@ -1,7 +1,10 @@
 import {installableLocation} from './install.js';
 import {t} from './i18n.js';
 
-function workerReady(worker,timeout=15000){
+const VERSION_PROBE_PARAM='librememo-version-check';
+const VERSION_PATTERN=/APP_VERSION\s*=\s*['"]([^'"]+)['"]/;
+
+function workerReady(worker,timeout=30000){
   if(!worker||['installed','activated'].includes(worker.state))return Promise.resolve(worker);
   return new Promise((resolve,reject)=>{
     const finish=error=>{clearTimeout(timer);worker.removeEventListener('statechange',changed);error?reject(error):resolve(worker);};
@@ -11,6 +14,18 @@ function workerReady(worker,timeout=15000){
 }
 const failure=(message,code)=>Object.assign(Error(message),{code});
 function checkRequest(task,timeout){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(failure(t('새 버전 확인 시간이 초과되었습니다. 현재 버전으로 계속합니다.'),'UPDATE_CHECK_TIMEOUT')),timeout);Promise.resolve(task).then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});});}
+function parseRemoteVersion(text){return String(text||'').match(VERSION_PATTERN)?.[1]||null;}
+async function refreshRegistration(registration,timeout){
+  let found=false,release=null;
+  const onUpdateFound=()=>{found=true;release?.();};
+  registration.addEventListener?.('updatefound',onUpdateFound,{once:true});
+  try{
+    await checkRequest(registration.update(),timeout);
+    if(typeof registration.addEventListener==='function'&&!registration.installing&&!registration.waiting&&!found){
+      await new Promise(resolve=>{const timer=setTimeout(resolve,0);release=()=>{clearTimeout(timer);resolve();};});
+    }
+  }finally{registration.removeEventListener?.('updatefound',onUpdateFound);}
+}
 function request(worker,message,Channel,timeout=15000){
   if(!worker||worker.state==='redundant')return Promise.reject(failure(t('준비된 업데이트가 바뀌었습니다. 앱을 다시 실행해주세요.'),'UPDATE_WORKER_CHANGED'));
   return new Promise((resolve,reject)=>{
@@ -30,24 +45,71 @@ function controlledBy(service,worker,timeout=15000){
     const timer=setTimeout(()=>finish(Error(t('새 버전으로 전환하지 못했습니다. 앱을 다시 실행해주세요.'))),timeout);service.addEventListener('controllerchange',changed);changed();
   });
 }
-// One check per full launch. No focus, online, visibility or periodic update checks.
+// One check first on every launch/reload. No focus, online, visibility or periodic update checks.
 export class UpdateController {
-  constructor({navigator,location,onOffer=async()=>false,beforeUpdate=async()=>{},onState=()=>{},reload=()=>location.reload(),Channel=globalThis.MessageChannel,requestTimeout=15000,checkTimeout=2500}){
-    Object.assign(this,{navigator,location,onOffer,beforeUpdate,onState,reload,Channel,requestTimeout,checkTimeout});this.started=false;this.cancelled=false;
+  constructor({navigator,location,onOffer=async()=>false,beforeUpdate=async()=>{},onState=()=>{},reload=()=>location.reload(),Channel=globalThis.MessageChannel,requestTimeout=15000,checkTimeout=8000,installTimeout=30000,currentVersion='',fetch:fetchFn=null}){
+    Object.assign(this,{navigator,location,onOffer,beforeUpdate,onState,reload,Channel,requestTimeout,checkTimeout,installTimeout,currentVersion,fetchFn});this.started=false;this.cancelled=false;
   }
   state(value,error=null){this.onState(value,error);}
   cancel(){this.cancelled=true;}
+  async probeRemoteVersion(registration){
+    if(!this.fetchFn||!this.currentVersion||this.navigator?.onLine===false)return null;
+    const probeUrl=new URL('./src/version.js',registration?.scope||this.location.href);
+    probeUrl.searchParams.set(VERSION_PROBE_PARAM,String(Date.now()));
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    const timeout=Math.min(this.checkTimeout,4000);
+    const timer=setTimeout(()=>controller?.abort(),timeout);
+    try{
+      const response=await checkRequest(this.fetchFn(probeUrl.href,{cache:'no-store',credentials:'same-origin',...(controller?{signal:controller.signal}:{})}),timeout);
+      if(!response?.ok)return null;
+      return parseRemoteVersion(await checkRequest(response.text(),timeout));
+    }catch{return null;}
+    finally{clearTimeout(timer);}
+  }
   start(){return this.task||=(async()=>{
     this.started=true;const service=this.navigator.serviceWorker;
     if(!installableLocation(this.location)||!service?.register){this.state('unavailable');return;}
     this.state('checking');
     try{
-      const existing=await checkRequest(service.getRegistration?.('./'),this.checkTimeout),registration=existing||await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);
+      const online=this.navigator?.onLine!==false;
+      const existing=await checkRequest(service.getRegistration?.('./'),this.checkTimeout);
+      let registration=existing||await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);
       if(!registration){this.state('current');return;}
-      if(existing)try{await checkRequest(registration.update(),this.checkTimeout);}catch{/* Offline: a previously prepared release can still be offered. */}
-      const installed=await workerReady(registration.installing),worker=registration.waiting||installed||registration.active;
+      if(existing&&online){
+        try{
+          if(existing.updateViaCache&&existing.updateViaCache!=='none'){
+            const upgraded=await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);
+            if(upgraded)registration=upgraded;
+          }
+          await refreshRegistration(registration,this.checkTimeout);
+        }catch{/* Offline: a previously prepared release can still be offered. */}
+      }
+      let installAttempted=false;
+      const resolveWorker=async reg=>{
+        const installing=reg.installing;
+        if(installing){installAttempted=true;this.state('preparing');}
+        const installed=await workerReady(installing,this.installTimeout);
+        return installed||reg.waiting||reg.active;
+      };
+      let worker=await resolveWorker(registration);
       if(!worker){this.state('current');return;}
-      this.registration=registration;const info=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
+      this.registration=registration;
+      let info=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
+      if(!info.available&&existing&&online&&!installAttempted){
+        const remoteVersion=await this.probeRemoteVersion(registration);
+        if(remoteVersion&&remoteVersion!==this.currentVersion&&remoteVersion!==info.version){
+          try{
+            const refreshed=await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);
+            if(refreshed)registration=refreshed;
+            await refreshRegistration(registration,this.checkTimeout);
+          }catch{/* Keep current release if refresh fails. */}
+          const nextWorker=await resolveWorker(registration);
+          if(nextWorker){
+            this.registration=registration;worker=nextWorker;
+            info=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
+          }
+        }
+      }
       if(!info.available){this.state('current');return;}
       this.offer={worker,info};
       this.state('available');
