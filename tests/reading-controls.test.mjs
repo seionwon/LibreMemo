@@ -32,14 +32,21 @@ test('speaker precedes the A+, reset, A− group while zoom and source font hand
   assert.equal(doc.querySelectorAll('[data-action=speak]').length,1);assert.strictEqual(smaller.onclick,handler);
   assert.equal(larger.previousElementSibling,r.speechControls);assert.equal(r.speechControls.previousElementSibling.id,'prev');
   assert.equal(larger.nextElementSibling.textContent,'A');assert.equal(larger.nextElementSibling.nextElementSibling,smaller);
+  assert.equal(larger.querySelector('[data-htmlmemo-font-glyph]').textContent,'+');
+  assert.equal(smaller.querySelector('[data-htmlmemo-font-glyph]').textContent,'−');
+  assert.equal(larger.querySelector('[data-htmlmemo-font-original]').hidden,true);
+  assert.equal(smaller.querySelector('[data-htmlmemo-font-original]').hidden,true);
   assert.equal(r.speechControl.textContent,'');assert.ok(r.speechControl.querySelector('svg path'));assert.equal(r.speechControl.getAttribute('aria-label'),'소리내어 읽기 (TTS 툴바)');
   assert.equal(textIndex(doc).text,text.replace('A−A+','A+A−'));assert.equal(r.host.classList.contains('reader-controls-row'),false);
   r.zoomControl.onclick();assert.deepEqual(calls,[{action:'zoom',node:r.zoomControl}]);
   r.setupReadingControls();assert.equal(doc.querySelectorAll('[data-htmlmemo-reading-controls]').length,2);
   assert.equal(larger.nextElementSibling.nextElementSibling,smaller);
+  assert.equal(larger.querySelectorAll('[data-htmlmemo-font-glyph]').length,1);
+  assert.equal(smaller.querySelectorAll('[data-htmlmemo-font-glyph]').length,1);
   const exported=documentFor(serializeHTML(doc,r.metadata));
   assert.equal(textIndex(exported).text,text);
   assert.deepEqual([...exported.querySelectorAll('.controls button')].map(button=>button.textContent),['‹','A−','A+']);
+  assert.equal(exported.querySelector('[data-htmlmemo-font-original],[data-htmlmemo-font-glyph]'),null);
 });
 test('a book with its own reset keeps its font button slots and exported order',()=>{
   for(const original of [['A−','A','A+'],['A+','A','A−']]){
@@ -61,7 +68,9 @@ test('plain documents copy the HTML reader header with its title, navigation, po
   assert.deepEqual([...r.readingControls.querySelectorAll('button')].map(node=>node.dataset.action),['toggle-sidebar','reading-back','previous-heading','next-heading','speak','font-larger','font-reset','font-smaller','reading-layout','zoom']);
   assert.equal(r.plainReadingButtons.larger.nextElementSibling,r.plainReadingButtons.reset);
   assert.equal(r.plainReadingButtons.reset.nextElementSibling,r.plainReadingButtons.smaller);
+  assert.equal(r.plainReadingButtons.larger.textContent,'+');
   assert.equal(r.plainReadingButtons.reset.textContent,'A');assert.equal(r.plainReadingButtons.reset.disabled,true);
+  assert.equal(r.plainReadingButtons.smaller.textContent,'−');
   assert.equal(r.readingControls.classList.contains('reader-head'),true);assert.equal(r.plainReadingButtons.back.textContent,'↶');
   assert.equal(r.plainReadingButtons.previous.disabled,true);assert.equal(r.plainReadingButtons.next.disabled,true);assert.equal(r.plainReadingButtons.back.disabled,true);
   assert.equal(r.plainReadingButtons.previous.hidden,false);assert.equal(r.plainReadingButtons.next.hidden,false);
@@ -276,7 +285,7 @@ test('source toolbar A+ extends 3 more steps beyond the book maximum and cleans 
   assert.equal(r.sourceFontExtraSteps,2);assert.equal(r.metadata.view.sourceFontSteps,2);assert.match(doc.querySelector('#htmlmemo-source-font-style').textContent,/29\.040px/);assert.equal(larger.disabled,false);
   larger.dispatchEvent(new (doc.defaultView?.Event||Event)('click',{bubbles:true,cancelable:true}));
   assert.equal(r.sourceFontExtraSteps,3);assert.equal(r.metadata.view.sourceFontSteps,3);assert.match(doc.querySelector('#htmlmemo-source-font-style').textContent,/31\.944px/);assert.equal(larger.disabled,true);
-  const saved=serializeHTML(doc,r.metadata);assert.doesNotMatch(saved,/htmlmemo-source-font-style|data-htmlmemo-source-max|data-htmlmemo-font-reset|data-htmlmemo-font-smaller|data-htmlmemo-font-larger/);
+  const saved=serializeHTML(doc,r.metadata);assert.doesNotMatch(saved,/htmlmemo-source-font-style|data-htmlmemo-source-max|data-htmlmemo-font-reset|data-htmlmemo-font-smaller|data-htmlmemo-font-larger|data-htmlmemo-font-original|data-htmlmemo-font-glyph/);
   assert.equal(parseHTML(saved).metadata.view.sourceFontSteps,3);
   const styleText=r.readingControlsStyle();
   assert.match(styleText,/border-radius:4px 0 0 4px!important/);

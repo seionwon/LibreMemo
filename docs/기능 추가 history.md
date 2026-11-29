@@ -6955,3 +6955,18 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **1.9.91 게시와 회귀 (2026-11-26 +09:00):** 커밋 `5789fc1`의 [Actions 45733155638](https://github.com/seionwon/LibreMemo/actions/runs/45733155638)에서 build·deploy는 성공해 1.9.91이 게시됐습니다. 게시 후 Chrome 검사는 94개 중 82개가 통과했습니다. 실패한 12개는 모두 Office·전자책·DjVu·자막·한글 문서를 변환하는 작업자를 거치는 검사로, 문서가 열리지 않고 시간 초과됐습니다. 원인은 이번 변경입니다. 사전을 「기다렸다 불러오기」로 바꾸면서 변환 작업자의 준비가 비동기가 되어, 준비가 끝나기 전에 보낸 변환 요청이 버려졌습니다. 1.9.91에서는 사용자도 이 형식들을 새로 가져올 수 없었습니다(이미 가져온 문서와 PDF·HTML·이미지는 영향 없음).
 - **수정 (1.9.92):** 변환 작업자가 받을 준비가 되면 준비 신호를 보내고, 앱은 그 신호를 받은 뒤에 문서를 보냅니다. 준비 전에 보낸 요청이 없는지 확인하는 단위 검사를 추가했습니다(단위 검사 1,066개 통과). 다른 작업자(PDF 내보내기)는 언어 사전을 쓰지 않아 영향이 없습니다.
 - **최종 게시 확인 (2026-11-26 +09:00):** 커밋 `635dec1`의 [Actions 45735229851](https://github.com/seionwon/LibreMemo/actions/runs/45735229851)에서 build·deploy·verify가 모두 성공했고, 1.9.91에서 실패했던 문서 변환 검사 12개를 포함해 게시 후 Chrome 검사 94개가 통과했습니다. 공개 `version.js` 1.9.92, 공개 `src/office-worker.js`의 준비 신호, 공개 `src/i18n.js`의 필요할 때 불러오기를 확인했습니다. 1.9.91이 공개되어 있던 동안(약 40분) 해당 형식의 새 가져오기가 되지 않았습니다.
+
+<a id="hist-20261129-001"></a>
+### 2026-11-29 13:58:50 +09:00 — 문서 상단 글자 크기 버튼을 +, A, − 표시로 단순화 (1.9.93)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-001 |
+| 변경 종류 | 문서 상단 읽기 도구줄(`public/src/reader.js`, `public/src/document.js`) · 안내 문구(`index.html`, `ui-fonts-panel.js`, `help-content*.js`, `locales/en/shell.js`) · 회귀 테스트 |
+| 상태 | 로컬 검증 완료, 1.9.93 GitHub Pages 게시 진행 중 |
+
+- **변경 목적과 화면 표시:** 문서를 열면 상단 스피커 버튼 오른쪽에 있는 글자 크기 조절 묶음에서 가운데 **A**(기본 크기 복원)만 유지하고, 양쪽 버튼은 **+**(크게)와 **−**(작게) 기호만 표시하도록 바꿨습니다.
+- **모든 문서 형식과 원래 상단바가 있는 HTML 호환:** 일반 문서·PDF·전자책·Office·한글·마크다운·이미지·자막이 쓰는 공통 도구줄(`.htmlmemo-source-toolbar`)은 버튼 글자를 `+`·`A`·`−`로 직접 표시합니다. 자체 상단바가 들어 있는 책 HTML(`[data-htmlmemo-doc-topbar]`)에서는 원래 버튼 안의 `A+`·`A−` 원본 노드를 숨긴 `[data-htmlmemo-font-original]`에 보존하고 표시용 `[data-htmlmemo-ui][data-htmlmemo-font-glyph]`로 `+`·`−`를 렌더링합니다. 이렇게 하여 기존 주석의 텍스트 오프셋(`textIndex`)과 버튼 클릭 동작을 그대로 유지하며, HTML 내보내기(`serializeHTML` / `restoreSourceReadingControls`) 시에는 원래 버튼 텍스트(`A−`·`A+`)와 순서로 원상 복원됩니다.
+- **안내 문구 반영:** About 창(`public/index.html`), UI 글자 크기 설정(`ui-fonts-panel.js`), 영어 사전(`locales/en/shell.js`), 한국어·영어 도움말(`help-content.js`, `help-content.en.js`)의 본문 표기도 `+`, `A`, `−`에 맞췄습니다(도움말 검색 키워드에는 기존 `A+ A−`도 유지).
+- **로컬 검증:** `npm run build`(`1.9.93`), `npm run check`(270개 JS/JSON), 단위 검사 **1,066개 전체 통과**(공통 도구줄·원본 상단바 `+`/`A`/`−` 표시, 중복 초기화, `textIndex` 유지, 내보내기 복원, i18n/도움말 구조 검사 포함), `git diff --check`를 통과했습니다. 신뢰된 별도 Chrome(`codememo-browser`, `1280×720`)에서 일반 HTML과 자체 상단바 HTML(`source-toolbar.html`) 모두 버튼 표시 `["+", "A", "−"]`, 글자 크기 확대·복원·축소 동작(`16px → 17.6px → 16px → 14.546px → 16px`), 오류 0건 및 화면 캡처를 확인했습니다.
+- **게시:** `tests/browser.integration.mjs`에 공통 도구줄과 자체 상단바의 `+`·`A`·`−` 표시 확인을 추가했으며, 1.9.93 GitHub Actions·Pages 게시 및 공개 검증 결과를 같은 항목에 보충합니다.

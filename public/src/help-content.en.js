@@ -120,7 +120,7 @@ export const HELP_TOPICS = [
    {
     "title": "Adjust text size in the document and sidebar",
     "paragraphs": [
-     "While reading, use A+ on the left at the top of the document to make text bigger and A− on the right to make it smaller. Tap A in the middle to return to the default size. For fixed-layout material such as PDFs and images, the content and annotations zoom together.",
+     "While reading, use + on the left at the top of the document to make text bigger and − on the right to make it smaller. Tap A in the middle to return to the default size. For fixed-layout material such as PDFs and images, the content and annotations zoom together.",
      "To enlarge only the contents, go to Settings → UI text size → Adjust sizes and change the sidebar’s Contents value to 125%. You can set it from 60 to 200% in 1% steps. In the same window you can also set sizes for the whole screen, search box, annotation and bookmark lists, Library, tools and Help. Tap ↻ next to an item to follow the parent setting again."
     ]
    },
@@ -469,7 +469,7 @@ export const HELP_TOPICS = [
      },
      {
       "title": "Choose text size and font.",
-      "text": "Use A+ in the document toolbar to make text bigger and A− to make it smaller. A in the middle is the default size. In the font picker next to it, choose a family such as serif or sans-serif, or a specific font name."
+      "text": "Use + in the document toolbar to make text bigger and − to make it smaller. A in the middle is the default size. In the font picker next to it, choose a family such as serif or sans-serif, or a specific font name."
      },
      {
       "title": "Adjust margins and line spacing.",
@@ -754,7 +754,7 @@ export const HELP_TOPICS = [
      },
      {
       "title": "Check all your marks once more.",
-      "text": "Remove mistakes with Undo (Ctrl/⌘ Z) or the eraser. Drag marks with the select tool to reposition them. If the image looks small, use A+ to enlarge the image and marks together."
+      "text": "Remove mistakes with Undo (Ctrl/⌘ Z) or the eraser. Drag marks with the select tool to reposition them. If the image looks small, use + to enlarge the image and marks together."
      },
      {
       "title": "Send it.",
@@ -936,7 +936,7 @@ export const HELP_TOPICS = [
      },
      {
       "title": "If the text is small, enlarge everything together.",
-      "text": "Tap A+ to enlarge text, images and marks together while keeping the original page layout. Scroll left and right on wider pages."
+      "text": "Tap + to enlarge text, images and marks together while keeping the original page layout. Scroll left and right on wider pages."
      },
      {
       "title": "Mark sentences that need fixing.",
@@ -1447,7 +1447,7 @@ export const HELP_TOPICS = [
      },
      {
       "title": "Adjust the body text.",
-      "text": "Use A+ and A− on the document toolbar to set the text size, and choose an easy-to-read font in the font picker. Each document remembers its own settings."
+      "text": "Use + and − on the document toolbar to set the text size, and choose an easy-to-read font in the font picker. Each document remembers its own settings."
      },
      {
       "title": "Adjust the tool text too.",
@@ -1520,7 +1520,7 @@ export const HELP_TOPICS = [
      },
      {
       "title": "Lower the keyboard to review long notes.",
-      "text": "When you finish writing a note, lower the keyboard to see more of the document. Note text grows along with A+ and A−."
+      "text": "When you finish writing a note, lower the keyboard to see more of the document. Note text grows along with + and −."
      }
     ]
    },
@@ -1841,7 +1841,7 @@ export const HELP_TOPICS = [
    {
     "title": "Finding and marking pages",
     "paragraphs": [
-     "Pick a page number such as “Page 3” in the sidebar contents. Use the previous and next section buttons to see the pages before and after. Drag over text to highlight or underline it, search it or have it read aloud. Add pen drawings, shapes and notes on table cells or images. A+ and A− zoom text, images and annotations in or out together to match the original page layout. Scroll sideways to read pages that have become wider."
+     "Pick a page number such as “Page 3” in the sidebar contents. Use the previous and next section buttons to see the pages before and after. Drag over text to highlight or underline it, search it or have it read aloud. Add pen drawings, shapes and notes on table cells or images. + and − zoom text, images and annotations in or out together to match the original page layout. Scroll sideways to read pages that have become wider."
     ]
    },
    {
@@ -1991,7 +1991,7 @@ export const HELP_TOPICS = [
     "title": "Following subtitles and adding annotations",
     "paragraphs": [
      "Subtitles place each line on one row next to its start time in seconds, and long lines wrap. The line being played is marked with a red bar. Turn on Follow and the current line moves to the middle of the subtitle area; scrolling by hand pauses this for a moment.",
-     "With the select tool, tap the time next to a line to play from that scene. Tapping a time in the contents also moves the video. Selecting text, highlighting, underlining or writing notes never starts a paused video. Bookmark on the video bar saves the current scene’s time and part of its line as the name. Use A+, A and A− to adjust the size of the subtitles and notes."
+     "With the select tool, tap the time next to a line to play from that scene. Tapping a time in the contents also moves the video. Selecting text, highlighting, underlining or writing notes never starts a paused video. Bookmark on the video bar saves the current scene’s time and part of its line as the name. Use +, A and − to adjust the size of the subtitles and notes."
     ]
    },
    {
@@ -2058,7 +2058,7 @@ export const HELP_TOPICS = [
    {
     "title": "Supported formats and annotations",
     "paragraphs": [
-     "PNG and APNG, JPEG (JPG, JPEG, JPE, JFIF), WebP, AVIF, GIF, BMP and SVG are supported. Use the usual reading tools, floating toolbar and sidebar to add pen drawings, area highlights, rectangles, circles, arrows, notes, text annotations and bookmarks. Zooming and A+/A− scale the image and annotations together. Selecting, searching or reading aloud text inside an image needs OCR, which is not currently included.",
+     "PNG and APNG, JPEG (JPG, JPEG, JPE, JFIF), WebP, AVIF, GIF, BMP and SVG are supported. Use the usual reading tools, floating toolbar and sidebar to add pen drawings, area highlights, rectangles, circles, arrows, notes, text annotations and bookmarks. Zooming and +/− scale the image and annotations together. Selecting, searching or reading aloud text inside an image needs OCR, which is not currently included.",
      "The original resolution is kept, and for animated GIF, APNG, WebP and AVIF files you annotate the first frame of the reading copy. The original is kept as is. Each file can be up to 2GB, 40 million pixels and 32,768 pixels per side. Damaged images and unsupported formats are reported and not imported. SVG is shown as an image, so scripts and external resources are never run or loaded. HEIC, TIFF, PSD and RAW are not supported at this time."
     ]
    },
@@ -2093,7 +2093,7 @@ export const HELP_TOPICS = [
    {
     "title": "Marks and annotations",
     "paragraphs": [
-     "Select text, or trace it with a finger or stylus, to add highlights, underlines and strikethroughs. The pen, shapes, area highlights and notes use the same tools. Choose an annotation with the select tool to move it or change its color, and undo it with the eraser or Undo. The PDF’s original layout is kept, and A+ and A− enlarge or shrink the text, images and annotations together. Zoom, fit to width and screen modes are in the same place. When you zoom or move around, the visible part is redrawn sharply to match your screen’s pixel density."
+     "Select text, or trace it with a finger or stylus, to add highlights, underlines and strikethroughs. The pen, shapes, area highlights and notes use the same tools. Choose an annotation with the select tool to move it or change its color, and undo it with the eraser or Undo. The PDF’s original layout is kept, and + and − enlarge or shrink the text, images and annotations together. Zoom, fit to width and screen modes are in the same place. When you zoom or move around, the visible part is redrawn sharply to match your screen’s pixel density."
     ]
    },
    {
@@ -2240,7 +2240,7 @@ export const HELP_TOPICS = [
    {
     "title": "Editing or moving",
     "paragraphs": [
-     "Choose Select on the floating toolbar and tap an annotation to open the annotation editor. Change that annotation’s color with a swatch or a HEX code, or delete it. Note boxes and free text also have an edit content button. To change the position, drag the annotation. Note boxes and free text can be dragged right away even while you are using another tool such as the pen or highlighter. Changing the text size (A+, A, A−) also changes the note text and box. Choose the look in Pen & colors → Text box styles. If you make a mistake, tap Undo. From the annotation list you can also go to a position or delete a specific annotation."
+     "Choose Select on the floating toolbar and tap an annotation to open the annotation editor. Change that annotation’s color with a swatch or a HEX code, or delete it. Note boxes and free text also have an edit content button. To change the position, drag the annotation. Note boxes and free text can be dragged right away even while you are using another tool such as the pen or highlighter. Changing the text size (+, A, −) also changes the note text and box. Choose the look in Pen & colors → Text box styles. If you make a mistake, tap Undo. From the annotation list you can also go to a position or delete a specific annotation."
     ]
    },
    {
@@ -2289,7 +2289,7 @@ export const HELP_TOPICS = [
    {
     "title": "Position and size",
     "paragraphs": [
-     "Note boxes and free text can be dragged without changing your current tool. Move other annotations with the select tool. Note text and boxes scale together with A+, A, A− and screen zoom. Undo reverses accidental moves or style changes. Drag the Pen & colors window by its title, and scroll inside the window when its content is longer than the screen."
+     "Note boxes and free text can be dragged without changing your current tool. Move other annotations with the select tool. Note text and boxes scale together with +, A, − and screen zoom. Undo reverses accidental moves or style changes. Drag the Pen & colors window by its title, and scroll inside the window when its content is longer than the screen."
     ]
    }
   ],
@@ -2497,7 +2497,7 @@ export const HELP_TOPICS = [
   "group": "features",
   "title": "Text, fonts, zoom, full screen and toolbar position",
   "summary": "How to fit the screen size and focus on your document.",
-  "keywords": "zoom in zoom out magnify full screen focus mode F fit width horizontal scroll toolbar font sans serif reset A+ A− UI font size sidebar text size",
+  "keywords": "zoom in zoom out magnify full screen focus mode F fit width horizontal scroll toolbar font sans serif reset + − A+ A− UI font size sidebar text size",
   "sections": [
    {
     "title": "Making it comfortable to view",
@@ -2508,14 +2508,14 @@ export const HELP_TOPICS = [
    {
     "title": "Text size and font",
     "paragraphs": [
-     "A+ on the left enlarges the text, A in the middle returns to the default size, and A− on the right makes it smaller. For fixed-page material such as PDF, Hangul, slides and images, the document and annotations zoom together. In documents where the font can be changed, choose Default, Sans-serif (Gothic), Serif (Myeongjo), Dotum, Monospace or a specific font name in the picker next to it. Fonts not on your device may appear as a fallback font, and the original fonts of PDFs and images are not changed."
+     "+ on the left enlarges the text, A in the middle returns to the default size, and − on the right makes it smaller. For fixed-page material such as PDF, Hangul, slides and images, the document and annotations zoom together. In documents where the font can be changed, choose Default, Sans-serif (Gothic), Serif (Myeongjo), Dotum, Monospace or a specific font name in the picker next to it. Fonts not on your device may appear as a fallback font, and the original fonts of PDFs and images are not changed."
     ]
    },
    {
     "title": "Common reading tools for every format",
     "paragraphs": [
      "HTML without its own reading toolbar, PDF, Hangul, Office, OpenDocument, e-books, Markdown and text get a toolbar with the same layout and size as MemoSuite book HTML. A site’s title or search form is never mistaken for a reading toolbar. TXT and JSON are read with the same TTS player too.",
-     "Plain text and Markdown also start with the sidebar’s contents view. Even if the contents are empty because there are no headings, the search, annotations and bookmarks views work. If you chose search, annotations or bookmarks yourself, that view stays when you come back from another tab. The top reading toolbar has open contents, back, previous/next section, current position, TTS, A+, A, A−, font, screen mode, zoom level and View settings. Features that don’t apply to the document are disabled or hidden. ‹ and › go to the previous and next heading, and ↶ returns to where you were before moving. The move buttons are dimmed at the start and end. Text size, font and screen mode are remembered per document. On narrow screens, swipe the toolbar sideways to reach the buttons on the right. HTML that already has its own top bar reuses that document’s buttons. The toolbar and sidebar inside book HTML are also sized to the screen so they don’t shrink with the text zoom, and in every format the sidebar appears below the toolbar."
+     "Plain text and Markdown also start with the sidebar’s contents view. Even if the contents are empty because there are no headings, the search, annotations and bookmarks views work. If you chose search, annotations or bookmarks yourself, that view stays when you come back from another tab. The top reading toolbar has open contents, back, previous/next section, current position, TTS, +, A, −, font, screen mode, zoom level and View settings. Features that don’t apply to the document are disabled or hidden. ‹ and › go to the previous and next heading, and ↶ returns to where you were before moving. The move buttons are dimmed at the start and end. Text size, font and screen mode are remembered per document. On narrow screens, swipe the toolbar sideways to reach the buttons on the right. HTML that already has its own top bar reuses that document’s buttons. The toolbar and sidebar inside book HTML are also sized to the screen so they don’t shrink with the text zoom, and in every format the sidebar appears below the toolbar."
     ]
    },
    {
@@ -2541,7 +2541,7 @@ export const HELP_TOPICS = [
     "title": "Sidebar and app UI text size",
     "paragraphs": [
      "In Settings → UI text size → Adjust size, change the size of the whole screen from 60 to 200% in 1% steps. Move the slider or type a number. In the sidebar, you can adjust the contents, search, annotations, bookmarks and the counts at the top separately. Library titles and file information, document tabs, the reading toolbar and Help can be adjusted separately too.",
-     "Tap ↻ next to an item to make it follow the parent setting again, and tap “Reset all to defaults” to return everything to 100%. Values are saved automatically in the app settings. Adjust the document’s body text size with A+ and A− at the top."
+     "Tap ↻ next to an item to make it follow the parent setting again, and tap “Reset all to defaults” to return everything to 100%. Values are saved automatically in the app settings. Adjust the document’s body text size with + and − at the top."
     ]
    },
    {

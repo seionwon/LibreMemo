@@ -117,7 +117,7 @@ export const SHELL={
   "버전":"Version",
   "웹 페이지(HTML, MHTML), PDF, 전자책(EPUB, MOBI, AZW3, FB2, CBZ), DjVu, 한글(HWP, HWPX, HML), Office·OpenDocument(Word, Excel, PowerPoint, ODT, ODS, ODP), 표·데이터(CSV, TSV, JSON), 마크다운·텍스트, 이미지·스크린샷·자막을 한 서재에서 읽고 주석을 남깁니다. YouTube 영상과 자막도 함께 보며 메모할 수 있습니다.":"Read and annotate web pages (HTML, MHTML), PDF, e-books (EPUB, MOBI, AZW3, FB2, CBZ), DjVu, Hangul (HWP, HWPX, HML), Office and OpenDocument (Word, Excel, PowerPoint, ODT, ODS, ODP), tables and data (CSV, TSV, JSON), Markdown and text, images, screenshots and subtitles in one library. You can also watch YouTube videos with their subtitles and take notes.",
   "맞춤 읽기와 음성 읽기":"Custom reading and read aloud",
-  "목차·본문 검색, 글자 크기(A+, A, A−)와 글꼴(계열, 글꼴 이름) 조절, 화면 모드(시스템, 밝게, 어둡게), 소리내어 읽기(TTS), 보기 설정 저장, 전자책 쪽 넘김·자동 스크롤":"Contents and text search, text size (A+, A, A−) and font (family, font name), appearance (system, light, dark), read aloud (TTS), saved view settings, e-book page turning and auto-scroll",
+  "목차·본문 검색, 글자 크기(+, A, −)와 글꼴(계열, 글꼴 이름) 조절, 화면 모드(시스템, 밝게, 어둡게), 소리내어 읽기(TTS), 보기 설정 저장, 전자책 쪽 넘김·자동 스크롤":"Contents and text search, text size (+, A, −) and font (family, font name), appearance (system, light, dark), read aloud (TTS), saved view settings, e-book page turning and auto-scroll",
   "주석·북마크·이력":"Annotations, bookmarks and history",
   "형광펜·밑줄·취소선, 펜 필기·도형·영역 강조, 메모·텍스트 상자 스타일, 북마크, 메모·인용문·형광펜 색 이름으로 주석 찾기, 목차 이름 수정, 주석 저장 이력 복원, 새 판으로 주석·북마크 옮기기":"Highlighter, underline and strikethrough, pen writing, shapes and area highlights, notes and text box styles, bookmarks, finding annotations by note, quote or highlight color name, renaming contents entries, restoring annotation history, moving annotations and bookmarks to a new edition",
   "선택한 글과 영상 활용":"Working with selected text and video",
@@ -247,7 +247,7 @@ export const SHELL={
   "UI 글자 크기":"UI text size",
   "닫기":"Close",
   "슬라이더를 움직이거나 60~200% 사이의 숫자를 입력하세요. 항목 이름에 크기가 미리 보입니다.":"Move a slider or enter a number from 60 to 200%. Each item's name previews its size.",
-  "개별 항목의 ↻를 누르면 상위 설정을 따릅니다. 본문 글자 크기는 문서 위의 A+와 A−로 조절하세요.":"Press ↻ on an item to follow its parent setting. Adjust the document text size with A+ and A− above the document.",
+  "개별 항목의 ↻를 누르면 상위 설정을 따릅니다. 본문 글자 크기는 문서 위의 +와 −로 조절하세요.":"Press ↻ on an item to follow its parent setting. Adjust the document text size with + and − above the document.",
   "모두 기본값으로":"Reset all to default",
   "60~200 사이의 정수를 입력하세요. 이전 크기로 돌아갔습니다.":"Enter a whole number from 60 to 200. The previous size was restored.",
 

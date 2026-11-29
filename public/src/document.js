@@ -96,7 +96,11 @@ export function orderSourceFontButtons(bar, first, last) {
   return true;
 }
 export function restoreSourceReadingControls(root) {
-  for (const node of root.querySelectorAll('[data-htmlmemo-reading-controls],[data-htmlmemo-reading-font],[data-htmlmemo-font-reset]')) node.remove();
+  for (const orig of root.querySelectorAll('[data-htmlmemo-font-original]')) {
+    const button = orig.parentElement;
+    if (button) button.replaceChildren(...orig.childNodes);
+  }
+  for (const node of root.querySelectorAll('[data-htmlmemo-reading-controls],[data-htmlmemo-reading-font],[data-htmlmemo-font-reset],[data-htmlmemo-font-glyph]')) node.remove();
   for (const bar of root.querySelectorAll('[data-htmlmemo-font-swapped]')) {
     const larger = bar.querySelector('[data-htmlmemo-font-larger]'), smaller = bar.querySelector('[data-htmlmemo-font-smaller]');
     orderSourceFontButtons(bar, smaller, larger);

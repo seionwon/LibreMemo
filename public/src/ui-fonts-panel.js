@@ -13,7 +13,7 @@ export function openUIFontPanel({modal,settings,preview,save,onBack}) {
     <div class="ui-font-master">${row(UI_FONT_FIELDS[0])}</div>
     ${UI_FONT_GROUPS.map((group,i)=>`<details class="ui-font-group" ${i===0?'open':''}><summary>${group.title}</summary>${group.fields.map(row).join('')}</details>`).join('')}
     <p class="ui-font-error" role="status" hidden></p>
-    <p class="dialog-description small">${t('개별 항목의 ↻를 누르면 상위 설정을 따릅니다. 본문 글자 크기는 문서 위의 A+와 A−로 조절하세요.')}</p>
+    <p class="dialog-description small">${t('개별 항목의 ↻를 누르면 상위 설정을 따릅니다. 본문 글자 크기는 문서 위의 +와 −로 조절하세요.')}</p>
     <div class="ui-font-footer"><button type="button" class="secondary-button" id="ui-font-reset">${t('모두 기본값으로')}</button></div></section>`,dialog=>{
     const panel = dialog.querySelector('.ui-font-panel');
     const rows = [...panel.querySelectorAll('[data-font-row]')].map(node=>({
