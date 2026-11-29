@@ -3517,6 +3517,7 @@ test('real Chrome: Pages-only zoomable images and SVG diagrams open on click/tap
     await page.click('#toolbar [data-action=pen]');
     await clickDocumentControl(page,'#photo');
     assert.equal(await page.evaluate('!!document.querySelector("[data-image-lightbox]")'),false);
+    await page.click('#toolbar [data-action=undo]');
     await page.click('#toolbar [data-action=select]');
 
     // 3. Clicking zoomable image opens lightbox; wheel zooms in & out; drag pans without closing; click closes.
