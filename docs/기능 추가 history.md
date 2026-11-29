@@ -7096,3 +7096,21 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **도움말·About·영어 번역·README 갱신:** `새 기능 따라 하기`, `영상의 중요한 장면만 시점 메모로 모으기`, `외국어 영상으로 듣고 따라 말하며 공부하기`, `유튜브 시점 메모와 자막 주석`, `키보드 단축키와 폰에서 조작하기`(한국어·영어 모두 동일 구조), About 모달, `public/src/locales/en/reader.js`·`shell.js`, `README.md`의 10초 반복 안내를 모두 구간 반복(A–B)으로 교체했습니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.99`), `npm run check`(272개 JS/JSON), 단위 검사 **1,079개 전체 통과**(신규 `tests/youtube-loop.test.mjs`·`i18n.test.mjs`·`help.test.mjs`·`youtube-notes.test.mjs`·`youtube.test.mjs` 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser-youtube-notes.integration.mjs`, `tests/browser-help.integration.mjs` 포함 92종)는 GitHub Actions `verify`에서 확인합니다.
 - **최종 게시·온라인 확인 (2026-11-29 20:24:40 +09:00):** 커밋 `d6822848fbc15621da954851bf8f4fac36a7f730`의 [Actions 46255700255](https://github.com/seionwon/LibreMemo/actions/runs/46255700255)에서 `build`(2분 10초)·`deploy`(9초)·`verify`(13분 11초)가 모두 성공해 [LibreMemo 1.9.99](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(`browser-youtube-notes.integration.mjs`의 기존 10초 반복 버튼 제거 확인, 구간 반복 팝오버 A/B 설정·±0.5초 미세 조정·3회 카운트·B 도달 시 A 복귀·반복 중지 후 재생 지속·초기화·내보내기 HTML 청결성 및 `browser-help.integration.mjs`의 오프라인 도움말·구간 반복 안내 포함)와 실제 Chrome 캡처(`youtube-moments-repeat.png`, `pages-only-help-offline.png`)를 시각 확인했습니다. 공개 핵심 앱 파일 10종(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.99"`, `src/youtube-loop.js`, `src/youtube-ui.js`, `src/youtube-notes.js`, `src/help-content.js`, `src/help-content.en.js`, `src/locales/en/reader.js`, `src/locales/en/shell.js`)이 모두 HTTP 200·`dist/`와 바이트 단위 일치하며, 서비스 워커(`sw.js`, `VERSION = "1.9.99"`, `CACHE = 'librememo-847f96f5'`, `src/youtube-loop.js` 다이제스트 포함)도 정상 제공됨을 확인했습니다.
+
+
+<a id="hist-20261129-008"></a>
+### 2026-11-29 21:01:32 +09:00 — 굵은 테두리 디자인 테마에서 플로팅 툴바가 세로 스크롤되던 문제 수정 (1.9.100)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-008 |
+| 변경 종류 | CSS 레이아웃·오버플로 수정(`public/design.tailwind.css`, `public/styles.css`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/app-themes.test.mjs`, `tests/browser.integration.mjs`) |
+| 상태 | 1.9.100 로컬 검증 완료 · GitHub Pages 배포 진행 중 |
+
+- **원인:**
+  1. `.floating-toolbar`에 `overflow-x: auto`만 지정되어 있고 `overflow-y`가 명시되지 않아, CSS Overflow 명세에 따라 브라우저가 `overflow-y`를 `auto`로 자동 승격해 툴바가 세로 스크롤 컨테이너가 되었습니다.
+  2. 왼쪽 이동 손잡이(`.toolbar-grip`)에 `display: flex; align-items: center; justify-content: center;`가 빠져 인라인 줄 상자로 배치되면서, `네오 브루탈 팝 스튜디오`·`고대비 옐로·블랙` 같은 굵은 테두리(`brutal`, `border-width: 2px`) 테마가 적용하는 내장 글꼴(`LibreMemo Sans` 등)이나 큰 UI 글꼴에서 줄 높이가 버튼 높이(`19px`)를 초과해 손잡이 아이콘이 아래로 밀리고 툴바 내부가 상하로 미세 스크롤되었습니다.
+- **수정 내용:**
+  - `.floating-toolbar`에 `overflow-y: hidden`을 명시해 좁은 화면의 가로 스크롤(`overflow-x: auto`)은 유지하면서 세로 스크롤을 완전히 차단했습니다. 같은 단일 행 가로 막대(`.librememo-source-toolbar`, `.sidebar-views`, `#library-breadcrumbs`, `.mstts-player`)에도 `overflow-y: hidden`을 함께 적용했습니다.
+  - `.toolbar-grip`을 `display: flex; align-items: center; justify-content: center;`로 변경하고 `.floating-toolbar .tool-button, .floating-toolbar .toolbar-grip`에 `line-height: 1`을 추가해 모든 테마·글꼴에서 아이콘이 정확히 세로 중앙에 놓이고 19px 높이를 넘지 않도록 했습니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.100`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,079개 전체 통과**(`tests/app-themes.test.mjs`의 `.floating-toolbar` `overflow-y: hidden` 및 `.toolbar-grip` 중앙 정렬 규칙 검사 포함), `git diff --check`를 통과했습니다. `neo-brutal-pop`(어둡게·밝게)과 `hc-yellow-black` 테마의 실제 Chrome 휠 스크롤·정렬·화면 캡처(`toolbar-brutal-theme.png`)는 GitHub Actions `verify`에서 확인합니다.

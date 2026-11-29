@@ -178,6 +178,9 @@ test('applyDesignThemeToDocument updates root dataset attributes, CSS variables 
   assert.doesNotMatch(css, /\.sync-scope input:checked\+span\{[^}]*color:white\b/);
   assert.match(css, /\.sync-scope input:checked\+span\{[^}]*var\(--btn-primary-ink/);
   assert.match(css, /\[data-design-primary\]\{[^}]*var\(--btn-primary-ink/);
+  assert.match(css, /\.floating-toolbar\{[^}]*overflow-x:auto;[^}]*overflow-y:hidden/);
+  assert.match(css, /\.toolbar-grip\{[^}]*display:flex;[^}]*align-items:center;[^}]*justify-content:center/);
+  assert.match(css, /\.floating-toolbar \.tool-button,\.floating-toolbar \.toolbar-grip\{[^}]*height:19px;[^}]*line-height:1/);
 });
 
 test('iPhone and iPad automatically qualify for OPFS app storage while non-iOS browsers without folder picker do not', async () => {

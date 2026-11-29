@@ -724,6 +724,36 @@ test('real Chrome: toolbar mode groups remove semantic duplicates and keep area,
       await writeFile(join(root,`test-results/toolbar-modes-more-${width}.png`),await page.screenshot());await page.click('[data-popover-close]');
       assert.equal((await saved()).length,0,'choosing modes alone does not create annotations');
     }
+    // Thick-border ("brutal") themes with bundled fonts must never make the floating toolbar vertically scrollable.
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+    await clickSettingsAction(page,'#settings-button');await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#settings-design-theme")');
+    await page.click('#settings-design-theme');await page.waitFor('!!document.querySelector(".theme-studio")');
+    for(const [themeId,mode] of [['neo-brutal-pop','dark'],['neo-brutal-pop','light'],['hc-yellow-black','dark']]){
+      await page.evaluate(`(()=>{const sel=document.querySelector('#theme-appearance');sel.value=${JSON.stringify(mode)};sel.dispatchEvent(new Event('change',{bubbles:true}));const q=document.querySelector('#theme-search');q.value=${JSON.stringify(themeId)};q.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await page.waitFor(`!!document.querySelector('[data-theme-preset="${themeId}"]')`);
+      await page.click(`[data-theme-preset="${themeId}"]`);
+      await page.click('.theme-studio .dialog-actions [data-dialog-close]');
+      await page.waitFor(`!document.querySelector("#dialog").open&&document.documentElement.dataset.skin===${JSON.stringify(themeId)}&&document.documentElement.dataset.skinFrame==='brutal'`);
+      await page.evaluate('document.fonts?.ready');
+      const barMetrics=await page.evaluate(`(()=>{const bar=document.querySelector('#toolbar'),cs=getComputedStyle(bar),r=bar.getBoundingClientRect(),grip=bar.querySelector('.toolbar-grip svg').getBoundingClientRect(),btn=bar.querySelector('[data-action=select] svg').getBoundingClientRect();return {overflowX:cs.overflowX,overflowY:cs.overflowY,borderTop:cs.borderTopWidth,clientHeight:bar.clientHeight,scrollHeight:bar.scrollHeight,scrollTop:bar.scrollTop,x:r.left+r.width/2,y:r.top+r.height/2,gripCenterDiff:Math.abs((grip.top+grip.height/2)-(btn.top+btn.height/2))};})()`);
+      assert.equal(barMetrics.overflowX,'auto',themeId);
+      assert.equal(barMetrics.overflowY,'hidden',themeId);
+      assert.equal(barMetrics.borderTop,'2px',themeId);
+      assert.ok(barMetrics.scrollHeight<=barMetrics.clientHeight,`no vertical overflow on ${themeId}: ${JSON.stringify(barMetrics)}`);
+      assert.ok(barMetrics.gripCenterDiff<=1.5,`grip icon centered on ${themeId}: ${JSON.stringify(barMetrics)}`);
+      await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:barMetrics.x,y:barMetrics.y,deltaX:0,deltaY:120});
+      await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:barMetrics.x,y:barMetrics.y,deltaX:0,deltaY:-120});
+      assert.equal(await page.evaluate('document.querySelector("#toolbar").scrollTop'),0,`wheel over toolbar never scrolls vertically (${themeId} ${mode})`);
+      if(themeId==='neo-brutal-pop'&&mode==='dark')await writeFile(join(root,'test-results/toolbar-brutal-theme.png'),await page.screenshot());
+      if(themeId!=='hc-yellow-black'){
+        await clickSettingsAction(page,'#settings-button');await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#settings-design-theme")');
+        await page.click('#settings-design-theme');await page.waitFor('!!document.querySelector(".theme-studio")');
+      }
+    }
+    await clickSettingsAction(page,'#settings-button');await page.waitFor('document.querySelector("#dialog").open&&document.querySelector("#settings-design-theme")');
+    await page.click('#settings-design-theme');await page.waitFor('!!document.querySelector(".theme-studio")');
+    await page.click('#theme-reset');await page.click('.theme-studio .dialog-actions [data-dialog-close]');await page.waitFor('!document.querySelector("#dialog").open');
+    await page.send('Emulation.setDeviceMetricsOverride',{width:320,height:900,deviceScaleFactor:1,mobile:true});
     // On a narrow screen the visible sidebar is an overlay. Close it through
     // its real control before drawing on the underlying document.
     await page.click('#close-sidebar');
