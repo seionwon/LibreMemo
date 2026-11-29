@@ -3331,13 +3331,13 @@ test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('real Chrome: book volume TOC summaries show part/chapter totals without overflow and export cleanly',{timeout:90000},async()=>{
+test('real Chrome: Pages-only book volume TOC summaries show part/chapter totals without overflow and export cleanly',{timeout:90000},async()=>{
   await prepareAssets();
   const server=createServer();let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     chrome=await launchChrome();
-    const page=chrome.page,url=`http://127.0.0.1:${server.address().port}/`;
+    const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     const introSections=Array.from({length:24},(_,i)=>({key:`v0:s${i}`,id:`s${i}`,volume:0,index:i,category:i<21?`${Math.min(6,Math.floor(i/3)+1)}부 · 시작하기`:'부록',title:`${Math.min(6,Math.floor(i/3)+1)}.${(i%3)+1} · 입문 장`}));
     const practicalSections=[
       {key:'v1:intro',id:'p0',volume:1,index:0,category:'0부 · 읽는 길 › 경험에 따라',title:'길 1'},
@@ -3361,7 +3361,7 @@ test('real Chrome: book volume TOC summaries show part/chapter totals without ov
     ]);
     assert.ok(summaryState.overflow<=1,`expected no horizontal overflow, got ${summaryState.overflow}`);
     await mkdir(join(root,'test-results'),{recursive:true});
-    await writeFile(join(root,'test-results/book-volume-summaries.png'),await page.screenshot());
+    await writeFile(join(root,'test-results/sidebar-views-book-volume-summaries.png'),await page.screenshot());
     // Expanding the first volume preserves its summary badge and keeps sub-part badges numeric.
     await clickDocumentControl(page,'#reader-tree > details.toc-volume:first-child > summary');
     await page.waitFor(`${doc}.querySelector('#reader-tree details.toc-part > summary > small')?.textContent==='3'`);
