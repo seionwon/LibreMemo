@@ -7105,7 +7105,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-008 |
 | 변경 종류 | CSS 레이아웃·오버플로 수정(`public/design.tailwind.css`, `public/styles.css`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/app-themes.test.mjs`, `tests/browser.integration.mjs`) |
-| 상태 | 1.9.100 로컬 검증 완료 · GitHub Pages 배포 진행 중 |
+| 상태 | 1.9.100 GitHub Pages 게시 완료 · 공개 Chrome 검사 92개 통과 |
 
 - **원인:**
   1. `.floating-toolbar`에 `overflow-x: auto`만 지정되어 있고 `overflow-y`가 명시되지 않아, CSS Overflow 명세에 따라 브라우저가 `overflow-y`를 `auto`로 자동 승격해 툴바가 세로 스크롤 컨테이너가 되었습니다.
@@ -7114,3 +7114,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `.floating-toolbar`에 `overflow-y: hidden`을 명시해 좁은 화면의 가로 스크롤(`overflow-x: auto`)은 유지하면서 세로 스크롤을 완전히 차단했습니다. 같은 단일 행 가로 막대(`.librememo-source-toolbar`, `.sidebar-views`, `#library-breadcrumbs`, `.mstts-player`)에도 `overflow-y: hidden`을 함께 적용했습니다.
   - `.toolbar-grip`을 `display: flex; align-items: center; justify-content: center;`로 변경하고 `.floating-toolbar .tool-button, .floating-toolbar .toolbar-grip`에 `line-height: 1`을 추가해 모든 테마·글꼴에서 아이콘이 정확히 세로 중앙에 놓이고 19px 높이를 넘지 않도록 했습니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.100`, Tailwind CSS v4.3.3), `npm run check`(272개 JS/JSON), 단위 검사 **1,079개 전체 통과**(`tests/app-themes.test.mjs`의 `.floating-toolbar` `overflow-y: hidden` 및 `.toolbar-grip` 중앙 정렬 규칙 검사 포함), `git diff --check`를 통과했습니다. `neo-brutal-pop`(어둡게·밝게)과 `hc-yellow-black` 테마의 실제 Chrome 휠 스크롤·정렬·화면 캡처(`toolbar-brutal-theme.png`)는 GitHub Actions `verify`에서 확인합니다.
+- **최종 게시·온라인 확인 (2026-11-29 21:32:44 +09:00):** 커밋 `3b0a85e18c704e4f14f77879cb0e145f1bfef88d`의 [Actions 46260155679](https://github.com/seionwon/LibreMemo/actions/runs/46260155679)에서 `build`(2분 16초)·`deploy`(12초)가 성공해 [LibreMemo 1.9.100](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 첫 `verify` 실행에서는 새 굵은 테두리 테마 툴바 검사를 포함해 91/92가 통과했고, 무관한 기존 주석 드래그 검사(`browser-annotation-picking.integration.mjs:85`) 1건이 일시적 타이밍 오류로 실패해 동일한 배포본의 `verify`를 재실행([attempt 2](https://github.com/seionwon/LibreMemo/actions/runs/46260155679/attempts/2), 13분 20초)하여 공개 Chrome 검사 **92개 전체 통과·실패 0개·생략 0개**(`neo-brutal-pop` 어둡게·밝게, `hc-yellow-black` 어둡게에서 `overflowY: hidden`·`overflowX: auto`·`borderTopWidth: 2px`·`scrollHeight <= clientHeight`·휠 이벤트 후 `scrollTop === 0`·손잡이 SVG 세로 중앙 정렬 확인 포함)를 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.100"`) HTTP 200 및 `dist/` 바이트 일치와 서비스 워커(`sw.js`, `VERSION = "1.9.100"`, `CACHE = 'librememo-9796d770'`) 정상 제공도 확인했습니다.
