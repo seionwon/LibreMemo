@@ -6994,3 +6994,19 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **호환성:** 기존 `.librememo` 파일은 내 서재 → 파일 가져오기와 주석/북마크 파일 불러오기에서 계속 지원합니다.
 - **로컬 검증:** `npm run build`(`1.9.94`), `npm run check`(271개 JS/JSON), 단위 검사 **1,073개 전체 통과**(새 `tests/document-export.test.mjs` 7개·`tests/annotation-excerpts.test.mjs`·`tests/i18n.test.mjs`·`tests/distribution.test.mjs`·`tests/reader-focus.test.mjs` 등 포함), `git diff --check`를 통과했습니다. 로컬 `codememo-browser`는 `dist/` 초기 화면 진입(HTTP 200, 콘솔 오류 0건, 영문 안내 문구 반영)을 확인했으나 새 프로필의 필수 저장 폴더 연결 모달(임의 JS 실행 불가)로 인해 문서 열린 상태의 전체 Chrome 시나리오는 GitHub Actions `verify`에서 검증합니다.
 - **최종 게시·온라인 확인 (2026-11-29 17:40:58 +09:00):** 1차 푸시(`ce564b6`, [Actions 46241115098](https://github.com/seionwon/LibreMemo/actions/runs/46241115098))에서 `build`·`deploy`는 성공했으나, `verify`에서 문서 도구 팝오버 버튼 목록 기대값 2건(`import-annotations` 추가분)과 클립보드 재인코딩 PNG 원본 바이트 비교 1건, 첫 실행 직후 초기 로딩 타임아웃 1건이 확인되었습니다. 테스트 기대값을 보정한 커밋 `a28c964de5abacd56a1cf24f6e3902945005b4c7`의 [Actions 46242490660](https://github.com/seionwon/LibreMemo/actions/runs/46242490660)에서 `build`(2분 40초)·`deploy`(8초)·`verify`(12분 45초)가 모두 성공해 [LibreMemo 1.9.94](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(HTML·PDF·DOCX·이미지·DjVu의 3가지 내보내기 방식, 320px 모바일 내보내기 창, `주석/북마크 파일 불러오기` 위치·원문 일치 판정·합치기 적용, PDF 오프라인 `file://` 열기, 기존 `.librememo` 가져오기 호환 포함)를 확인했습니다. 공개 핵심 파일 17종(`index.html`, `styles.css`, `manifest.webmanifest`, `src/version.js` `APP_VERSION = "1.9.94"`, `src/document-export.js`, `src/document.js`, `src/reader.js`, `src/local-files.js`, `src/app.js`, `src/utils.js`, `src/data-folder.js`, `src/pdf-export-plan.js`, `src/help-content.js`, `src/help-content.en.js`, `src/locales/en/app.js`, `src/locales/en/data.js`, `src/locales/en/shell.js`)이 모두 HTTP 200으로 로컬 `dist/`와 바이트 단위로 일치하며, 서비스 워커(`sw.js`, `VERSION = "1.9.94"`, `CACHE = 'htmlmemo-e3a46025'`)도 정상 제공됨을 확인했습니다.
+
+<a id="hist-20261129-003"></a>
+### 2026-11-29 17:58:22 +09:00 — 기본 팔레트 1번 프리셋 빨간색 우선 배치 및 도구별 기본 색상 지정 (1.9.95)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261129-003 |
+| 변경 종류 | 팔레트·주석 기본 색상(`public/src/preferences.js`, `public/src/reader.js`, `public/src/app.js`) · 단위·브라우저 테스트(`tests/preferences.test.mjs`, `tests/browser.integration.mjs`) |
+| 상태 | 로컬 검증 완료 · 1.9.95 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+
+- **기본 팔레트 1번 프리셋 순서 조정:** `PRESET_PALETTES[0]`(`preset-7`, `교재,논문 마킹`)에서 6번째에 있던 빨간색(`#dc2626`)을 첫 번째 위치로 옮겨 `['#dc2626', '#fde047', '#86efac', '#7dd3fc', '#c4b5fd', '#fda4af', '#2563eb', '#1e293b']` 순서로 변경했습니다.
+- **도구별 기본 색상 변경:**
+  - **형광펜(`highlight`, `area` → `highlightColor`):** 1번 프리셋의 두 번째 색인 노란색(`#fde047`)을 기본값으로 설정했습니다.
+  - **나머지 모든 주석 도구(`pen`, `underline`, `area-underline`, `strike`, `rect`, `circle`, `ellipse`, `arrow`, `note`, `text` → `color`):** 1번 프리셋의 첫 번째 색인 빨간색(`#dc2626`)을 기본값으로 설정했습니다.
+  - `Reader` 초기값, `hexToRgb` 폴백, 사용자 색상 추가 폴백 및 팔레트 프리셋에서 `preset-7`으로 전환할 때의 도구별 폴백 색상도 동일 규칙을 따릅니다. 기존 사용자가 이미 저장해 둔 색상은 덮어쓰지 않고 유지합니다.
+- **로컬 검증:** `npm run build`(`1.9.95`), `npm run check`(271개 JS/JSON), 단위 검사 **1,074개 전체 통과**(1번 프리셋 순서·형광펜 `#fde047`·나머지 10개 도구 `#dc2626` 기본값 확인 포함), `git diff --check`를 통과했습니다. 실제 Chrome 검사(`tests/browser.integration.mjs`)는 GitHub Actions `verify`에서 확인합니다.

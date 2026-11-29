@@ -7,7 +7,8 @@ test('pen and highlighter colors stay independent through storage and portable s
   const local=storage(),preferences=storePreferences({annotation:{color:'#334155',highlightColor:'#F39DA2'}},local);
   assert.equal(preferences.annotation.highlightColor,'#f39da2');assert.equal(preferences.annotation.color,'#334155');
   assert.deepEqual(loadPreferences(local),preferences);assert.deepEqual(parseSettings(serializeSettings(preferences)).preferences,preferences);
-  assert.equal(normalizePreferences().annotation.highlightColor,'#edcf67');
+  assert.equal(normalizePreferences().annotation.color,'#dc2626');
+  assert.equal(normalizePreferences().annotation.highlightColor,'#fde047');
   for(const highlightColor of [null,42,{},[],true,'red','#abc','#12345678','url(x)'])assert.throws(()=>normalizePreferences({annotation:{highlightColor}}),/주석 색상/);
 });
 test('all portable preferences round trip through a local settings file',async()=>{const preferences=normalizePreferences({theme:'dark',librarySort:'title',librarySortDirection:'desc',libraryView:'list',annotation:{color:'#123456',width:9,opacity:.7,penTTL:10},toolbarPosition:{x:.2,y:.8}});const json=serializeSettings(preferences,'My HTML');const result=await readSettingsFile(new File([json],'settings.json'));assert.deepEqual(result,{preferences,folderName:'My HTML'});assert.equal(JSON.parse(json).storage,'local');});
@@ -27,6 +28,9 @@ test('20 preset colors, 20 preset palettes, user custom colors/palettes, and col
   assert.equal(PRESET_PALETTES.length,20);
   assert.equal(PRESET_PALETTES[0].id,'preset-7');
   assert.equal(PRESET_PALETTES[0].name,'교재,논문 마킹');
+  assert.deepEqual([...PRESET_PALETTES[0].colors],['#dc2626','#fde047','#86efac','#7dd3fc','#c4b5fd','#fda4af','#2563eb','#1e293b']);
+  assert.equal(normalizePreferences().annotation.color,PRESET_PALETTES[0].colors[0]);
+  assert.equal(normalizePreferences().annotation.highlightColor,PRESET_PALETTES[0].colors[1]);
   assert.equal(normalizePreferences().annotation.paletteId,PRESET_PALETTES[0].id);
   assert.equal(loadPreferences(storage()).annotation.paletteId,PRESET_PALETTES[0].id);
   for(const c of PRESET_COLORS)assert.match(c,/^#[\da-f]{6}$/);
@@ -107,4 +111,23 @@ test('UI type sizes retain independent overrides through local storage, backup a
   assert.equal(uiFontStyle({}), '');assert.doesNotMatch(uiFontStyle(settings),/:root\{font-size/);
   for(const value of [0,59,201,100.5,'120',null,{}])assert.throws(()=>normalizePreferences({uiFontSizes:{sidebar:value}}),/UI 글자 크기/);
   assert.deepEqual(normalizePreferences({}).uiFontSizes,{});
+});
+
+test('Reader defaults assign yellow (2nd preset color) to highlighters and red (1st preset color) to all other tools', async()=>{
+  const {DEFAULT_PREFERENCES}=await import('../public/src/preferences.js');
+  const {Reader}=await import('../public/src/reader.js');
+  const r=Object.assign(Object.create(Reader.prototype),{
+    color:DEFAULT_PREFERENCES.annotation.color,
+    highlightColor:DEFAULT_PREFERENCES.annotation.highlightColor,
+    width:DEFAULT_PREFERENCES.annotation.width,
+    opacity:DEFAULT_PREFERENCES.annotation.opacity,
+    rectFill:false,pdf:null,readingFontScale:()=>1,
+  });
+  assert.equal(r.color,'#dc2626');
+  assert.equal(r.highlightColor,'#fde047');
+  assert.equal(Reader.prototype.annotation.call(r,'highlight',{}).color,'#fde047');
+  assert.equal(Reader.prototype.annotation.call(r,'area',{}).color,'#fde047');
+  for(const type of ['pen','underline','area-underline','strike','rect','circle','ellipse','arrow','note','text']){
+    assert.equal(Reader.prototype.annotation.call(r,type,{}).color,'#dc2626',type);
+  }
 });

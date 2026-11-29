@@ -1872,12 +1872,14 @@ function renderPalettePopoverContent(r) {
     changePreferences({annotation: {paletteId: e.target.value}});
     const nextPalette = getActivePalette();
     if (nextPalette.colors.length && !nextPalette.colors.includes(annotationColor(r).toLowerCase())) {
-      changePreferences({annotation: {[annotationColorKey(r)]: nextPalette.colors[0]}});
+      const key = annotationColorKey(r);
+      const fallback = nextPalette.id === PRESET_PALETTES[0].id && key === 'highlightColor' && nextPalette.colors.length > 1 ? nextPalette.colors[1] : nextPalette.colors[0];
+      changePreferences({annotation: {[key]: fallback}});
     }
     renderPalettePopoverContent(r);
   });
   $('#add-custom-color', pop).onclick = safely(() => {
-    const norm = normalizeHexColor(annotationColor(r)) || '#edcf67';
+    const norm = normalizeHexColor(annotationColor(r)) || (annotationColorKey(r) === 'highlightColor' ? PRESET_PALETTES[0].colors[1] : PRESET_PALETTES[0].colors[0]);
     const nextCustom = [...new Set([...(preferences.annotation.customColors || []), norm])].slice(-64);
     changePreferences({annotation: {customColors: nextCustom}});
     renderPalettePopoverContent(r);

@@ -9,6 +9,7 @@ import { SearchIndexCache } from './search-index.js';
 import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
 import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning } from './utils.js';
 import { History, TEXT_TOOLS, DRAW_TOOLS, FILL_TOOLS, READING_FONTS, READING_FONT_FAMILIES, MONO_READING_FONTS, normalizeReadingFontFamily } from './model.js';
+import { DEFAULT_PREFERENCES } from './preferences.js';
 import { loadHangulFonts } from './hangul-fonts.js';
 import { textLook, textLines, validTextStyle } from './text-style.js';
 import { DEFAULT_READING_LAYOUT, ReadingPager, normalizeReadingLayout, pageNumbers, readingLayoutCss, PAGE_BOTTOM, PAGE_TOP } from './reading-layout.js';
@@ -28,7 +29,7 @@ function penPath(points) {
 export class Reader {
   constructor(host, parsed, callbacks) {
     this.host = host; this.metadata = parsed.metadata; this.callbacks = callbacks; this.history = new History(this.metadata.annotations);
-    this.tool = 'select'; this.color = '#edcf67'; this.highlightColor = '#edcf67'; this.width = 3; this.opacity = .35; this.rectFill = false; this.penTTL = 0; this.zoom = 1;
+    this.tool = 'select'; this.color = DEFAULT_PREFERENCES.annotation.color; this.highlightColor = DEFAULT_PREFERENCES.annotation.highlightColor; this.width = 3; this.opacity = .35; this.rectFill = false; this.penTTL = 0; this.zoom = 1;
     this.nativeScroll = !!parsed.nativeScroll;
     this.selection = null; this.selectedId = null; this.linkHistory = []; this.searchResults = []; this.searchPosition = -1; this.autoFit = this.metadata.view.autoFit !== false;
     this.middleScroll = null; this.tocResize = null; this.tocDrag = null;

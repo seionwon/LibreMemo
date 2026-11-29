@@ -15,7 +15,7 @@ export const PRESET_COLORS = Object.freeze([
   '#14b8a6', '#77bdab', '#22c55e', '#366558', '#374151',
 ]);
 export const PRESET_PALETTES = Object.freeze([
-  Object.freeze({id:'preset-7',name:t('교재,논문 마킹'),colors:Object.freeze(['#fde047','#86efac','#7dd3fc','#c4b5fd','#fda4af','#dc2626','#2563eb','#1e293b'])}),
+  Object.freeze({id:'preset-7',name:t('교재,논문 마킹'),colors:Object.freeze(['#dc2626','#fde047','#86efac','#7dd3fc','#c4b5fd','#fda4af','#2563eb','#1e293b'])}),
   Object.freeze({id:'preset-1',name:t('기본 20색 팔레트'),colors:PRESET_COLORS}),
   Object.freeze({id:'preset-2',name:t('형광펜 베스트'),colors:Object.freeze(['#edcf67','#fde047','#a7f3d0','#77bdab','#9fc8f0','#bdace0','#f39da2','#fdba74'])}),
   Object.freeze({id:'preset-3',name:t('따뜻한 필기'),colors:Object.freeze(['#edcf67','#f59e0b','#f97316','#da8b55','#ef4444','#e11d48','#9a3412','#78350f'])}),
@@ -36,7 +36,7 @@ export const PRESET_PALETTES = Object.freeze([
   Object.freeze({id:'preset-19',name:t('미니멀 잉크'),colors:Object.freeze(['#111827','#374151','#dc2626','#2563eb','#16a34a','#d97706','#7c3aed','#0891b2'])}),
   Object.freeze({id:'preset-20',name:t('레인보우 컬렉션'),colors:Object.freeze(['#ef4444','#f97316','#f59e0b','#eab308','#84cc16','#22c55e','#06b6d4','#3b82f6','#6366f1','#a855f7'])}),
 ]);
-export const DEFAULT_PREFERENCES = Object.freeze({theme:'light',designTheme:DEFAULT_DESIGN_THEME,uiFontSizes:Object.freeze({}),librarySort:'modified',librarySortDirection:'desc',libraryView:'card',annotation:Object.freeze({color:'#edcf67',highlightColor:'#edcf67',width:3,opacity:.35,penTTL:0,paletteId:PRESET_PALETTES[0].id}),toolbarPosition:null,sidebarWidth:300,readingLayout:DEFAULT_READING_LAYOUT,aiSearch:DEFAULT_AI_SEARCH,viewerPresets:Object.freeze([]),viewerDefaults:Object.freeze({})});
+export const DEFAULT_PREFERENCES = Object.freeze({theme:'light',designTheme:DEFAULT_DESIGN_THEME,uiFontSizes:Object.freeze({}),librarySort:'modified',librarySortDirection:'desc',libraryView:'card',annotation:Object.freeze({color:PRESET_PALETTES[0].colors[0],highlightColor:PRESET_PALETTES[0].colors[1],width:3,opacity:.35,penTTL:0,paletteId:PRESET_PALETTES[0].id}),toolbarPosition:null,sidebarWidth:300,readingLayout:DEFAULT_READING_LAYOUT,aiSearch:DEFAULT_AI_SEARCH,viewerPresets:Object.freeze([]),viewerDefaults:Object.freeze({})});
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export function normalizeHexColor(value) {
   if (typeof value !== 'string') return null;
@@ -46,7 +46,7 @@ export function normalizeHexColor(value) {
   return null;
 }
 export function hexToRgb(hex) {
-  const norm = normalizeHexColor(hex) || '#edcf67';
+  const norm = normalizeHexColor(hex) || DEFAULT_PREFERENCES.annotation.color;
   const num = Number.parseInt(norm.slice(1), 16);
   return {r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255};
 }
