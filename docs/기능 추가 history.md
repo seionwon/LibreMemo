@@ -7170,7 +7170,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-011 |
 | 변경 종류 | 그림 확대 뷰어(`public/src/image-lightbox.js`) · 리더/앱 연동 및 스타일(`public/src/reader.js`, `public/src/app.js`, `public/design.tailwind.css`, `public/styles.css`, `public/src/locales/en/reader.js`, `public/src/distribution.js`, `.github/workflows/deploy-pages.yml`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/image-lightbox.test.mjs`, `tests/browser.integration.mjs`) |
-| 상태 | 구현·로컬 검증 완료 · GitHub Actions 게시·공개 Chrome 검증 예정 |
+| 상태 | 1.9.103 GitHub Pages 게시 완료 · 공개 Chrome 검사 95개 전체 통과 |
 
 - **기능 목적·사용법:**
   - 선택 도구(기본 읽기 모드)에서 문서 안의 **확대 가능한 그림**(`<img>` 사진·삽화·단독 이미지 문서, `<figure>`·본문의 인라인 `<svg>` 도표)을 **클릭하거나 탭**하면 전체 화면 확대/축소 보기로 열립니다.
@@ -7181,4 +7181,5 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - 형광펜·펜·도형·메모 등 주석 도구가 선택되어 있거나 글자를 드래그 선택한 상태에서는 확대 보기를 가로채지 않아 그림 위 주석·필기 기능을 그대로 유지합니다.
   - 인라인 `<svg>` 도표는 스크립트·이벤트 핸들러·외부 원격 참조를 제거해 안전하게 복제하고, 원본 문서의 계산된 테마 CSS 변수(`--figure-*`, `currentColor`, 불투명 배경색 등)를 함께 옮겨 밝게·어둡게·세피아 어느 모드에서도 선명한 벡터로 표시합니다.
   - 확대 보기는 최상위 앱 계층에만 표시되므로 원본 문서 DOM·`textIndex` 오프셋·HTML 내보내기에 어떠한 흔적도 남기지 않으며, 탭 전환·대화상자 열기·문서 닫기 시 자동으로 닫힙니다.
-- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.103`, Tailwind CSS v4.3.3), `npm run check`(274개 JS/JSON), 단위 검사 **1,087개 전체 통과**(`tests/image-lightbox.test.mjs`의 대상 판별·초점 기준 줌/핀치 수학·SVG 소독 및 테마 변수 복사·휠/핀치/클릭 닫기/`Esc` 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다. 실제 Chrome의 데스크톱 휠 확대·축소·드래그 이동·클릭 닫기·인라인 SVG 테마 복사·모바일 두 손가락 핀치 줌 및 탭 닫기 검증은 GitHub Actions `verify`에서 확인합니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.103`, Tailwind CSS v4.3.3), `npm run check`(274개 JS/JSON), 단위 검사 **1,087개 전체 통과**(`tests/image-lightbox.test.mjs`의 대상 판별·초점 기준 줌/핀치 수학·SVG 소독 및 테마 변수 복사·휠/핀치/클릭 닫기/`Esc` 및 `tests/i18n.test.mjs` 포함), `git diff --check`를 통과했습니다.
+- **최종 게시·온라인 확인 (2026-11-30 00:02:33 +09:00):** 1차 실행([Actions 46273150178](https://github.com/seionwon/LibreMemo/actions/runs/46273150178), `f22d14e`)에서 펜 도구 검증 단계가 그림 정중앙에 정상적으로 찍은 펜 주석이 다음 선택 클릭 위치와 겹쳐 테스트를 `undo`로 정리(`16c2581`)했고, 후속 실행([Actions 46274727012](https://github.com/seionwon/LibreMemo/actions/runs/46274727012))에서 `build`(1분 36초, 단위 1,087개)·`deploy`(13초)·`verify`(12분 55초)가 모두 성공해 [LibreMemo 1.9.103](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **95개 전체 통과·실패 0개·생략 0개**(작은 아이콘·링크 이미지·KaTeX SVG·펜 도구 제외, 그림 클릭 열기·마우스 휠 확대/축소·확대 중 드래그 이동·클릭 닫기, 인라인 SVG 테마 변수 보존 확대, 모바일 390px 터치 탭 열기·두 손가락 핀치 줌·탭 닫기)와 공개 캡처(`sidebar-views-image-lightbox.png`)를 시각 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.103"`, `src/image-lightbox.js`, `src/reader.js`, `src/app.js`, `src/distribution.js`, `src/locales/en/reader.js`) HTTP 200·`dist/` 바이트 일치 및 서비스 워커(`sw.js`, `VERSION = "1.9.103"`, `CACHE = 'librememo-40c6285d'`) 정상 제공을 확인했습니다.
