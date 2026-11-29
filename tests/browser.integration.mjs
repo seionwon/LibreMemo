@@ -3354,14 +3354,15 @@ test('real Chrome: Pages-only book volume TOC summaries show part/chapter totals
     await page.click('[data-open=book-volume-summary-doc]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")',doc=frame+'.contentDocument';
     await page.waitFor(`${doc}?.querySelectorAll('#reader-tree > details.toc-volume > summary > small[data-librememo-toc-count]').length===2&&!${frame}.hasAttribute('aria-hidden')`);
-    const summaryState=await page.evaluate(`(()=>{const d=${doc},nav=d.getElementById('reader-nav'),tree=d.getElementById('reader-tree');const rows=[...tree.children].filter(n=>n.matches('details.toc-volume')).map(g=>{const s=g.querySelector(':scope > summary'),b=s.querySelector(':scope > small'),raw=b.querySelector('[data-librememo-toc-count-raw]'),lbl=b.querySelector('[data-librememo-toc-count-label]');return {visible:b.innerText.trim(),label:lbl?.textContent||'',rawWidth:raw.getBoundingClientRect().width,labelRect:lbl.getBoundingClientRect().width>0};});return {rows,overflow:tree.scrollWidth-nav.clientWidth};})()`);
+    const summaryState=await page.evaluate(`(()=>{const d=${doc},nav=d.getElementById('reader-nav'),tree=d.getElementById('reader-tree'),navRect=nav.getBoundingClientRect();const rows=[...tree.children].filter(n=>n.matches('details.toc-volume')).map(g=>{const s=g.querySelector(':scope > summary'),b=s.querySelector(':scope > small'),raw=b.querySelector('[data-librememo-toc-count-raw]'),lbl=b.querySelector('[data-librememo-toc-count-label]'),lr=lbl.getBoundingClientRect();return {visible:b.innerText.trim(),label:lbl?.textContent||'',rawWidth:raw.getBoundingClientRect().width,labelRect:lr.width>0&&lr.right<=navRect.right+1};});return {rows,treeOverflow:tree.scrollWidth-tree.clientWidth,navOverflow:nav.scrollWidth-nav.clientWidth};})()`);
+    await mkdir(join(root,'test-results'),{recursive:true});
+    await writeFile(join(root,'test-results/sidebar-views-book-volume-summaries.png'),await page.screenshot());
     assert.deepEqual(summaryState.rows,[
       {visible:'총 6부 24장',label:'총 6부 24장',rawWidth:0,labelRect:true},
       {visible:'총 2부 3장 1,005절',label:'총 2부 3장 1,005절',rawWidth:0,labelRect:true},
     ]);
-    assert.ok(summaryState.overflow<=1,`expected no horizontal overflow, got ${summaryState.overflow}`);
-    await mkdir(join(root,'test-results'),{recursive:true});
-    await writeFile(join(root,'test-results/sidebar-views-book-volume-summaries.png'),await page.screenshot());
+    assert.ok(summaryState.treeOverflow<=1,`expected no tree horizontal overflow, got ${summaryState.treeOverflow}`);
+    assert.ok(summaryState.navOverflow<=1,`expected no nav horizontal overflow, got ${summaryState.navOverflow}`);
     // Expanding the first volume preserves its summary badge and keeps sub-part badges numeric.
     await clickDocumentControl(page,'#reader-tree > details.toc-volume:first-child > summary');
     await page.waitFor(`${doc}.querySelector('#reader-tree details.toc-part > summary > small')?.textContent==='3'`);
