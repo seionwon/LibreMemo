@@ -7064,7 +7064,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261129-006 |
 | 변경 종류 | 저장 폴더 관리 파일·DB·설정 키·PWA manifest·서비스 워커·동기화·HTML 주석 속성·PDF 표식·CSS·확장·스크립트·워크플로·도움말/README·테스트 전체 (`public/`, `scripts/`, `extension/`, `.github/`, `design/`, `tests/`, `README*.md`, `.gitignore`) |
-| 상태 | 로컬 검증 완료 · 1.9.98 GitHub Pages 게시 및 공개 Chrome 검증 진행 |
+| 상태 | 1.9.98 GitHub Pages 게시 완료 · 공개 Chrome 검사 92개 통과 |
 
 - **변경 목적:** 이전 호환성 유지를 위해 남겨 두었던 JSON 관리 파일 이름·저장소 키·내부 식별자에서 구 명칭을 완전히 제거하고, 앱 전반을 **LibreMemo** 단일 식별자 체계로 통일했습니다(사용자 명시 요청: 이전 데이터 호환 무시).
 - **주요 전환 항목:**
@@ -7074,3 +7074,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - **문서·주석·PDF·동기화·확장·문서화:** 주석 레이어(`#librememo-annotation-layer`), 메타데이터 스크립트(`#librememo-data`), `data-librememo-*` 속성, `--librememo-*` CSS 변수, `<!--LibreMemo-PDF:1-->`·`#librememo-pdf-source`·`#librememo-pdf-pages`, 동기화 규약(`LibreMemo.sync`, `librememo-sync-v2`, `LibreMemo-device-sync-temp-v1`), Chrome 확장(`extension/*`, `LibreMemoCapture`), GitHub Actions 환경 변수(`LIBREMEMO_SIDEBAR_TEST_URL`), 도움말·`README.md`·`README.en.md` 및 전체 테스트·픽스처까지 일괄 전환했습니다.
 - **보존한 역사적 기록·외부 경계:** 이전 작업 이력(`docs/기능 추가 history.md`의 기존 항목, `docs/verification/`, `docs/rename-to-librememo*.md`), `AGENTS.md`, `codememo-integration/` 미적용 패치, `.codememo-design/` 아카이브 카탈로그 및 CodeMemo 대화에 연결된 물리 소스 디렉터리 경로는 정책에 따라 유지했습니다.
 - **로컬 검증:** `npm run build`(`1.9.98`), `npm run check`(271개 JS/JSON), 단위 검사 **1,075개 전체 통과**, `git diff --check`를 통과했으며, 빌드 결과물(`dist/`)과 활성 소스·확장·스크립트·워크플로·README·테스트 전체에서 구 명칭 0건을 확인했습니다. 실제 Chrome 검사 92종은 GitHub Actions `verify`에서 확인합니다.
+- **최종 게시·온라인 확인 (2026-11-29 19:49:25 +09:00):** 커밋 `18c768e4811fbbcac4026c3c01e0b13d10a2b621`의 [Actions 46252973269](https://github.com/seionwon/LibreMemo/actions/runs/46252973269)에서 `build`(2분 37초)·`deploy`(11초)·`verify`(11분 41초)가 모두 성공해 [LibreMemo 1.9.98](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **92개 통과·실패 0개·생략 0개**(`LibreMemo-v1` IndexedDB·`/LibreMemo/` manifest·`LibreMemo-library.json`·`data-librememo-mark`·PDF 픽스처·동기화·업데이트 포함)를 확인했습니다. 공개 핵심 파일 12종(`index.html`, `styles.css`, `manifest.webmanifest` `id: "/LibreMemo/"`, `src/version.js` `APP_VERSION = "1.9.98"`, `src/data-folder.js`, `src/storage.js`, `src/preferences.js`, `src/document.js`, `src/pdf-document.js`, `src/sync-adapter.js`, `src/app.js`, `sw.js` `VERSION = "1.9.98"`, `CACHE = 'librememo-d80237e1'`)이 모두 HTTP 200, `dist/`와 바이트 단위 일치, 구 명칭 검출 **0건**임을 확인했습니다.
