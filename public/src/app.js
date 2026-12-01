@@ -3,6 +3,7 @@ import { parseHTML, SCRIPT_CSP, serializeBookSource, textIndex } from './documen
 import { bookmarkTextLocation } from './bookmark-location.js';
 import { SaveQueue, AnnotationCheckpoints, ANNOTATION_LABELS } from './model.js';
 import { Reader } from './reader.js';
+import {addBookSearchField} from './book-search-field.js';
 import { closeImageLightbox } from './image-lightbox.js';
 import { preparePDF, isPDFDocument } from './pdf-document.js';
 import {prepareOffice} from './office-import.js';
@@ -2463,15 +2464,48 @@ async function startSidebarOutlineEdit(button,item,r,panel){
   return true;
 }
 function renderWholeSearch(panel,r,content){
-  const group=document.createElement('section');group.className='sidebar-book-search';group.setAttribute('aria-label',t('책 전체 검색'));group.innerHTML=`<div class="search-field loaded-search-field"><input id="book-search" aria-label="${t('책 전체 검색어')}" placeholder="${t('책 전체 검색')}" autocomplete="off"><button id="book-search-clear" type="button" class="icon-button loaded-search-clear" aria-label="${t('책 전체 검색어 지우기')}" title="${t('검색어 지우기')}" hidden>${icon('close',14)}</button></div><div class="search-navigation"><span id="book-search-count" role="status" aria-live="polite">${t('검색어를 입력하세요.')}</span><button id="book-search-prev" type="button" class="icon-button" aria-label="${t('책 전체 이전 검색 결과')}" disabled>${icon('back')}</button><button id="book-search-next" type="button" class="icon-button" aria-label="${t('책 전체 다음 검색 결과')}" disabled>${icon('forward')}</button></div><div id="book-search-results"></div>`;content.prepend(group);
-  const input=$('#book-search',group),clear=$('#book-search-clear',group),count=$('#book-search-count',group),previous=$('#book-search-prev',group),next=$('#book-search-next',group),results=$('#book-search-results',group);
-  r.wholeSearchState||={query:'',results:[],position:-1};input.value=r.wholeSearchDraft??r.wholeSearchState.query;clear.hidden=!input.value;
+  const group=document.createElement('section');group.className='sidebar-book-search';group.setAttribute('aria-label',t('책 전체 검색'));
+  group.innerHTML=`<div class="search-navigation"><span id="book-search-count" role="status" aria-live="polite">${t('검색어를 입력하세요.')}</span><button id="book-search-prev" type="button" class="icon-button" aria-label="${t('책 전체 이전 검색 결과')}" disabled>${icon('back')}</button><button id="book-search-next" type="button" class="icon-button" aria-label="${t('책 전체 다음 검색 결과')}" disabled>${icon('forward')}</button></div><div id="book-search-results"></div>`;content.prepend(group);
+  const count=$('#book-search-count',group),previous=$('#book-search-prev',group),next=$('#book-search-next',group),results=$('#book-search-results',group);
+  r.wholeSearchState||={query:'',results:[],position:-1};
   const valid=()=>panel.sidebarMode==='search'&&panel.annotationReader===r&&group.isConnected;
   const draw=()=>{const state=r.wholeSearchState;count.textContent=state.query.trim()?state.results.length?t('{position} / {n}개 결과',{position:state.position+1,n:state.results.length}):t('검색 결과가 없습니다.'):t('검색어를 입력하세요.');previous.disabled=state.position<=0;next.disabled=state.position>=state.results.length-1;results.innerHTML=state.results.slice(0,150).map((hit,index)=>`<button class="search-result" data-whole-search-index="${index}">${esc(hit.quote)}</button>`).join('');for(const button of $$('[data-whole-search-index]',results))button.onclick=()=>move(Number(button.dataset.wholeSearchIndex));};
   const move=position=>{const state=r.wholeSearchState;if(position<0||position>=state.results.length)return;state.position=position;void r.jumpWholeSearch(state.results[position]);draw();};
-  const run=async()=>{const query=input.value,version=r.wholeSearchVersion=(r.wholeSearchVersion||0)+1,isCurrent=()=>valid()&&input.value===query&&r.wholeSearchVersion===version;count.textContent=t('검색 준비 중…');previous.disabled=true;next.disabled=true;results.replaceChildren();const hits=await r.searchWhole(query,isCurrent,progress=>{if(isCurrent())count.textContent=t('검색 중… {scanned}/{total}쪽 · {n}개',{scanned:progress.scanned,total:progress.total,n:progress.matches.length});});if(!hits||!isCurrent())return;r.wholeSearchState={query,results:hits,position:-1};if(hits.length)move(0);else draw();};
-  input.oninput=()=>{r.wholeSearchDraft=input.value;clear.hidden=!input.value;clearTimeout(group.searchTimer);group.searchTimer=setTimeout(()=>{if(valid())void run().catch(showError);},160);};input.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();if(r.wholeSearchState.query!==input.value)void run().catch(showError);else move(r.wholeSearchState.position+(event.shiftKey?-1:1));}};
-  clear.onclick=()=>{clearTimeout(group.searchTimer);r.wholeSearchVersion=(r.wholeSearchVersion||0)+1;r.pdf?.wholeAbort?.abort();input.value='';r.wholeSearchDraft='';clear.hidden=true;r.wholeSearchState={query:'',results:[],position:-1};for(const node of r.doc.querySelectorAll('[data-librememo-pdf-book-search]'))node.remove();for(const mark of r.wholeSearchMarks||[])if(mark.isConnected)mark.replaceWith(...mark.childNodes);draw();input.focus();};
+  let pendingQuery=null;
+  const run=async query=>{
+    pendingQuery=query;
+    const version=r.wholeSearchVersion=(r.wholeSearchVersion||0)+1;
+    const isCurrent=()=>valid()&&r.wholeSearchVersion===version;
+    count.textContent=t('검색 준비 중…');previous.disabled=true;next.disabled=true;results.replaceChildren();
+    try{
+      const hits=await r.searchWhole(query,isCurrent,progress=>{
+        if(isCurrent())count.textContent=t('검색 중… {scanned}/{total}쪽 · {n}개',{scanned:progress.scanned,total:progress.total,n:progress.matches.length});
+      });
+      if(!hits||!isCurrent())return;
+      r.wholeSearchState={query,results:hits,position:-1};
+      if(hits.length&&r.wholeSearchDraft===query)move(0);else draw();
+    }catch(error){
+      if(isCurrent()){count.textContent=t('검색을 준비하지 못했습니다. 다시 검색해 주세요.');showError(error);}
+    }finally{
+      if(r.wholeSearchVersion===version)pendingQuery=null;
+    }
+  };
+  addBookSearchField(group,{
+    id:'book-search',clearId:'book-search-clear',draft:r.wholeSearchDraft??r.wholeSearchState.query,submitted:r.wholeSearchState.query,
+    onDraft:value=>{r.wholeSearchDraft=value;},
+    onSubmit:(query,direction)=>{
+      if(pendingQuery===query)return;
+      if(!pendingQuery&&direction&&query===r.wholeSearchState.query&&results.childElementCount)move(r.wholeSearchState.position+direction);
+      else void run(query);
+    },
+    onClear:()=>{
+      pendingQuery=null;r.wholeSearchVersion=(r.wholeSearchVersion||0)+1;r.pdf?.wholeAbort?.abort();
+      r.wholeSearchState={query:'',results:[],position:-1};
+      for(const node of r.doc.querySelectorAll('[data-librememo-pdf-book-search]'))node.remove();
+      for(const mark of r.wholeSearchMarks||[])if(mark.isConnected)mark.replaceWith(...mark.childNodes);
+      draw();
+    }
+  });
   previous.onclick=()=>move(r.wholeSearchState.position-1);next.onclick=()=>move(r.wholeSearchState.position+1);draw();
 }
 function annotationDialog(tab,id) {

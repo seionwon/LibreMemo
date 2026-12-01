@@ -162,6 +162,7 @@ function clearReaderArtifacts(root) {
     if(group.hasAttribute('style')&&!group.getAttribute('style')?.trim())group.removeAttribute('style');
   }
   // Restore relocated native search controls before removing the editor panel.
+  for(const node of root.querySelectorAll?.('[data-librememo-book-search-original]')||[])node.removeAttribute('data-librememo-book-search-original');
   for(const part of root.querySelectorAll?.('[data-librememo-book-search-part]')||[]){
     const key=part.getAttribute('data-librememo-book-search-part'),slot=[...root.querySelectorAll('[data-librememo-book-search-slot]')].find(node=>node.getAttribute('data-librememo-book-search-slot')===key);
     if(slot)slot.replaceWith(part);else part.closest('[data-librememo-native-sidebar]')?.append(part);

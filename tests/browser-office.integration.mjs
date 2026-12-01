@@ -1,3 +1,4 @@
+import {searchWholeBook} from './document-controls.mjs';
 import {chooseDocumentExport} from './export-flow.mjs';
 // Executed only by CI or the trusted Chrome test environment, never sandbox Chrome.
 import test from 'node:test';
@@ -90,7 +91,7 @@ test('real Chrome: Pages-only foliate annotations, hierarchical TOC, cross-links
         await page.click(bar+' [data-auto=stop]');await page.waitFor('!document.querySelector("'+bar+'")');await page.evaluate(doc+'.defaultView.scrollTo(0,'+before+')');
       }
       await page.click('[data-sidebar-view=bookmarks]');await page.click('#add-bookmark');await page.evaluate("document.querySelector('#note-text').value='전자책 돌아올 곳'");await page.click('.note-form button[value=save]');await saved(page,name,'window.__officeRecord.metadata.bookmarks.length===1');
-      await page.click('[data-sidebar-view=search]');await page.evaluate(`(()=>{const input=document.querySelector('#book-search');input.value=${JSON.stringify(quote)};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
+      await page.click('[data-sidebar-view=search]');await searchWholeBook(page,quote);await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
       const exported=await exportEbook(page);await chooseFile(receiver.page,exported,format+'-ebook-shared.html');await saved(receiver.page,format+'-ebook-shared.html','window.__officeRecord.metadata.annotations.length===1&&window.__officeRecord.metadata.bookmarks.length===1');await receiver.page.click('[data-sidebar-view=outline]');assert.ok(await receiver.page.evaluate('document.querySelectorAll("#sidebar [data-heading]").length>=2'));
       results.push({format,selected,annotations:true,bookmarks:true,search:true,exportBytes:exported.length});
     }
@@ -151,7 +152,7 @@ test('real Chrome: Pages-only Office annotations, bookmarks, slide scaling, expo
     for(let i=0;i<4;i++)await page.click('.document-host:not([hidden]) [data-action=font-larger]');
     const overflow=await page.evaluate(`(()=>{const d=${doc};d.defaultView.scrollTo(100000,0);return {width:d.documentElement.scrollWidth,viewport:d.documentElement.clientWidth,left:d.defaultView.scrollX};})()`);assert.ok(overflow.width>overflow.viewport&&overflow.left>0,'large slide zoom must remain horizontally reachable: '+JSON.stringify(overflow));
     for(let i=0;i<4;i++)await page.click('.document-host:not([hidden]) [data-action=font-smaller]');await page.evaluate(doc+'.defaultView.scrollTo(0,0)');
-    await page.click('[data-sidebar-view=search]');await page.evaluate("const input=document.querySelector('#book-search');input.value='검색';input.dispatchEvent(new Event('input',{bubbles:true}));");await page.waitFor('document.querySelector("[data-whole-search-index]")',30000);await page.click('[data-whole-search-index="0"]');
+    await page.click('[data-sidebar-view=search]');await searchWholeBook(page,'검색');await page.waitFor('document.querySelector("[data-whole-search-index]")',30000);await page.click('[data-whole-search-index="0"]');
     await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();window.__officeExport=await root.getFileHandle('Office annotations.html',{create:true});window.showSaveFilePicker=async()=>window.__officeExport;})()`);await chooseDocumentExport(page,'html');await page.waitFor("document.querySelector('#toast').textContent.includes('내보냈습니다')");
     const exported=Buffer.from(await page.evaluate(`(async()=>{const f=await window.__officeExport.getFile(),bytes=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s);})()`),'base64');
     receiver=await launchChrome();await receiver.page.navigate(env.url);await chooseFile(receiver.page,exported,'Office annotations.html');await saved(receiver.page,'Office annotations.html','window.__officeRecord.metadata.annotations.length===1&&window.__officeRecord.metadata.bookmarks.length===1');
@@ -174,7 +175,7 @@ test('real Chrome: Pages-only rhwp Korean selection, annotations, pages, scaling
       await page.click('#toolbar [data-action=highlight]');await saved(page,name,'window.__officeRecord.metadata.annotations.length===1');
       assert.match(await page.evaluate('[...'+doc+'.querySelectorAll("[data-librememo-mark]")].map(n=>n.textContent).join("")'),/검색하는 한국어/);
       await page.click('[data-sidebar-view=bookmarks]');await page.click('#add-bookmark');await page.evaluate("document.querySelector('#note-text').value='한글 돌아올 곳'");await page.click('.note-form button[value=save]');await saved(page,name,'window.__officeRecord.metadata.bookmarks.length===1');
-      await page.click('[data-sidebar-view=search]');await page.evaluate("(()=>{const input=document.querySelector('#book-search');input.value='한국어';input.dispatchEvent(new Event('input',{bubbles:true}));})()");await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
+      await page.click('[data-sidebar-view=search]');await searchWholeBook(page,'한국어');await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
       await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();window.__hangulExport=await root.getFileHandle('한글 주석.html',{create:true});window.showSaveFilePicker=async()=>window.__hangulExport;})()`);await chooseDocumentExport(page,'html');await page.waitFor("document.querySelector('#toast').textContent.includes('내보냈습니다')");
       const exported=Buffer.from(await page.evaluate(`(async()=>{const f=await window.__hangulExport.getFile(),bytes=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(s);})()`),'base64');
       await chooseFile(receiver.page,exported,format+'-shared.html');await saved(receiver.page,format+'-shared.html','window.__officeRecord.metadata.annotations.length===1&&window.__officeRecord.metadata.bookmarks.length===1');

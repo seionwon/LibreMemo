@@ -1,4 +1,4 @@
-import {revealAppOutline,revealDocumentControl,clickDocumentControl} from './document-controls.mjs';
+import {searchWholeBook,revealAppOutline,revealDocumentControl,clickDocumentControl} from './document-controls.mjs';
 // Shared UI and user actions through the shipped app, in CI/trusted Chrome only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -115,7 +115,7 @@ test('real Chrome: Pages-only common outline folding and horizontal search match
     for(const type of ['mousePressed','mouseReleased'])await page.send('Input.dispatchMouseEvent',{type,...arrow,button:'left',clickCount:1});
     await page.click('#sidebar [data-heading="0"]');assert.equal(await page.evaluate(`document.querySelector('#sidebar [data-outline-group="0"]').open`),false,'title navigation also closes an expanded branch');
     const csv=Array.from({length:40},(_,i)=>i===39?'숨은열검색':'열'+i).join(',')+'\n'+Array.from({length:40},(_,i)=>i).join(',');await chooseFile(page,Buffer.from(csv),'가로 검색.csv');
-    await page.click('#sidebar [data-sidebar-view=search]');await page.evaluate("const i=document.querySelector('#book-search');i.value='숨은열검색';i.dispatchEvent(new Event('input'))");await page.waitFor('!!document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
+    await page.click('#sidebar [data-sidebar-view=search]');await searchWholeBook(page,'숨은열검색');await page.waitFor('!!document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
     await page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const visible=await page.evaluate(`(()=>{const d=${doc},reader=document.querySelector('#sidebar').annotationReader,box=d.querySelector('.office-table-scroll'),mark=d.querySelector('[data-librememo-book-search-hit]'),hit=mark.getBoundingClientRect(),r=box.getBoundingClientRect();return {nativeScroll:reader.nativeScroll,scrollHost:reader.scrollHostEl?.className,left:box.scrollLeft,scrollWidth:box.scrollWidth,clientWidth:box.clientWidth,hit:{text:mark.textContent,left:hit.left,right:hit.right},box:{left:r.left,right:r.right},inside:hit.left>=r.left&&hit.right<=r.right};})()`);
     await writeFile(join(root,'test-results/pages-only-format-parity-search.png'),await page.screenshot());

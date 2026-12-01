@@ -1,3 +1,4 @@
+import {searchWholeBook} from './document-controls.mjs';
 // CI/trusted Chrome only. These fixtures contain no private screenshots/files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -103,7 +104,7 @@ test('real Chrome: Pages-only subtitle formats share time outlines, text annotat
       await page.click('#sidebar [data-heading="1"]');assert.equal(await page.evaluate(doc+'.querySelector("#subtitle-section-1").getClientRects().length>0'),true);
       const selected=await page.evaluate(`(()=>{const d=${doc},walk=d.createTreeWalker(d.querySelector('[data-subtitles]'),NodeFilter.SHOW_TEXT);let n;while(n=walk.nextNode()){const at=n.textContent.indexOf('한국어');if(at<0)continue;n.parentElement.scrollIntoView({block:'center'});const range=d.createRange();range.setStart(n,at);range.setEnd(n,at+3);d.getSelection().removeAllRanges();d.getSelection().addRange(range);d.dispatchEvent(new Event('selectionchange'));return d.getSelection().toString();}})()`);assert.equal(selected,'한국어');
       await page.click('#toolbar [data-action=highlight]');await saved(page,name,'window.__mediaRecord.metadata.annotations.length===1');assert.equal(await page.evaluate(doc+'.querySelectorAll("[data-librememo-mark]").length>0'),true);
-      await page.click('[data-sidebar-view=search]');await page.evaluate('(()=>{const input=document.querySelector("#book-search");input.value="두 번째";input.dispatchEvent(new Event("input",{bubbles:true}));})()');await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
+      await page.click('[data-sidebar-view=search]');await searchWholeBook(page,'두 번째');await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
       results.push({format,original:true,outline:2,highlight:true,search:true});
     }
     const shared=await exportDocument(page,'html');await chooseFile(receiver.page,shared,'captions.html');await saved(receiver.page,'captions.html','window.__mediaRecord.metadata.annotations.length===1');assert.equal(await receiver.page.evaluate(doc+'.querySelectorAll("[data-librememo-mark]").length>0'),true);
@@ -126,7 +127,7 @@ test('real Chrome: Pages-only DjVu pages share tools, search, precise drawings, 
     const relative=`(()=>{const d=${doc},r=d.querySelector('[data-djvu-page="1"]').getBoundingClientRect(),p=d.querySelector('#librememo-annotation-layer > [data-librememo-id]').getBoundingClientRect();return{x:(p.left+p.width/2-r.left)/r.width,y:(p.top+p.height/2-r.top)/r.height};})()`;
     const before=await page.evaluate(relative);for(const percent of [75,125,50]){await zoom(page,percent);const after=await page.evaluate(relative);assert.ok(Math.abs(after.x-before.x)<.003);assert.ok(Math.abs(after.y-before.y)<.003);}
     await page.click(control('font-larger'));await saved(page,name,'window.__mediaRecord.metadata.view.fontScale===1.1');const after=await page.evaluate(relative);assert.ok(Math.abs(after.x-before.x)<.003);assert.ok(Math.abs(after.y-before.y)<.003);
-    await page.click('#toolbar [data-action=select]');await page.click('[data-sidebar-view=search]');await page.evaluate('(()=>{const input=document.querySelector("#book-search");input.value="Second page";input.dispatchEvent(new Event("input",{bubbles:true}));})()');await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
+    await page.click('#toolbar [data-action=select]');await page.click('[data-sidebar-view=search]');await searchWholeBook(page,'Second page');await page.waitFor('document.querySelector("[data-whole-search-index]")');await page.click('[data-whole-search-index="0"]');
     await page.click('[data-sidebar-view=bookmarks]');await page.click('#add-bookmark');await page.evaluate('document.querySelector("#note-text").value="DjVu 두 번째 쪽"');await page.click('.note-form button[value=save]');await saved(page,name,'window.__mediaRecord.metadata.bookmarks.length===1');
     const notesOnly=await exportDocument(page,'annotations-only'),html=await exportDocument(page,'html');
     receiver=await launchChrome();await receiver.page.navigate(env.url);

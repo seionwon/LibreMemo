@@ -1,4 +1,4 @@
-import {revealDocumentControl,toggleDocumentSidebarFromToolbar,revealAppOutline,clickDocumentControl} from './document-controls.mjs';
+import {pressEnter,submitBookSearch,revealDocumentControl,toggleDocumentSidebarFromToolbar,revealAppOutline,clickDocumentControl} from './document-controls.mjs';
 import {chooseDocumentExport} from './export-flow.mjs';
 import {publicAppURL} from '../public/src/install.js';
 // Requires permission to bind localhost and launch a dedicated Chrome process.
@@ -2336,7 +2336,7 @@ test('real Chrome: annotation tree keeps the confirmed opening and the deepest k
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: whole-book search shows live results and jumps to highlighted keywords in unopened chapters',{timeout:90000},async()=>{
+test('real Chrome: whole-book search waits for Enter on desktop and a button on mobile, then jumps to highlighted keywords in unopened chapters',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-book-search-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2347,16 +2347,37 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=whole-book-search]")');await page.click('[data-open=whole-book-search]');
     const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
     await page.waitFor(`${doc}?.querySelector('[data-sidebar-view=search]')&&!${frame}.hasAttribute('aria-hidden')`);
-    const clickNative=async selector=>{await revealDocumentControl(page,selector);
+    const clickNative=async(selector,touch=false)=>{await revealDocumentControl(page,selector);
       const point=await page.evaluate(`(async()=>{const f=${frame},d=f.contentDocument,el=d.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:'nearest'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const b=f.getBoundingClientRect(),r=el.getBoundingClientRect(),s=b.width/f.offsetWidth;return {x:b.left+(r.left+r.width/2)*s,y:b.top+(r.top+r.height/2)*s};})()`);
+      if(touch){
+        await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});
+        await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});return;
+      }
       await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
     };
-    const enterQuery=async text=>{await clickNative('#reader-search');await page.evaluate(`${doc}.querySelector('#reader-search').select()`);await page.send('Input.insertText',{text});};
+    const draft='[data-book-search-draft]';
+    const enterQuery=async text=>{
+      await clickNative(draft);await page.evaluate(`${doc}.querySelector('[data-book-search-draft]').select()`);
+      const before=await page.scriptEvaluate('window.nativeQueries.length');
+      await page.send('Input.insertText',{text});
+      await page.evaluate(`(()=>{const input=${doc}.querySelector('[data-book-search-draft]');input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));})()`);
+      const mobile=await page.evaluate("matchMedia('(pointer:coarse)').matches");
+      assert.equal(await page.evaluate(`${doc}.querySelector('.book-search-submit').getClientRects().length>0`),mobile);
+      if(mobile)await pressEnter(page);
+      await new Promise(resolve=>setTimeout(resolve,220));
+      assert.equal(await page.scriptEvaluate('window.nativeQueries.length'),before,'typing, IME and mobile Enter do not reach the book');
+      await submitBookSearch(page,doc,selector=>clickNative(selector,true));
+      await page.waitFor(`${doc}.querySelector('#reader-search').value===${JSON.stringify(text)}`);
+      await page.scriptWaitFor(`window.nativeQueries.length>=${before+1}`);
+      assert.equal(await page.scriptEvaluate('window.nativeQueries.length'),before+1,'one explicit submission reaches the book');
+    };
     const activeHit=()=>page.evaluate(`(()=>{const d=${doc},h=d.defaultView.CSS.highlights.get('librememo-book-search'),range=h&&[...h][0];if(!range)return null;const r=range.getBoundingClientRect(),m=d.querySelector('#reader-main').getBoundingClientRect();return {text:range.toString(),visible:r.top>=Math.max(0,m.top)&&r.bottom<=Math.min(m.bottom,d.defaultView.innerHeight),top:r.top,scroll:d.querySelector('#reader-main').scrollTop,status:d.querySelector('.sidebar-book-results [role=status]').textContent};})()`);
     const original=await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('whole-book-search')).metadata.annotations;})()`);
     await mkdir(join(root,'test-results'),{recursive:true});
     for(const width of [1280,390]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
+      await page.send('Emulation.setTouchEmulationEnabled',{enabled:width===390,maxTouchPoints:1});
+      assert.equal(await page.evaluate("matchMedia('(pointer:coarse)').matches"),width===390);
       await clickNative('[data-sidebar-view=search]');await enterQuery('바람');
       await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='3개 장 검색됨'&&${doc}.querySelectorAll('.sidebar-book-results #reader-tree a').length===3`);
       assert.equal(await page.evaluate(`${doc}.querySelector('.sidebar-book-results #reader-tree').getBoundingClientRect().height>0`),true);
@@ -2387,7 +2408,7 @@ test('real Chrome: whole-book search shows live results and jumps to highlighted
       await enterQuery('없는키워드');await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='0개 장 검색됨'`);assert.equal(await page.evaluate(`${doc}.querySelectorAll('.sidebar-book-results a').length`),0);
       await enterQuery('바람');await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='3개 장 검색됨'`);
       await page.evaluate(`${doc}.querySelector('.sidebar-book-results a').focus()`);await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});await page.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await page.waitFor(`${doc}.querySelector('#reader-content').dataset.section==='v0:one'&&${doc}.querySelector('.sidebar-book-results [role=status]').textContent==='이 장에서 1 / 2'`);
-      await clickNative('#reader-search-clear');await page.waitFor(`${doc}.querySelector('#reader-search').value===''&&${doc}.querySelector('.sidebar-book-results').hidden`);assert.equal(await page.evaluate(`${doc}.defaultView.CSS.highlights.has('librememo-book-search')`),false);
+      await clickNative('#librememo-native-book-clear');await page.waitFor(`${doc}.querySelector('#reader-search').value===''&&${doc}.querySelector('.sidebar-book-results').hidden`);assert.equal(await page.evaluate(`${doc}.defaultView.CSS.highlights.has('librememo-book-search')`),false);
       await clickNative('[data-sidebar-view=outline]');assert.equal(await page.evaluate(`${doc}.querySelector('#reader-tree').parentElement.id`),'reader-nav');assert.equal(await page.evaluate(`[...${doc}.querySelectorAll('#reader-tree details')].every(d=>!d.open)`),true);
       assert.deepEqual(await page.evaluate(`(async()=>{const {getDocument}=await import('./src/storage.js');return (await getDocument('whole-book-search')).metadata.annotations;})()`),original);
     }
@@ -2424,11 +2445,11 @@ test('real Chrome: sidebar view choices collapse the TOC only when reselecting t
     for(const width of [1280,390,320]){
       await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
       if(await page.evaluate(`${doc}.querySelector('#reader-search').value!==''`)){
-        await page.evaluate(`${doc}.querySelector('#reader-search').value='';${doc}.querySelector('#reader-search').dispatchEvent(new Event('input',{bubbles:true}))`);await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent===''&&${tree}.querySelectorAll('details').length===6`);
+        await choose('search');await click('#librememo-native-book-clear');await choose('outline');await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent===''&&${tree}.querySelectorAll('details').length===6`);
       }
       await page.evaluate(`[...${tree}.querySelectorAll('details')].forEach(g=>g.open=true)`);if(await page.evaluate(`${doc}.querySelector('#custom-items').hidden`))await click('#custom-toggle');
       assert.ok((await expansion()).every(Boolean));await choose('search');assert.ok((await expansion()).every(Boolean));
-      await click('#reader-search');await page.send('Input.insertText',{text:'바람'});await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='3개 장 검색됨'`);
+      await click('[data-book-search-draft]');await page.send('Input.insertText',{text:'바람'});await submitBookSearch(page,doc,click);await page.waitFor(`${doc}.querySelector('#reader-search-status').textContent==='3개 장 검색됨'`);
       await choose('outline');assert.ok((await expansion()).every(Boolean));assert.equal(await page.evaluate(`${tree}.parentElement.id`),'reader-nav');
       for(const mode of ['annotations','bookmarks']){await choose(mode);await choose('outline');assert.ok((await expansion()).every(Boolean),mode);}
       await choose('outline');assert.ok((await expansion()).every(open=>!open));assert.equal(await page.evaluate(`${doc}.querySelector('#custom-items').hidden`),true);assert.equal(await page.evaluate(`${doc}.querySelector('#body-disclosure').open`),true);
@@ -2507,13 +2528,13 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
       await chooseNative('search');
       assert.equal(await page.evaluate(`${doc}.querySelector('#librememo-native-document-search').placeholder`),'불러온 부분에서 찾기');
       assert.equal(await page.evaluate(`${doc}.querySelector('#book-search')===window.nativeBookSearch`),true);
-      assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').getBoundingClientRect().bottom<${doc}.querySelector('#librememo-native-document-search').getBoundingClientRect().top`),true);
-      const fields=await page.evaluate(`(()=>{const d=${doc},upper=d.querySelector('#book-search'),lower=d.querySelector('#librememo-native-document-search'),content=d.querySelector('[data-librememo-doc-sidebar-ui] .sidebar-content'),host=d.querySelector('[data-librememo-book-search]'),props=['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderRadius','boxSizing'],metrics=e=>{const s=d.defaultView.getComputedStyle(e),r=e.getBoundingClientRect();return {styles:props.map(p=>s[p]),width:r.width,height:r.height,left:r.left};},a=upper.getBoundingClientRect(),b=lower.getBoundingClientRect();return {upper:metrics(upper),lower:metrics(lower),topGap:Math.round((a.top-content.getBoundingClientRect().top)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),betweenGap:Math.round((b.top-a.bottom)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),separator:[host,d.querySelector('#book-search-ui')].map(e=>d.defaultView.getComputedStyle(e).borderBottomWidth)};})()`);
+      assert.equal(await page.evaluate(`${doc}.querySelector('[data-book-search-draft]').getBoundingClientRect().bottom<${doc}.querySelector('#librememo-native-document-search').getBoundingClientRect().top`),true);
+      const fields=await page.evaluate(`(()=>{const d=${doc},upper=d.querySelector('[data-book-search-draft]'),lower=d.querySelector('#librememo-native-document-search'),content=d.querySelector('[data-librememo-doc-sidebar-ui] .sidebar-content'),host=d.querySelector('[data-librememo-book-search]'),props=['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderRadius','boxSizing'],metrics=e=>{const s=d.defaultView.getComputedStyle(e),r=e.getBoundingClientRect();return {styles:props.map(p=>s[p]),width:r.width,height:r.height,left:r.left};},a=upper.getBoundingClientRect(),b=lower.getBoundingClientRect();return {upper:metrics(upper),lower:metrics(lower),topGap:Math.round((a.top-content.getBoundingClientRect().top)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),betweenGap:Math.round((b.top-a.bottom)*${frame}.getBoundingClientRect().width/${frame}.clientWidth),separator:[host,d.querySelector('#book-search-ui')].map(e=>d.defaultView.getComputedStyle(e).borderBottomWidth)};})()`);
       assert.deepEqual(fields.upper,fields.lower,'both fields use the lower field metrics despite source ID styles');assert.equal(fields.upper.styles[1],'12px');
       assert.equal(fields.topGap,10);assert.equal(fields.betweenGap,fields.topGap);assert.deepEqual(fields.separator,['0px','0px']);
       await doubleClickNative('#librememo-native-search-count');assert.equal(await page.evaluate('document.querySelector("#app").classList.contains("reader-focus")'),false);
       await writeFile(join(root,`test-results/sidebar-views-search-empty-native-${width}.png`),await page.screenshot());
-      await clickNative('#book-search');await page.evaluate(`${doc}.querySelector('#book-search').select()`);await page.send('Input.insertText',{text:'용어 전체'});
+      await clickNative('[data-book-search-draft]');await page.evaluate(`${doc}.querySelector('[data-book-search-draft]').select()`);await page.send('Input.insertText',{text:'용어 전체'});await submitBookSearch(page,doc,clickNative);
       await page.waitFor(`${doc}.querySelector('#book-search-results').textContent==='전체 검색: 용어 전체'`);
       await clickNative('#librememo-native-document-search');
       await page.evaluate(`${doc}.querySelector('#librememo-native-document-search').select()`);
@@ -2523,7 +2544,7 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
       assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-tree')).display`),'block');
       await chooseNative('annotations');assert.equal(await page.evaluate(`${doc}.querySelector('[data-annotation=native-note] .annotation-main').textContent`),'책의 메모');await revealAnnotation(page,doc,'native-note');await clickNative('[data-annotation=native-note]');
       await chooseNative('search');assert.equal(await page.evaluate(`${doc}.querySelector('#librememo-native-document-search').value`),'Introduction');assert.equal(await page.evaluate(`${doc}.querySelector('#book-search').value`),'용어 전체');
-      await clickNative('#book-search-clear');await page.waitFor(`${doc}.querySelector('#book-search').value===''`);
+      await clickNative('#librememo-native-book-clear');await page.waitFor(`${doc}.querySelector('#book-search').value===''`);
       await chooseNative('outline');assert.equal(await page.evaluate(`${doc}.querySelector('#reader-tree')===window.nativeSidebarTree`),true);
       assert.notEqual(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('#reader-tree')).display`),'none');
       assert.equal(await page.evaluate(`${doc}.defaultView.getComputedStyle(${doc}.querySelector('[data-librememo-redundant-toc-title]')).display`),'none');

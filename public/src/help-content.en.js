@@ -405,7 +405,7 @@ export const HELP_TOPICS = [
      },
      {
       "title": "Search the whole document for words to check.",
-      "text": "In the sidebar’s search view, type a word such as ‘limitation’ into Search whole book. When page numbers and surrounding sentences appear, tap a result to go to that text on its page."
+      "text": "In the sidebar’s search view, type a word such as ‘limitation’ into Search whole book. Press Enter on desktop or tap Search on the right of the field on mobile. When page numbers and surrounding sentences appear, tap a result to go to that text on its page."
      },
      {
       "title": "Mark important sentences.",
@@ -2099,7 +2099,7 @@ export const HELP_TOPICS = [
    {
     "title": "Going to the sentence you want in a PDF",
     "paragraphs": [
-     "Type a word in “Search whole book” under Sidebar → Search to see the page numbers and the surrounding sentences. Tap a result to go to that text on its page. Text extracted the first time you search is reused when you open the same PDF again, and PDFMemo’s built-in search index can be read too. If there are more than 2,000 results, type a longer search term.",
+     "Type a word in “Search whole book” under Sidebar → Search, then press Enter on desktop or tap Search on mobile. Results show the page numbers and surrounding sentences. Tap a result to go to that text on its page. Text extracted the first time you search is reused when you open the same PDF again, and PDFMemo’s built-in search index can be read too. If there are more than 2,000 results, type a longer search term.",
      "To search only the pages loaded right now, type in “Find in loaded part” just below and tap the up and down arrows. Drag over a passage and tap “Read aloud” to read from there to the end of the selection."
     ]
    },
@@ -2438,7 +2438,7 @@ export const HELP_TOPICS = [
    {
     "title": "Finding text",
     "paragraphs": [
-     "If you closed the sidebar with ✕, tap ☰ (Contents) at the far left of the document toolbar to open it again. You can also open it with ⋯ → Open sidebar on the annotation toolbar. Use the sidebar’s search button or Ctrl/⌘ F. In documents that offer Search whole book, chapters that haven’t loaded yet are searched too; look at the context of each result and tap it to go there. Find in loaded part, below it, searches the content currently loaded. The up and down arrows stop at the first and last result, and × clears the search term and marks. In the Find in loaded part field, Enter goes to the next result and Shift and Enter to the previous one. Search whole book in a PDF checks every page, while Find in loaded part searches the pages that are ready now. In a PDF, scanned pages where text can’t be selected are also hard to search. Long documents reuse search data that is already prepared. In wide tables, the scroll inside the table moves too so the selected match is visible. This is different from searching titles and file names in the Library or searching Help."
+     "If you closed the sidebar with ✕, tap ☰ (Contents) at the far left of the document toolbar to open it again. You can also open it with ⋯ → Open sidebar on the annotation toolbar. Use the sidebar’s search button or Ctrl/⌘ F. To search the whole book, type your query and press Enter on desktop or tap Search on the right of the field on mobile. In documents that offer Search whole book, chapters that haven’t loaded yet are searched too; look at the context of each result and tap it to go there. Find in loaded part, below it, searches the content currently loaded. The up and down arrows stop at the first and last result, and × clears the search term and marks. In the Find in loaded part field, Enter goes to the next result and Shift and Enter to the previous one. Search whole book in a PDF checks every page, while Find in loaded part searches the pages that are ready now. In a PDF, scanned pages where text can’t be selected are also hard to search. Long documents reuse search data that is already prepared. In wide tables, the scroll inside the table moves too so the selected match is visible. This is different from searching titles and file names in the Library or searching Help."
     ]
    },
    {

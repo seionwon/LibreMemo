@@ -6,6 +6,7 @@ import {clock, cueTimes} from './youtube.js';
 import { PdfReader } from './pdf-reader.js';
 import {bookmarkTextAnchor,captureBookmarkLocations,findBookmarkText} from './bookmark-location.js';
 import { SearchIndexCache } from './search-index.js';
+import {addBookSearchField} from './book-search-field.js';
 import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
 import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning } from './utils.js';
 import { History, TEXT_TOOLS, DRAW_TOOLS, FILL_TOOLS, READING_FONTS, READING_FONT_FAMILIES, MONO_READING_FONTS, normalizeReadingFontFamily } from './model.js';
@@ -2102,12 +2103,27 @@ export class Reader {
       slot.textContent=textIndex(this.doc,node).text;
       node.before(slot);node.setAttribute('data-librememo-book-search-part',key);host.append(node);
     });
-    if(unit===input){
-      const field=this.doc.createElement('div');field.className='search-field loaded-search-field';input.before(field);field.append(input);
-      const clear=this.doc.createElement('button');clear.type='button';clear.className='icon-button loaded-search-clear';clear.title=t('검색어 지우기');clear.setAttribute('aria-label',t('책 전체 검색어 지우기'));clear.innerHTML=icon('close',14);clear.hidden=!input.value;
-      clear.onclick=()=>{input.value='';input.dispatchEvent(new this.doc.defaultView.Event('input',{bubbles:true}));clear.hidden=true;input.focus?.();};
-      input.addEventListener('input',()=>{clear.hidden=!input.value;});field.append(clear);this.documentBookSearchClear=clear;
-    }
+    // Keep the source field as the committed value. Its listeners (including
+    // delegated or delayed listeners in the isolated book) never see drafts.
+    input.setAttribute('data-librememo-book-search-original','');
+    const controls=Array.from(host.querySelectorAll('button,input[type=button],input[type=submit],input[type=reset]'));
+    const reset=controls.find(node=>node.type==='reset'||/clear|reset|지우기|초기화/i.test([node.id,node.name,node.title,node.textContent,node.value].join(' ')));
+    const submit=controls.find(node=>node!==reset&&(node.type==='submit'||/^(?:검색|찾기|search|find)$/i.test((node.textContent||node.value||'').trim())));
+    for(const control of [reset,submit])control?.setAttribute('data-librememo-book-search-original','');
+    const publish=(value,action)=>{
+      input.value=value;
+      input.dispatchEvent(new this.doc.defaultView.Event('input',{bubbles:true}));
+      action?.click();
+    };
+    addBookSearchField(host,{
+      id:'librememo-native-book-query',clearId:'librememo-native-book-clear',draft:input.value,submitted:input.value,
+      onSubmit:value=>publish(value,submit),
+      onClear:()=>{
+        if(!input.value)return;
+        if(reset){input.value='';reset.click();this.syncDocumentBookSearchResults();}
+        else publish('');
+      }
+    });
     this.documentBookSearchHost=host;
     this.documentBookSearchInput=input;
     // Packed readers render their actual search results in the original TOC.
@@ -2144,7 +2160,6 @@ export class Reader {
     return this.annotationBookPaths().has(key)?key:'';
   }
   syncDocumentBookSearchResults() {
-    if(this.documentBookSearchClear)this.documentBookSearchClear.hidden=!this.documentBookSearchInput?.value;
     const tree=this.documentBookSearchTree,results=this.documentBookSearchResults;if(!tree||!results)return;
     const query=this.documentBookSearchInput.value.trim(),active=this.documentSidebarMode==='search'&&!!query;
     if(query!==this.documentBookSearchQuery){

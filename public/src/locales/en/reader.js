@@ -325,6 +325,7 @@ export const READER={
   "보기 설정 · 저장한 설정, 여백, 쪽 넘김":"View settings · saved settings, margins, page turning",
   "읽은 위치":"Reading position",
   "책 전체 검색":"Search whole book",
+  "데스크톱에서는 Enter를, 모바일에서는 검색 버튼을 누르세요.":"Press Enter on desktop or tap Search on mobile.",
   "책 전체 검색어 지우기":"Clear whole-book search",
   "책 전체 검색 결과":"Whole-book search results",
   "검색 결과를 누르면 해당 장의 검색어로 이동합니다.":"Press a result to go to the search term in that chapter.",

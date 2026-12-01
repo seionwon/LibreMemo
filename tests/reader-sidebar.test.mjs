@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {DOMParser} from 'linkedom';
 import {$, $$, icon, escapeHTML,sidebarWidthAction,isSecurityWarning,splitOutlinePrefix,formatOutlineTitle} from '../public/src/utils.js';
 import {Reader} from '../public/src/reader.js';
+import {addBookSearchField} from '../public/src/book-search-field.js';
 import {renderAnnotationReview, annotationExpansion} from '../public/src/annotation-review.js';
 import {namedHighlightColors} from '../public/src/highlight-color-names.js';
 import {isVideoNote} from '../public/src/youtube-notes.js';
@@ -23,7 +24,7 @@ function sidebar() {
     outline:()=>[{node:'heading-1',level:1,title:'첫 번째 절'}],jump:node=>calls.headings.push(node),jumpAnnotation:id=>calls.annotations.push(id),jumpBookmark(id){const mark=this.metadata.bookmarks.find(m=>m.id===id);this.scrollTop=mark.top*this.zoom;this.scrollLeft=mark.left*this.zoom;},
     search(query){this.searchQuery=query;calls.search.push(query);this.searchResults=query?[{quote:'찾은 문장: '+query}]:[];this.searchPosition=this.searchResults.length?0:-1;return this.searchResults;},nextSearch(direction){calls.next.push(direction);if(this.searchResults?.length)this.searchPosition=Math.max(0,Math.min(this.searchResults.length-1,this.searchPosition+direction));}};
   let current=r;
-  const context=vm.createContext({t,locale,ANNOTATION_LABELS,isVideoNote,renderAnnotationReview,annotationExpansion,namedHighlightColors,sidebarWidthAction,isSecurityWarning,formatOutlineTitle,document:doc,$:(selector,root=doc)=>$(selector,root),$$:(selector,root=doc)=>$$(selector,root),icon,esc:escapeHTML,
+  const context=vm.createContext({t,locale,addBookSearchField,ANNOTATION_LABELS,isVideoNote,renderAnnotationReview,annotationExpansion,namedHighlightColors,sidebarWidthAction,isSecurityWarning,formatOutlineTitle,document:doc,$:(selector,root=doc)=>$(selector,root),$$:(selector,root=doc)=>$$(selector,root),icon,esc:escapeHTML,
     reader:()=>current,active:()=>({queue:{schedule(){calls.saved++;}}}),closePopover(){},toolAction(){},innerWidth:1280,window:doc.createElement('div'),preferences:{sidebarWidth:300},changePreferences(patch){Object.assign(context.preferences,patch);calls.sizes.push(patch.sidebarWidth);context.applyAppSidebarWidth();},
     getComputedStyle:()=>({getPropertyValue:()=>''}),showError:error=>calls.errors.push(error.message),
     setTimeout(fn){const id=++timerId;timers.set(id,fn);return id;},clearTimeout(id){timers.delete(id);}});
@@ -289,6 +290,42 @@ test('both sidebar icon rows are 25px high with 24px buttons and no top inset',a
   assert.match(css,/^\[data-librememo-doc-sidebar-ui\]\{[^}]*margin:0!important;padding:0!important/m);
 });
 
+function enterBookQuery(input,options={}){
+  const event=new input.ownerDocument.defaultView.Event('keydown',{bubbles:true,cancelable:true});
+  Object.assign(event,{key:'Enter',...options});input.dispatchEvent(event);
+}
+
+test('whole-book drafts survive sidebar changes without searching, and desktop Enter submits completed text once',async()=>{
+  const a=sidebar(),queries=[],jumps=[];
+  a.r.doc=a.doc;a.r.searchWhole=async query=>{queries.push(query);return [{quote:query}];};
+  a.r.jumpWholeSearch=hit=>jumps.push(hit.quote);a.open('search');
+  let input=a.doc.querySelector('#book-search');
+  const type=text=>{input.value=text;input.dispatchEvent(new a.doc.defaultView.Event('input',{bubbles:true}));};
+  type('ㅎ');type('한');enterBookQuery(input,{isComposing:true});enterBookQuery(input,{keyCode:229});
+  a.flush();a.choose('outline');a.choose('search');input=a.doc.querySelector('#book-search');
+  assert.equal(input.value,'한');assert.deepEqual(queries,[]);
+  input.dispatchEvent(new a.doc.defaultView.Event('compositionstart'));enterBookQuery(input);
+  input.dispatchEvent(new a.doc.defaultView.Event('compositionend'));enterBookQuery(input,{repeat:true});
+  a.doc.querySelector('.book-search-submit').click();assert.deepEqual(queries,[]);
+  type('한국어');enterBookQuery(input);await new Promise(setImmediate);
+  assert.deepEqual(queries,['한국어']);assert.deepEqual(jumps,['한국어']);
+  let finish;a.r.searchWhole=query=>new Promise(resolve=>{queries.push(query);finish=resolve;});
+  type('첫 검색');enterBookQuery(input);enterBookQuery(input);type('다음 초안');finish([{quote:'첫 검색'}]);await new Promise(setImmediate);
+  assert.deepEqual(jumps,['한국어']);assert.deepEqual(queries,['한국어','첫 검색']);
+  a.doc.querySelector('#book-search-clear').click();assert.equal(input.value,'');assert.equal(a.doc.querySelector('[data-whole-search-index]'),null);
+});
+
+test('mobile whole-book search waits for the button, including after paste, keyboard Enter and IME completion',()=>{
+  const a=sidebar(),queries=[];
+  Object.defineProperty(a.doc,'defaultView',{value:{navigator:{userAgent:'Android'},Event:a.doc.defaultView.Event}});
+  a.r.searchWhole=async query=>{queries.push(query);return [];};a.open('search');
+  const input=a.doc.querySelector('#book-search'),button=a.doc.querySelector('.book-search-submit');
+  input.value='붙여넣은 검색어';input.dispatchEvent(new a.doc.defaultView.Event('input',{bubbles:true}));enterBookQuery(input);
+  input.dispatchEvent(new a.doc.defaultView.Event('compositionend'));a.flush();
+  assert.deepEqual(queries,[]);assert.ok(input.parentElement.hasAttribute('data-mobile-device'));
+  button.click();assert.deepEqual(queries,['붙여넣은 검색어']);
+});
+
 test('native whole-book search keeps its nodes, listeners and query above loaded-part search across all views and export',()=>{
   installDOM();const a=sidebar(),doc=documentFor('<html><head></head><body><nav id="reader-nav"><h2>목차</h2><form id="whole-book-search"><input id="whole-query" placeholder="책 전체 검색"><button id="whole-clear" type="button">지우기</button><div id="whole-results"></div></form><div id="reader-tree"><details><summary>원래 목차</summary></details></div></nav><main><h1>본문</h1><p>검색할 내용</p></main></body></html>');
   const nav=doc.querySelector('nav'),form=doc.querySelector('form'),query=doc.querySelector('#whole-query'),clear=doc.querySelector('#whole-clear'),tree=doc.querySelector('#reader-tree'),text=textIndex(doc).text;
@@ -298,12 +335,16 @@ test('native whole-book search keeps its nodes, listeners and query above loaded
   a.r.setupDocumentSidebar();const host=a.r.documentBookSearchHost;assert.equal(host.hidden,true);assert.equal(host.isConnected,true);
   a.r.showDocumentSidebarView('search');assert.strictEqual(a.r.documentSidebarUI.querySelector('.sidebar-content').firstElementChild,host);assert.strictEqual(host.querySelector('form'),form);assert.equal(host.hidden,false);
   assert.ok(host.nextElementSibling.contains(doc.querySelector('#librememo-native-document-search')));
-  query.value='아직 열지 않은 장';query.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));clear.dispatchEvent(new doc.defaultView.Event('click',{bubbles:true}));assert.equal(searched,1);assert.equal(cleared,1);
+  const draft=host.querySelector('[data-book-search-draft]');
+  draft.value='아직 열지 않은 장';draft.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));assert.equal(searched,0);assert.equal(query.value,'');
+  enterBookQuery(draft,{isComposing:true});assert.equal(searched,0);enterBookQuery(draft);assert.equal(searched,1);assert.equal(query.value,draft.value);
+  draft.value='다음 초안';draft.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));assert.equal(query.value,'아직 열지 않은 장');assert.equal(searched,1);
   for(const view of ['bookmarks','annotations','outline']){a.r.showDocumentSidebarView(view);assert.equal(host.hidden,true);assert.equal(host.isConnected,true);assert.strictEqual(nav.querySelector('#reader-tree'),tree);}
   a.r.showDocumentSidebarView('search');assert.strictEqual(doc.querySelector('#whole-query'),query);assert.equal(query.value,'아직 열지 않은 장');assert.equal(host.hidden,false);
   a.r.metadata.annotations=[];a.r.refreshDocumentSidebar();assert.equal(a.r.documentSidebarUI.querySelector('[data-sidebar-count=annotations]').textContent,'0');assert.strictEqual(doc.querySelector('#whole-query'),query);assert.equal(query.value,'아직 열지 않은 장');assert.equal(textIndex(doc).text,text);
-  assert.deepEqual(Reader.prototype.search.call(a.r,'지우기',false),[],'hidden source-offset placeholders are not loaded-part search results');
-  const exported=documentFor(serializeHTML(doc,a.r.metadata));assert.equal(exported.querySelector('nav>form').id,'whole-book-search');assert.equal(exported.querySelector('form').nextElementSibling.id,'reader-tree');assert.equal(exported.querySelector('[data-librememo-book-search-part],[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui]'),null);
+  assert.equal(draft.value,'다음 초안');assert.deepEqual(Reader.prototype.search.call(a.r,'지우기',false),[],'hidden source-offset placeholders are not loaded-part search results');
+  host.querySelector('#librememo-native-book-clear').click();assert.equal(cleared,1);assert.equal(query.value,'');assert.equal(draft.value,'');
+  const exported=documentFor(serializeHTML(doc,a.r.metadata));assert.equal(exported.querySelector('nav>form').id,'whole-book-search');assert.equal(exported.querySelector('form').nextElementSibling.id,'reader-tree');assert.equal(exported.querySelector('[data-librememo-book-search-part],[data-librememo-book-search-slot],[data-librememo-book-search-original],[data-book-search-draft],[data-librememo-doc-sidebar-ui]'),null);
 });
 
 test('adjacent native search results return to their source slots when opening an editor-marked HTML',()=>{
