@@ -1,4 +1,4 @@
-import {searchWholeBook,toggleDocumentSidebarFromToolbar} from './document-controls.mjs';
+import {pressEnter,searchWholeBook,toggleDocumentSidebarFromToolbar} from './document-controls.mjs';
 import {chooseDocumentExport} from './export-flow.mjs';
 // Actual Chrome only in CI / trusted environments. This uses the shipped app,
 // its ordinary import, toolbar, folder autosave and export paths.
@@ -69,8 +69,18 @@ test('real Chrome: Pages-only PDF uses the HTML and Markdown UI, saves page anno
     assert.equal(received.scale,1.1);assert.equal(received.page,8);assert.equal(received.originalNotes,0);assert.equal(received.originalBookmarks,0);
     await chooseFile(receiver.page,exported,'PDF annotations.html');await receiver.page.waitFor('!!document.querySelector("[data-duplicate-import]")');await receiver.page.click('[data-duplicate-import] button[value=cancel]');await saved(receiver.page,'window.__pdfRecords.length===2');
     await receiver.page.click('[data-open="'+received.id+'"]');await receiver.page.waitFor(ready,30000);
-    await receiver.page.send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});await receiver.page.click('[data-sidebar-view=search]');
+    await receiver.page.send('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
+    await receiver.page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});await receiver.page.click('[data-sidebar-view=search]');
     const phone=await receiver.page.evaluate(`(()=>{const bar=document.querySelector('.document-host:not([hidden]) [data-librememo-reading-controls]'),toolbar=document.querySelector('#toolbar');return {pageOverflow:document.documentElement.scrollWidth>innerWidth,barHeight:bar.getBoundingClientRect().height,canScroll:bar.scrollWidth>bar.clientWidth,toolbarScroll:getComputedStyle(toolbar).overflowX,fields:[...document.querySelectorAll('#sidebar .search-field input')].map(e=>({height:e.getBoundingClientRect().height,font:getComputedStyle(e).fontSize}))};})()`);assert.equal(phone.pageOverflow,false);assert.equal(phone.barHeight,24);assert.deepEqual(phone.fields[0],phone.fields[1]);await writeFile(join(root,'test-results/pages-only-pdf-320.png'),await receiver.page.screenshot());
+    const phonePage=receiver.page;
+    const requestCount=()=>phonePage.evaluate("document.querySelector('#sidebar').annotationReader.wholeSearchVersion||0");
+    const searchesBeforeTyping=await requestCount();await phonePage.click('#book-search');await phonePage.send('Input.insertText',{text:'Page 8. Searchable'});await pressEnter(phonePage);
+    await new Promise(resolve=>setTimeout(resolve,240));assert.equal(await requestCount(),searchesBeforeTyping);
+    const box=await phonePage.evaluate(`(()=>{const rect=s=>document.querySelector(s).getBoundingClientRect(),field=rect('#book-search'),button=rect('.book-search-submit');return {gap:rect('#document-search').top-field.bottom,separate:rect('#book-search-clear').right<=button.left,inside:button.width>0&&button.right<=field.right,x:button.x+button.width/2,y:button.y+button.height/2};})()`);
+    assert.ok(box.gap>0&&box.separate&&box.inside,JSON.stringify(box));
+    await phonePage.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x,y:box.y,id:1}]});
+    await phonePage.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await phonePage.waitFor('document.querySelectorAll("[data-whole-search-index]").length===12',30000);assert.equal(await requestCount(),searchesBeforeTyping+1);
     assert.deepEqual(chrome.errors,[]);assert.deepEqual(receiver.errors,[]);await writeFile(join(root,'test-results/pages-only-pdf-unified.json'),JSON.stringify({status:'pass',pdfControls,markdownControls,scaled,phone,sourceBytes:original.length,archiveBytes:exported.length,bookmarkPage:8,notes:1,received,archiveDuplicatePrompt:true,errors:[]},null,2));
   }catch(error){if(chrome){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/pages-only-pdf-failure.png'),await chrome.page.screenshot());console.error('PDF app diagnostic:',await chrome.page.evaluate('({toast:document.querySelector("#toast")?.textContent,status:document.querySelector("#status-left")?.textContent,sidebar:document.querySelector("#sidebar")?.innerText})'));}throw error;}finally{await receiver?.close();await chrome?.close();await env.close();}
 });
