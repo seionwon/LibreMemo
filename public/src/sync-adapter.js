@@ -66,8 +66,13 @@ async function sameStoredContent(previous,value){
 }
 
 export function normalizeSyncSettings(value){
-  const {entries}=validateSettings(value),preferences=normalizePreferences(entries[PREFERENCES_KEY]?JSON.parse(entries[PREFERENCES_KEY]):{theme:entries['librememo-theme']||'light'});
-  preferences.annotation.paletteId||=PRESET_PALETTES[0].id;preferences.annotation.customColors||=[];preferences.annotation.customPalettes||=[];
+  const {entries}=validateSettings(value),filled=normalizePreferences(entries[PREFERENCES_KEY]?JSON.parse(entries[PREFERENCES_KEY]):{theme:entries['librememo-theme']||'light'});
+  filled.annotation.paletteId||=PRESET_PALETTES[0].id;filled.annotation.customColors||=[];filled.annotation.customPalettes||=[];
+  // The lists filled in above land after every other key, while lists that were stored sit
+  // before the colour names. One more pass gives them their fixed place, so the same settings
+  // always serialize to the same text — a device that received settings and the device that
+  // sent them used to produce snapshots that differed only in key order.
+  const preferences=normalizePreferences(filled);
   entries[PREFERENCES_KEY]=JSON.stringify(preferences);entries['librememo-theme']=preferences.theme;
   const rate=Number(entries.msuite_tts_rate||1);entries.msuite_tts_rate=Number.isFinite(rate)?String(rate):'1';
   for(const key of Object.keys(entries))if(entries[key]===''&&/^(msuite_tts_voice_|librememo_tts_lang_)/.test(key))delete entries[key];

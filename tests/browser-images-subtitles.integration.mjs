@@ -74,7 +74,10 @@ test('real Chrome: Pages-only screenshot clipboard, iframe paste, pen alignment,
     // A real keyboard paste in the iframe must reach the app and the ordinary
     // duplicate choice, without overwriting annotations on the current image.
     await page.evaluate(`${doc}.body.tabIndex=-1;${doc}.body.focus()`);
-    await page.send('Input.dispatchKeyEvent',{type:'keyDown',modifiers:2,key:'v',code:'KeyV',windowsVirtualKeyCode:86});await page.send('Input.dispatchKeyEvent',{type:'keyUp',modifiers:2,key:'v',code:'KeyV',windowsVirtualKeyCode:86});
+    // Paste is Ctrl+V on Linux and Windows but Cmd+V on a Mac, where a key sent over the
+    // debugging protocol also has to name the editing command (no menu handles it there).
+    const pasteKey=process.platform==='darwin'?{modifiers:4,commands:['paste']}:{modifiers:2};
+    await page.send('Input.dispatchKeyEvent',{type:'keyDown',...pasteKey,key:'v',code:'KeyV',windowsVirtualKeyCode:86});await page.send('Input.dispatchKeyEvent',{type:'keyUp',modifiers:pasteKey.modifiers,key:'v',code:'KeyV',windowsVirtualKeyCode:86});
     await page.waitFor('document.querySelector("dialog[open] [data-duplicate-import]")');await page.click('[data-duplicate-import] [value=cancel]');
     receiver=await launchChrome();await receiver.page.navigate(env.url);
     await chooseFile(receiver.page,html,'screenshot-shared.html');await saved(receiver.page,'screenshot-shared.html','window.__mediaRecord.metadata.annotations.length===2&&window.__mediaRecord.metadata.bookmarks.length===1');assert.equal(await receiver.page.evaluate(geometry+'.length'),2);

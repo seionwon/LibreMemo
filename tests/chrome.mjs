@@ -49,6 +49,12 @@ export class CDP {
   async screenshot(){const result=await this.send('Page.captureScreenshot',{format:'png'});return Buffer.from(result.data,'base64');}
   async close(){this.socket.close();for(const pending of this.pending.values()){clearTimeout(pending.timer);pending.reject(new Error('CDP closed'));}this.pending.clear();}
 }
+// The window every check starts with, whatever the platform. Left to itself Chrome sizes a new
+// window from the 800x600 headless screen minus a platform margin: 780x580 on Linux (10px a side)
+// but 756x556 on macOS (22px). The app treats 760px and narrower as a small screen and closes the
+// sidebar there, so checks written at the Linux default ran against the phone layout on a Mac.
+// 780x580 is that Linux default, which leaves the page 780x437.
+export const DEFAULT_WINDOW=[780,580];
 export async function launchChrome({firstRun=false}={}){
   if(process.platform==='darwin'&&(process.env.CODEX_SANDBOX==='seatbelt'||process.env.CODEMEMO_BROWSER_AUTOMATION==='unavailable'))
     throw new Error('Browser verification is unavailable in the macOS agent sandbox. Run in CI or a trusted verification environment; do not retry desktop Chrome.');
@@ -56,7 +62,7 @@ export async function launchChrome({firstRun=false}={}){
   for(const path of paths){try{await access(path);executable=path;break;}catch{/* try next platform */}}
   if(!executable)throw new Error('Chrome is required for browser tests. Set CHROME_PATH to its executable.');
   const profile=await mkdtemp(join(tmpdir(),'librememo-chrome-'));
-  const child=spawn(executable,['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--remote-debugging-port=0','--lang=ko-KR',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  const child=spawn(executable,['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
   let output='';let endpoint;
   // A fresh CI runner can take longer to start its first browser than later
   // profiles. Keep a finite startup limit without relaxing any page assertions.

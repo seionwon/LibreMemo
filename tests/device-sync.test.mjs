@@ -344,3 +344,19 @@ test('preset highlight names compare by colour, including presets not currently 
   assert.equal(sameSyncSettings(source,target),false);
   assert.deepEqual(syncSettingsDifferences(source,target),[{label:'형광펜 색 이름 · 교재,논문 마킹',local:'#ffbf00 핵심',remote:'#ffbf00 질문'}]);
 });
+
+test('a settings snapshot is the same text whether its colour lists were stored or filled in', () => {
+  // A device that never saved a custom colour stores no colour lists, and the snapshot fills
+  // them in. A device that received settings stores the filled-in lists. Both hold the same
+  // settings, so both must snapshot to the same text — key order included.
+  const bare = memoryLocal();
+  storePreferences({theme:'dark',annotation:{width:5}}, bare);
+  assert.equal('customColors' in JSON.parse(bare.getItem(PREFERENCES_KEY)).annotation, false);
+  const sent = syncSettingsSnapshot(bare), received = memoryLocal();
+  for (const [key, value] of Object.entries(sent.entries)) received.setItem(key, value);
+  const again = syncSettingsSnapshot(received);
+  assert.equal(again.entries[PREFERENCES_KEY], sent.entries[PREFERENCES_KEY]);
+  assert.deepEqual(again, sent);
+  assert.deepEqual(Object.keys(JSON.parse(sent.entries[PREFERENCES_KEY]).annotation), ['color','highlightColor','width','opacity','penTTL','paletteId','customColors','customPalettes','highlightColorNames']);
+  assert.ok(sameSyncSettings(sent, again));
+});
