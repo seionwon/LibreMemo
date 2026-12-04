@@ -441,3 +441,63 @@ test('bottom toolbar line reserve scales with zoom so zoomed playback still move
   assert.ok(a.reader.scrollTop>400,'zoomed bottommost full line scrolls immediately after 2nd-to-last line');
   a.player.dispose();
 });
+
+test('paged reading keeps the last row of a page free too and moves on after the second-to-last row',()=>{
+  const lines=Array.from({length:40},(_,i)=>`<p>쪽 줄 ${i} 본문입니다.</p>`).join('');
+  const a=fixture({html:`<html><body><main>${lines}</main></body></html>`});
+  const nodes=[...a.doc.querySelectorAll('main p')];
+  // 28px rows in a 600px view; with scrollTop=4 row i sits at y=4+28i..28+28i.
+  const rectFor=i=>({left:24,top:8+i*28-a.reader.scrollTop,bottom:32+i*28-a.reader.scrollTop,width:320,height:24});
+  nodes.forEach((p,i)=>{p.getBoundingClientRect=()=>rectFor(i);});
+  const origRange=a.doc.createRange;
+  a.doc.createRange=()=>{
+    const r=origRange();
+    r.getClientRects=()=>{
+      const idx=nodes.findIndex(p=>p.firstChild===r.startContainer);
+      return idx>=0?[rectFor(idx)]:[];
+    };
+    return r;
+  };
+  // A page may reach down to 600-32=568. It ends at the top of the row crossing that limit,
+  // or earlier where the next chapter starts (shortEnd), and a mask hides what follows.
+  const pager={active:true,moves:[],turns:0,shortEnd:null,win:{innerHeight:600},
+    get top(){return a.reader.scrollTop;},
+    get end(){if(this.shortEnd!==null)return this.shortEnd;const cut=nodes.map((_,i)=>rectFor(i)).find(r=>r.top<568&&r.bottom>568);return cut?cut.top:568;},
+    go(y){this.moves.push(y);a.reader.scrollTop=y;},
+    next(){this.turns++;this.go(this.top+Math.max(this.end-24,40));return true;}};
+  a.reader.pager=pager;
+  a.doc.getElementById=id=>id==='librememo-page-bottom'?{getBoundingClientRect:()=>({top:pager.end,bottom:600,height:600-pager.end})}:null;
+
+  // scrollTop=4: row 20 (y=564..588) crosses the limit, so the page ends at y=564.
+  // Row 19 (y=536..560) is its last row and row 18 (y=508..532) the second-to-last.
+  a.reader.scrollTop=4;
+  assert.equal(pager.end,564);
+  a.play();
+  assert.equal(a.spoken.at(-1).text,'쪽 줄 0 본문입니다.');
+  for(let i=1;i<=18;i++){
+    a.spoken.at(-1).onend();
+    assert.equal(a.spoken.at(-1).text,`쪽 줄 ${i} 본문입니다.`);
+    assert.equal(pager.moves.length,0,`row ${i} up to the second-to-last row of the page must not move the page`);
+  }
+  assert.ok(rectFor(19).bottom<=pager.end,'row 19 was still the last visible row of the page');
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'쪽 줄 19 본문입니다.');
+  assert.equal(pager.moves.length,1,'reaching the last row of the page moves on before it is read');
+  assert.equal(pager.turns,0,'the row is carried to the top of the next view, not skipped by a whole-page turn');
+  assert.ok(rectFor(19).top>=0&&rectFor(19).bottom<=60,'the unread last row opens the next view');
+
+  // The last page of a chapter stops well short of the limit: the empty space under its last
+  // row is the margin, so that row is read where it is and the next chapter turns the page.
+  a.pause();
+  pager.moves.length=0;a.reader.scrollTop=4;pager.shortEnd=284;
+  a.play();
+  assert.equal(a.spoken.at(-1).text,'쪽 줄 0 본문입니다.');
+  for(let i=1;i<=9;i++){
+    a.spoken.at(-1).onend();
+    assert.equal(a.spoken.at(-1).text,`쪽 줄 ${i} 본문입니다.`);
+    assert.equal(pager.moves.length,0,`row ${i} of a short page must not move the page`);
+  }
+  assert.ok(rectFor(9).bottom<=284&&rectFor(10).top>=284,'row 9 was the last row of the short page');
+  pager.shortEnd=null;
+  a.player.dispose();
+});

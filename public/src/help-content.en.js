@@ -2632,7 +2632,7 @@ export const HELP_TOPICS = [
    {
     "title": "The sentence being read and one line at the bottom",
     "paragraphs": [
-     "In continuous scrolling, the sentence being read is underlined and the current view stays put. If the sentence reaches the bottom line, the view moves up to leave about one line of space at the bottom for the read-aloud toolbar. You can also move the toolbar by dragging its handle on the left. In paginated ebooks, pages turn to follow the sentence."
+     "In continuous scrolling, the sentence being read is underlined and the current view stays put. If the sentence reaches the bottom line, the view moves up to leave about one line of space at the bottom for the read-aloud toolbar. You can also move the toolbar by dragging its handle on the left. Paginated ebooks keep the last line of the page free as well: the page moves on once the line before it has been read, and reading continues from the line that was left."
     ]
    },
    {

@@ -2,6 +2,7 @@ import {t} from './i18n.js';
 // Ported from MemoSuite MemoReadAloud.tsx (UI) and readAloudRuntime.ts (browser engine).
 // See docs/tts-source.md for provenance and the iframe/lifecycle adapters.
 import {currentSection,textIndex,resolveTextAnchor,rangeFromOffsets} from './document.js';
+import {PAGE_BOTTOM} from './reading-layout.js';
 
 // The imported HTML can itself contain an application shell. Read its prose pane,
 // never its navigation, including navigation nested inside <main>.
@@ -950,7 +951,7 @@ export function createReadAloud(reader) {
     beginReading(index, sents, at, !selectionScope);
   }
   function bottomLineMetrics(sent, rects, bounds) {
-    if (reader.pager && reader.pager.active) return {reserve:0,halfLead:0};
+    var paged = !!(reader.pager && reader.pager.active);
     var zoom = Math.max(0.2, Number(reader.zoom) || 1), rectH = 0;
     for (var k = 0; k < rects.length; k++) {
       if (rects[k].height > rectH) rectH = rects[k].height;
@@ -972,12 +973,21 @@ export function createReadAloud(reader) {
     } catch (e) { /* ignore */ }
     var lineStride = Math.max(30, cssLineH, Math.round(rectH * 1.2));
     var reserve = lineStride - 2;
-    try {
-      var br = bar && bar.getBoundingClientRect && bar.getBoundingClientRect();
-      if (br && br.height > 0 && br.top >= bounds.bottom - Math.max(48, lineStride * 1.4) && br.top < bounds.bottom) {
-        reserve = Math.max(reserve, Math.round(bounds.bottom - br.top));
-      }
-    } catch (e2) { /* ignore */ }
+    if (paged) {
+      // A page ends on a line boundary at or just above its limit. The last row of a page stays
+      // free as well: the page moves on once the second-to-last row has been read. A page that
+      // already stops a row or more short of the limit (the last page of a chapter) needs no
+      // more room — the empty space under its last row is that margin.
+      var pageEnd = Number(reader.pager.end), pageHeight = Number((reader.pager.win || R || {}).innerHeight);
+      if (pageEnd > 0 && pageHeight > 0 && (pageHeight - PAGE_BOTTOM - pageEnd) * zoom >= lineStride) return {reserve:0,halfLead:0};
+    } else {
+      try {
+        var br = bar && bar.getBoundingClientRect && bar.getBoundingClientRect();
+        if (br && br.height > 0 && br.top >= bounds.bottom - Math.max(48, lineStride * 1.4) && br.top < bounds.bottom) {
+          reserve = Math.max(reserve, Math.round(bounds.bottom - br.top));
+        }
+      } catch (e2) { /* ignore */ }
+    }
     reserve = Math.max(0, Math.min(Math.floor(bounds.height * 0.35), reserve));
     return {reserve:reserve, halfLead:cssLineH > rectH ? (cssLineH - rectH) * 0.5 : 0};
   }
