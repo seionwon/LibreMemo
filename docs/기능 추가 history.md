@@ -7277,3 +7277,20 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **로컬 검증:** 단위 검사 1,095개 통과(새 검사 1개: 색 목록이 저장돼 있든 채워졌든 설정 묶음의 글자가 같음. 고치기 전의 코드에서는 떨어짐), 문법·JSON 검사 275개 통과, 빌드(`1.9.108`) 완료.
 - **실제 Chrome 검사(`npm run test:browser`, 이 Mac, 임시 프로필):** 132개 모두 통과했습니다(24분). 고치기 전에는 같은 기계에서 6개가 떨어졌고, 고치기 전의 사본에서도 똑같이 떨어지는 것을 확인해 두었습니다. 창 크기만 맞춘 단계에서 DjVu와 전자책 검사 둘이 통과했고, 나머지 셋은 붙여넣기 단축키, 1px 미만의 넘침, 설정 묶음의 차례를 고친 뒤에 통과했습니다.
 - **게시·온라인 확인 (2026-12-04 18:22:40 +09:00):** 커밋 `07d5f283cec495dc7086a5bd14124c5604e99eda`의 [Actions 47303287872](https://github.com/seionwon/LibreMemo/actions/runs/47303287872)에서 `build`(2분 31초, 단위 검사 1,095개 가운데 1,094개 통과 · 1개 건너뜀 · 실패 없음)·`deploy`(9초)·`verify`(13분, 공개 Chrome 검사 95개 통과)가 모두 성공했습니다. 창 크기를 정한 뒤에도 GitHub의 검사 결과는 전과 같습니다. 공개된 [LibreMemo 1.9.108](https://seionwon.github.io/LibreMemo/)의 `src/version.js`가 `1.9.108`이고, `src/sync-adapter.js`가 로컬 빌드와 글자 그대로 같습니다. 서비스 워커(`sw.js`)는 캐시 이름과, 빌드할 때마다 새로 만드는 아이콘 두 개의 검사값만 다르고 나머지 목록은 같습니다.
+
+
+<a id="hist-20261209-001"></a>
+### 2026-12-09 08:32:17 +09:00 — 책 전체 검색 결과 없음 문구의 구식 "일치하는 도움말이 없습니다." 표기 보정 (1.9.109)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261209-001 |
+| 변경 종류 | 책 전체 검색 빈 결과 문구 보정(`public/src/document.js`, `public/src/reader.js`, `public/design.tailwind.css`, `public/styles.css`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/reader-sidebar.test.mjs`, `tests/fixtures/book-search.html`, `tests/browser.integration.mjs`) |
+| 상태 | 로컬 빌드·검사·단위 테스트 통과 · GitHub Pages 게시 및 공개 Chrome 검증 진행 중 |
+
+- **원인:** 독립 HTML 책(`book-html-v1` / `memosuite-book-html-v1`)의 내장 검색 스크립트가 과거 도움말 문서 템플릿에서 유래한 `"일치하는 도움말이 없습니다."` 문구를 검색 결과 0건일 때 `#reader-tree`나 검색 상태 영역에 출력하고 있었습니다. LibreMemo 자체 UI에는 `"도움말"` 문구가 없지만, 기존에 저장된 책 HTML 파일을 열면 그대로 노출되는 문제가 있었습니다.
+- **수정 내용:**
+  - `public/src/document.js`에 `normalizeBookSearchEmptyMessage()`를 추가해 책 전체 검색 영역의 빈 결과 문구(`일치하는 도움말이 없습니다.`, `일치하는 도움말 항목이 없습니다.`, `검색된 도움말이 없습니다.`, 영문 `No matching help topics.` 등)를 앱 언어에 맞춰 **`검색 결과가 없습니다.`**(영어 UI에서는 **`No results.`**)로 변환합니다.
+  - `public/src/reader.js`의 `normalizeDocumentBookSearchEmptyText()`가 책 전체 검색 영역(`[data-librememo-book-search-part]`, `#reader-tree`)의 비링크/비목차 빈 결과 요소만 찾아 원본 텍스트 노드는 `[data-librememo-book-search-empty-raw]`에 숨겨 보존하고 표시 문구는 `[data-librememo-ui][data-librememo-book-search-empty-label]`로 출력합니다.
+  - 실제 목차 항목(`<a>`, `<summary>`, `<button>`)은 건드리지 않으며, 본문 주석용 `textIndex` 글자 오프셋을 1자도 이동시키지 않고, HTML 내보내기(`clearReaderArtifacts`) 시 추가 속성과 래퍼를 모두 정리해 원본 DOM을 손실 없이 복원합니다.
+- **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.109`, Tailwind CSS v4.3.3), `npm run check`(275개 JS/JSON), 단위 검사 **1,096개 전체 통과**(`tests/reader-sidebar.test.mjs`의 한/영 문구 보정, 목차 링크 비간섭, `textIndex` 오프셋 불변, HTML 내보내기 복원, 후속 정상 결과 복귀 검증 포함), `git diff --check`를 통과했습니다.

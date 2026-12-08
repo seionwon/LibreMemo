@@ -16,6 +16,7 @@
       const group=document.createElement('details'),heading=document.createElement('summary');heading.textContent=volume.label;group.append(heading);
       for(const section of sections){const a=document.createElement('a'),quote=document.createElement('small');a.href='#'+encodeURIComponent(section.key);a.textContent=section.title;quote.textContent=section.search;a.append(quote);group.append(a);count++;}tree.append(group);
     }
+    if(query&&!count){const empty=document.createElement('p');empty.className='empty';empty.textContent='일치하는 도움말이 없습니다.';tree.append(empty);}
     status.textContent=query?count+'개 장 검색됨':'';clear.hidden=!query;
   }
   let searchTimer;input.addEventListener('input',()=>{window.nativeQueries.push(input.value);clearTimeout(searchTimer);searchTimer=setTimeout(list,80);});

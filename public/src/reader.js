@@ -17,7 +17,7 @@ import { DEFAULT_READING_LAYOUT, ReadingPager, normalizeReadingLayout, pageNumbe
 import { normalizeSettings, presetFit, SETTING_LABELS } from './viewer-presets.js';
 import { closeReadingLayoutPanel, closeEbookNote, openEbookNote, ebookNoteTarget, syncAutoScrollBar, toggleReadingLayoutPanel } from './reading-layout-panel.js';
 import { zoomableFigureAt, openImageLightbox, closeImageLightbox } from './image-lightbox.js';
-import { LAYER_ID, LOCAL_CSP, BOOK_FORMATS, formatBookVolumeSummary, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, serializeCleanHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
+import { LAYER_ID, LOCAL_CSP, BOOK_FORMATS, formatBookVolumeSummary, normalizeBookSearchEmptyMessage, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, serializeCleanHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const TOC_WIDTH_KEY = 'librememo-doc-toc-width-v1', TOC_EXPANDED_WIDTH_KEY = 'librememo-doc-toc-expanded-width-v1', TOC_MIN = 8, TOC_STRIP_SNAP = 48, TOC_MAX = 640, TOC_DEFAULT = 260;
@@ -1582,6 +1582,7 @@ export class Reader {
   }
   onRuntimePatch() {
     this.applyBookVolumeSummaries();
+    this.normalizeDocumentBookSearchEmptyText();
     this.syncSourceThemeControls();
     const controls=this.findSourceFontControls();if(!controls)return;
     if(this.pendingSourceFontBefore!=null){
@@ -2148,11 +2149,74 @@ export class Reader {
         const section=this.documentBookSearchSection(target);if(!section)return;
         event.preventDefault();void this.jumpDocumentBookSearch(section,input.value.trim());
       },true);
-      const observer=new this.doc.defaultView.MutationObserver(()=>this.syncDocumentBookSearchResults());
-      observer.observe(tree,{subtree:true,childList:true,characterData:true});this.documentBookSearchObserver=observer;
     }
-    host.addEventListener('input',event=>{if(event.target===input)this.syncDocumentBookSearchResults();});
-    host.addEventListener('click',()=>this.syncDocumentBookSearchResults());
+    const observed=[...(this.documentBookSearchTree?[this.documentBookSearchTree]:[]),...parts.filter(part=>part.localName!=='input')];
+    if(observed.length&&this.doc.defaultView?.MutationObserver){
+      const observer=new this.doc.defaultView.MutationObserver(()=>{this.syncDocumentBookSearchResults();this.normalizeDocumentBookSearchEmptyText();});
+      for(const target of observed)observer.observe(target,{subtree:true,childList:true,characterData:true});
+      this.documentBookSearchObserver=observer;
+    }
+    host.addEventListener('input',event=>{if(event.target===input){this.syncDocumentBookSearchResults();this.normalizeDocumentBookSearchEmptyText();}});
+    host.addEventListener('click',()=>{this.syncDocumentBookSearchResults();this.normalizeDocumentBookSearchEmptyText();});
+    this.normalizeDocumentBookSearchEmptyText();
+  }
+  normalizeDocumentBookSearchEmptyText() {
+    if(!this.doc||this.disposed)return;
+    const roots=[];
+    if(this.documentBookSearchHost?.isConnected){
+      for(const part of this.documentBookSearchHost.querySelectorAll('[data-librememo-book-search-part]')){
+        if(part.localName!=='input')roots.push(part);
+      }
+    }
+    if(this.documentBookSearchTree?.isConnected&&!roots.includes(this.documentBookSearchTree))roots.push(this.documentBookSearchTree);
+    if(!roots.length)return;
+    const skip='a,button,summary,input,textarea,select,script,style,noscript,template,[data-librememo-ui],[data-librememo-book-search-slot],[data-librememo-book-search-empty-raw]';
+    const makePair=(nodes,replacement)=>{
+      const raw=this.doc.createElement('span');
+      raw.setAttribute('data-librememo-book-search-empty-raw','');raw.hidden=true;raw.setAttribute('aria-hidden','true');
+      raw.append(...nodes);
+      const label=this.doc.createElement('span');
+      label.setAttribute('data-librememo-ui','');label.setAttribute('data-librememo-book-search-empty-label','');
+      label.textContent=replacement;
+      return [raw,label];
+    };
+    const visit=el=>{
+      if(!el||el.nodeType!==1||el.matches?.(skip))return;
+      const children=[...el.children];
+      const existingRaw=children.find(node=>node.hasAttribute?.('data-librememo-book-search-empty-raw'));
+      const existingLabel=children.find(node=>node.hasAttribute?.('data-librememo-book-search-empty-label'));
+      if(existingRaw&&existingLabel){
+        const replacement=normalizeBookSearchEmptyMessage(existingRaw.textContent);
+        if(!replacement){
+          existingLabel.remove();existingRaw.replaceWith(...existingRaw.childNodes);
+          el.removeAttribute('data-librememo-book-search-empty');
+        }else{
+          if(existingLabel.textContent!==replacement)existingLabel.textContent=replacement;
+          if(!el.hasAttribute('data-librememo-book-search-empty'))el.setAttribute('data-librememo-book-search-empty','');
+        }
+        for(const child of children)if(child!==existingRaw&&child!==existingLabel)visit(child);
+        return;
+      }
+      if(el.hasAttribute('data-librememo-book-search-empty'))el.removeAttribute('data-librememo-book-search-empty');
+      if(children.length){
+        for(const child of children)visit(child);
+        for(const node of [...el.childNodes]){
+          if(node.nodeType!==3)continue;
+          const replacement=normalizeBookSearchEmptyMessage(node.nodeValue);
+          if(!replacement)continue;
+          const [raw,label]=makePair([node.cloneNode(false)],replacement);
+          el.setAttribute('data-librememo-book-search-empty','');
+          node.replaceWith(raw,label);
+        }
+        return;
+      }
+      const replacement=normalizeBookSearchEmptyMessage(el.textContent);
+      if(!replacement)return;
+      const [raw,label]=makePair([...el.childNodes],replacement);
+      el.setAttribute('data-librememo-book-search-empty','');
+      el.replaceChildren(raw,label);
+    };
+    for(const root of roots)visit(root);
   }
   documentBookSearchSection(node) {
     let key=node.dataset.section||node.dataset.key||'',href=node.getAttribute('href')||'';
@@ -2180,6 +2244,7 @@ export class Reader {
       for(const group of this.documentBookSearchGroups.keys())if(!group.isConnected)this.documentBookSearchGroups.delete(group);
       for(const group of tree.querySelectorAll('details'))if(!this.documentBookSearchGroups.has(group)){const wasOpen=group.hasAttribute('open');this.documentBookSearchGroups.set(group,wasOpen);group.setAttribute('data-librememo-book-search-open',String(wasOpen));group.setAttribute('open','');}
     }else this.applyBookVolumeSummaries();
+    this.normalizeDocumentBookSearchEmptyText();
     for(const button of results.querySelectorAll('[data-book-search-step]'))button.disabled=!this.bookSearchHit||this.bookSearchHit.count<2||this.bookSearchHit.section!==currentSection(this.doc);
   }
   clearDocumentBookSearchHighlight() {

@@ -49,6 +49,17 @@ export function formatBookVolumeSummary(volume) {
   if (chapters > 0) return t('총 {chapters}장 {sections}절', {chapters: format(chapters), sections: format(total)});
   return t('총 {chapters}장', {chapters: format(total)});
 }
+const STALE_HELP_EMPTY_RE = /^(?:(?:일치하는|검색된)\s*도움말(?:이|\s*항목이)?\s*없습니다\.?|no\s+matching\s+help(?:\s+topics?)?(?:\s+found)?\.?)$/i;
+const STALE_HELP_EMPTY_PREFIX_RE = /^(?:(?:일치하는|검색된)\s*도움말(?:이|\s*항목이)?\s*없습니다\.?|no\s+matching\s+help(?:\s+topics?)?(?:\s+found)?\.?)(\s+[\s\S]+)$/i;
+/** Replace legacy Help-manual empty-search wording in standalone book exports with neutral search wording. */
+export function normalizeBookSearchEmptyMessage(text) {
+  const trimmed = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!trimmed) return '';
+  if (STALE_HELP_EMPTY_RE.test(trimmed)) return t('검색 결과가 없습니다.');
+  const prefixed = STALE_HELP_EMPTY_PREFIX_RE.exec(trimmed);
+  if (prefixed) return t('검색 결과가 없습니다.') + prefixed[1];
+  return '';
+}
 export function inspectBookDocument(doc) {
   const data = doc.getElementById('book-manifest');
   let manifest;
@@ -178,6 +189,9 @@ function clearReaderArtifacts(root) {
   for(const label of root.querySelectorAll?.('[data-librememo-toc-count-label]')||[])label.remove();
   for(const raw of root.querySelectorAll?.('[data-librememo-toc-count-raw]')||[])raw.replaceWith(...raw.childNodes);
   for(const count of root.querySelectorAll?.('[data-librememo-toc-count]')||[])count.removeAttribute('data-librememo-toc-count');
+  for(const label of root.querySelectorAll?.('[data-librememo-book-search-empty-label]')||[])label.remove();
+  for(const raw of root.querySelectorAll?.('[data-librememo-book-search-empty-raw]')||[])raw.replaceWith(...raw.childNodes);
+  for(const empty of root.querySelectorAll?.('[data-librememo-book-search-empty]')||[])empty.removeAttribute('data-librememo-book-search-empty');
   for(const group of root.querySelectorAll?.('[data-librememo-book-search-open]')||[]){group.toggleAttribute('open',group.getAttribute('data-librememo-book-search-open')==='true');group.removeAttribute('data-librememo-book-search-open');}
   for(const title of root.querySelectorAll?.('[data-librememo-redundant-toc-title]')||[])title.removeAttribute('data-librememo-redundant-toc-title');
   for(const warning of root.querySelectorAll?.('[data-librememo-security-warning]')||[])warning.removeAttribute('data-librememo-security-warning');

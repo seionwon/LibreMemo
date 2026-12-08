@@ -11,7 +11,7 @@ import {namedHighlightColors} from '../public/src/highlight-color-names.js';
 import {isVideoNote} from '../public/src/youtube-notes.js';
 import {ANNOTATION_LABELS} from '../public/src/model.js';
 import {documentFor,installDOM} from './dom.mjs';
-import {textIndex,serializeHTML,parseHTML,formatBookVolumeSummary} from '../public/src/document.js';
+import {textIndex,serializeHTML,parseHTML,formatBookVolumeSummary,normalizeBookSearchEmptyMessage} from '../public/src/document.js';
 import {t,locale,useLanguage,loadLanguage,language} from '../public/src/i18n.js';
 
 const source=await readFile(new URL('../public/src/app.js',import.meta.url),'utf8');
@@ -1130,4 +1130,70 @@ test('book volume summaries enhance top-level TOC badges without shifting textIn
   const exportedBadges=[...exported.querySelectorAll('#reader-tree > details.toc-volume > summary > small')];
   assert.deepEqual(exportedBadges.map(el=>el.textContent),['24','12']);
   assert.equal(exported.querySelector('[data-librememo-toc-count],[data-librememo-toc-count-raw],[data-librememo-toc-count-label]'),null);
+});
+
+test('whole-book search replaces legacy help empty-result text without shifting textIndex offsets or altering exported HTML',async()=>{
+  assert.equal(normalizeBookSearchEmptyMessage('일치하는 도움말이 없습니다.'),'검색 결과가 없습니다.');
+  assert.equal(normalizeBookSearchEmptyMessage('일치하는 도움말이 없습니다'),'검색 결과가 없습니다.');
+  assert.equal(normalizeBookSearchEmptyMessage('일치하는 도움말 항목이 없습니다.'),'검색 결과가 없습니다.');
+  assert.equal(normalizeBookSearchEmptyMessage('검색된 도움말이 없습니다.'),'검색 결과가 없습니다.');
+  assert.equal(normalizeBookSearchEmptyMessage('일치하는 도움말이 없습니다. 다른 검색어를 입력하세요.'),'검색 결과가 없습니다. 다른 검색어를 입력하세요.');
+  assert.equal(normalizeBookSearchEmptyMessage('0개 장 검색됨'),'');
+  assert.equal(normalizeBookSearchEmptyMessage('도움말 안내'),'');
+  const prevLang=language();
+  try{
+    await loadLanguage('en');
+    assert.equal(normalizeBookSearchEmptyMessage('일치하는 도움말이 없습니다.'),'No results.');
+    assert.equal(normalizeBookSearchEmptyMessage('No matching help topics.'),'No results.');
+  }finally{useLanguage(prevLang);}
+
+  installDOM();const a=sidebar();
+  const manifest={format:'book-html-v1',volumes:[{label:'1권',sections:[{key:'v0:s1',title:'일치하는 도움말이 없습니다.'}]}]};
+  const html=`<html><head></head><body><nav id="reader-nav"><h2>목차</h2><input id="reader-search" placeholder="책 전체 검색"><div id="reader-search-status"></div><div id="reader-tree"><details><summary>일치하는 도움말이 없습니다.</summary><a href="#v0%3As1">일치하는 도움말이 없습니다.</a></details></div></nav><main><article id="reader-content" data-section="v0:s1"><p>본문 문장입니다.</p></article></main><script id="book-manifest" type="application/json">${JSON.stringify(manifest)}</script><script id="book-volume-0" type="application/octet-stream">data</script><script>window.inflateBook=true;</script></body></html>`;
+  const doc=documentFor(html);
+  Object.setPrototypeOf(a.r,Reader.prototype);
+  a.r.doc=doc;a.r.tocResize={sidebar:doc.getElementById('reader-nav')};
+  a.r.metadata={annotations:[],bookmarks:[],view:{}};
+  a.r.callbacks={onChange(){a.calls.saved++;},onSidebarView:(mode,panel,documentReader)=>a.context.renderSidebar(mode,{panel,embedded:true,documentReader})};
+  a.r.setupDocumentSidebar();
+  a.r.showDocumentSidebarView('search');
+
+  const input=doc.getElementById('reader-search');
+  const status=doc.getElementById('reader-search-status');
+  const tree=doc.getElementById('reader-tree');
+  // Actual TOC summary/link entries are never rewritten even if their title matches.
+  assert.equal(tree.querySelector('summary').textContent,'일치하는 도움말이 없습니다.');
+  assert.equal(tree.querySelector('a').textContent,'일치하는 도움말이 없습니다.');
+
+  // Simulate a standalone book rendering legacy "일치하는 도움말이 없습니다." on 0 hits.
+  input.value='없는단어';
+  status.textContent='일치하는 도움말이 없습니다.';
+  tree.innerHTML='<p class="empty">일치하는 도움말이 없습니다.</p>';
+  const beforeEmptyIndex=textIndex(doc);
+  a.r.syncDocumentBookSearchResults();
+  a.r.onRuntimePatch();
+
+  const emptyParagraph=tree.querySelector('p.empty');
+  assert.equal(emptyParagraph.hasAttribute('data-librememo-book-search-empty'),true);
+  assert.equal(emptyParagraph.querySelector('[data-librememo-book-search-empty-label]')?.textContent,'검색 결과가 없습니다.');
+  assert.equal(emptyParagraph.querySelector('[data-librememo-book-search-empty-raw]')?.textContent,'일치하는 도움말이 없습니다.');
+  assert.equal(emptyParagraph.querySelector('[data-librememo-book-search-empty-raw]')?.hidden,true);
+  assert.equal(status.querySelector('[data-librememo-book-search-empty-label]')?.textContent,'검색 결과가 없습니다.');
+  assert.equal(status.querySelector('[data-librememo-book-search-empty-raw]')?.hidden,true);
+
+  // textIndex offsets remain 100% invariant.
+  assert.equal(textIndex(doc).text,beforeEmptyIndex.text);
+  assert.deepEqual(textIndex(doc).nodes.map(n=>[n.start,n.end]),beforeEmptyIndex.nodes.map(n=>[n.start,n.end]));
+
+  // HTML export removes LibreMemo empty-label wrappers and restores original nodes cleanly.
+  const exported=documentFor(serializeHTML(doc,a.r.metadata));
+  assert.equal(exported.querySelector('[data-librememo-book-search-empty],[data-librememo-book-search-empty-raw],[data-librememo-book-search-empty-label]'),null);
+  assert.equal(exported.querySelector('#reader-tree p.empty')?.textContent,'일치하는 도움말이 없습니다.');
+  assert.equal(exported.querySelector('#reader-search-status')?.textContent,'일치하는 도움말이 없습니다.');
+
+  // Subsequent normal status text clears stale attribute cleanly.
+  status.textContent='3개 장 검색됨';
+  a.r.onRuntimePatch();
+  assert.equal(status.hasAttribute('data-librememo-book-search-empty'),false);
+  assert.equal(status.textContent,'3개 장 검색됨');
 });
