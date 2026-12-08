@@ -7286,7 +7286,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261209-001 |
 | 변경 종류 | 책 전체 검색 빈 결과 문구 보정(`public/src/document.js`, `public/src/reader.js`, `public/design.tailwind.css`, `public/styles.css`) · 버전(`package.json`, `public/src/version.js`) · 단위·Chrome 통합 테스트(`tests/reader-sidebar.test.mjs`, `tests/fixtures/book-search.html`, `tests/browser.integration.mjs`) |
-| 상태 | 로컬 빌드·검사·단위 테스트 통과 · GitHub Pages 게시 및 공개 Chrome 검증 진행 중 |
+| 상태 | 1.9.109 GitHub Pages 게시 완료 · 공개 Chrome 검사 95개 전체 통과 |
 
 - **원인:** 독립 HTML 책(`book-html-v1` / `memosuite-book-html-v1`)의 내장 검색 스크립트가 과거 도움말 문서 템플릿에서 유래한 `"일치하는 도움말이 없습니다."` 문구를 검색 결과 0건일 때 `#reader-tree`나 검색 상태 영역에 출력하고 있었습니다. LibreMemo 자체 UI에는 `"도움말"` 문구가 없지만, 기존에 저장된 책 HTML 파일을 열면 그대로 노출되는 문제가 있었습니다.
 - **수정 내용:**
@@ -7294,3 +7294,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `public/src/reader.js`의 `normalizeDocumentBookSearchEmptyText()`가 책 전체 검색 영역(`[data-librememo-book-search-part]`, `#reader-tree`)의 비링크/비목차 빈 결과 요소만 찾아 원본 텍스트 노드는 `[data-librememo-book-search-empty-raw]`에 숨겨 보존하고 표시 문구는 `[data-librememo-ui][data-librememo-book-search-empty-label]`로 출력합니다.
   - 실제 목차 항목(`<a>`, `<summary>`, `<button>`)은 건드리지 않으며, 본문 주석용 `textIndex` 글자 오프셋을 1자도 이동시키지 않고, HTML 내보내기(`clearReaderArtifacts`) 시 추가 속성과 래퍼를 모두 정리해 원본 DOM을 손실 없이 복원합니다.
 - **로컬 검증:** `unset NODE_TEST_CONTEXT && npm run build`(`1.9.109`, Tailwind CSS v4.3.3), `npm run check`(275개 JS/JSON), 단위 검사 **1,096개 전체 통과**(`tests/reader-sidebar.test.mjs`의 한/영 문구 보정, 목차 링크 비간섭, `textIndex` 오프셋 불변, HTML 내보내기 복원, 후속 정상 결과 복귀 검증 포함), `git diff --check`를 통과했습니다.
+- **최종 게시·온라인 확인 (2026-12-09 08:49:13 +09:00):** 커밋 `d05dc13098ee3f2b58f03581e2d7ac846826340e`의 [Actions 48187701663](https://github.com/seionwon/LibreMemo/actions/runs/48187701663)에서 `build`(1분 49초, 단위 1,096개)·`deploy`(10초)·`verify`(13분 33초)가 모두 성공해 [LibreMemo 1.9.109](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. 공개 Chrome 검사 **95개 전체 통과·실패 0개·생략 0개**(`browser.integration.mjs`의 책 전체 검색 0건 시 `일치하는 도움말이 없습니다.` 숨김·`검색 결과가 없습니다.` 표시 및 HTML 내보내기 정리 포함, 공개 화면 캡처 `book-search-results-1280.png` 확인)를 확인했습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js` `APP_VERSION = "1.9.109"`, `src/document.js`, `src/reader.js`) HTTP 200·`dist/` 바이트 일치 및 서비스 워커(`sw.js`, `VERSION = "1.9.109"`, `CACHE = 'librememo-089284a7'`) 정상 제공을 확인했습니다.
