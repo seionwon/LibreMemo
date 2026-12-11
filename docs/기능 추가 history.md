@@ -7344,7 +7344,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261211-002 |
 | 변경 종류 | 검사 실행기(`scripts/test-browser.mjs`, `package.json`의 `test:browser`), 검사 도구(`tests/chrome.mjs`), 생성 파일 준비(`scripts/assets.mjs`), Chrome 검사 파일(`tests/browser.integration.mjs`, `tests/browser-app-1.integration.mjs`부터 `tests/browser-app-4.integration.mjs`까지, `tests/browser-format-parity.integration.mjs`, `tests/browser-harness.integration.mjs`, 클립보드를 쓰는 검사 파일 셋), 단위 검사(`tests/chrome-guard.test.mjs`, `tests/chrome-pointer.test.mjs`), 공개 검증의 파일 목록(`.github/workflows/deploy-pages.yml`), 안내(`README.md`, `README.en.md`), `.gitignore` |
-| 상태 | 검사 도구만 바꿨고 앱은 1.9.110 그대로입니다. 이 Mac의 Chrome 검사 136개가 네 번 연달아 모두 통과했습니다(2분 45초에서 2분 53초 사이). GitHub의 공개 검증 결과는 끝난 뒤 이 항목의 끝에 적습니다. |
+| 상태 | 검사 도구만 바꿨고 앱은 1.9.110 그대로입니다. 이 Mac의 Chrome 검사 136개가 네 번 연달아 모두 통과했고(2분 45초에서 2분 53초 사이), GitHub의 공개 Chrome 검사 95개도 모두 통과했습니다. |
 
 - **요청:** 사용자가 2026-12-11에 「LibreMemo의 크롬 검사에 왜 25분이나 걸리는 것이지?」라고 묻고, 이어서 「시간을 줄일 수는 없는 거야?」라고 물었습니다.
 - **오래 걸리던 까닭(바꾸기 전에 잰 값):** `npm run test:browser`는 검사 133개를 한 번에 하나씩 돌렸습니다. 검사마다 Chrome을 새 프로필로 띄우고 앱을 처음부터 엽니다. 같은 날 1.9.110을 검사한 전체 실행은 21분 30초였습니다(hist-20261211-001).
@@ -7393,3 +7393,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - `tests/browser-harness.integration.mjs`는 `npm run test:browser`에서만 돕니다. 공개 검증의 목록에는 넣지 않았습니다.
   - 화면이 꺼질 때의 동작은 이 Mac의 Chrome 158에서만 쟀습니다. 검사가 화면을 끌 수는 없어서 자동 검사로는 만들지 못했고, 그 옵션이 빠지지 않게 지키는 단위 검사만 두었습니다.
   - 앱의 코드는 바꾸지 않았습니다. 그래서 버전은 1.9.110 그대로입니다.
+- **게시·공개 검증 확인 (2026-12-11 21:31:54 +09:00):** 커밋 `b14f265657f8f53cdef8ec453eab90570a76399f`의 [Actions 48781030776](https://github.com/seionwon/LibreMemo/actions/runs/48781030776)에서 `build`(2분 52초), `deploy`(9초), `verify`(9분 41초)가 모두 성공했습니다. `build`의 단위 검사는 1,122개 가운데 1,121개가 통과했고 실패는 없습니다. 건너뛴 한 개는 macOS에서만 도는 조건 검사입니다. 공개 Chrome 검사는 **95개가 모두 통과했고 실패와 생략은 0개**입니다. 검사에 든 시간은 554초로, 1.9.110을 게시할 때의 707초보다 153초 줄었습니다(`verify` 전체로는 12분 23초에서 9분 41초가 됐습니다). 가장 긴 파일을 네 파일로 나눈 덕입니다. 공개 검증은 전부터 파일을 셋씩 동시에 돌렸고 형식 검사도 Chrome 하나로 돌리므로, 이 Mac에서만큼 줄지는 않습니다. 게시된 `index.html`, `styles.css`, `sw.js`, `src/version.js`, `src/read-aloud.js`, `src/help-content.js`, `src/help-content.en.js`는 모두 HTTP 200이고, 1.9.110을 게시했을 때 받아 둔 파일과 바이트까지 같습니다. `src/version.js`의 버전은 `1.9.110`, `sw.js`의 캐시 이름은 `librememo-e88da6d8`로 그대로입니다.
