@@ -10,7 +10,7 @@ import { root, prepareAssets } from '../scripts/assets.mjs';
 import { createServer } from '../scripts/server.mjs';
 import { launchChrome } from './chrome.mjs';
 import { FORMAT_VERSION } from '../public/src/model.js';
-test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>{
+test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:180000},async t=>{
   await prepareAssets();await mkdir(join(root,'test-results'),{recursive:true});const folder=await mkdtemp(join(tmpdir(),'librememo-web-test-'));await cp(join(root,'public'),folder,{recursive:true});await cp(join(root,'tests/fixtures'),join(folder,'fixtures'),{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -173,5 +173,159 @@ test('real Chrome: MemoSuite TTS toolbar in LibreMemo',{timeout:90000},async t=>
       assert.equal(scrolledBeforeOffscreen,true,'scrolls upon reaching the bottommost visible line rather than after reading it');
       await page.click('.mstts-player [aria-label="플레이어 닫기"]');
     });
+    // 2026-12-11: 「읽는 부분이 화면과 맞지 않는 현상」, 「두세 번 눌러야 pause가 되는 때도 있음」.
+    await t.test('a network voice, a highlight, folded sections and a long document under a running read',async()=>{try{
+      // Chrome's "Google …" network voices as measured (Chrome 158, the engine's own audio watched):
+      // audio is fetched before it plays; a cancel() during the fetch reaches the page but not the
+      // engine, which plays the sentence anyway; a speak() of anything makes the engine drop it.
+      // An utterance at volume 0 is the player's flush: nobody hears it.
+      await page.evaluate(`window.__utterances=[];window.__net=(()=>{
+        const state={fetching:null,playing:null,queue:[]},heard=[],flushes=[],audible=u=>u.volume!==0&&!!String(u.text).trim(),engine=new EventTarget();
+        engine.getVoices=()=>[{voiceURI:'ko-test',name:'Google 한국어',lang:'ko-KR',localService:false},{voiceURI:'en-test',name:'Google US English',lang:'en-US',localService:false}];
+        Object.defineProperties(engine,{speaking:{get:()=>!!(state.fetching?.page||state.playing?.page)},pending:{get:()=>state.queue.length>0}});
+        engine.speak=u=>{(audible(u)?window.__utterances:flushes).push(u);if(state.fetching?.page||state.playing?.page){state.queue.push(u);return;}state.playing=null;state.fetching={u,page:true};};
+        engine.cancel=()=>{for(const u of state.queue.splice(0))u.onerror?.({error:'canceled'});if(state.playing?.page){const {u}=state.playing;state.playing=null;u.onerror?.({error:'interrupted'});}const f=state.fetching;if(f?.page){f.page=false;f.u.onerror?.({error:'interrupted'});}};
+        Object.defineProperty(window,'speechSynthesis',{configurable:true,value:engine});
+        return {heard,flushes,
+          fetched(){const f=state.fetching;if(!f)return null;state.fetching=null;state.playing=f;if(audible(f.u))heard.push(f.u.text);if(f.page)f.u.onstart?.({});return audible(f.u)?f.u.text:'';},
+          finish(){const q=state.playing;if(!q)return;state.playing=null;if(q.page)q.u.onend?.({});if(!state.fetching&&state.queue.length)state.fetching={u:state.queue.shift(),page:true};},
+          sounding:()=>state.playing&&audible(state.playing.u)?state.playing.u.text:null,
+          fetching:()=>state.fetching&&audible(state.fetching.u)?state.fetching.u.text:null};
+      })();`);
+      const frame='document.querySelector(".document-host:not([hidden]) iframe")',doc=frame+'.contentDocument';
+      const net=name=>page.evaluate(`window.__net.${name}()`);
+      const fetching=text=>page.waitFor(`window.__net.fetching()===${JSON.stringify(text)}`);
+      // One sentence is read to its end; the next is then being fetched.
+      const read=async(text,next)=>{assert.equal(await net('fetched'),text);await net('finish');if(next)await fetching(next);};
+      const painted=()=>page.evaluate(`(()=>{const h=${frame}.contentWindow.CSS.highlights.get('mstts');return h?[...h].map(r=>r.toString()).join('').replace(/\\s+/g,' ').trim():null;})()`);
+      const open=async(html,name,title)=>{
+        await page.evaluate(`(()=>{const t=new DataTransfer();t.items.add(new File([${JSON.stringify(html)}],${JSON.stringify(name)},{type:'text/html'}));const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+        await page.waitFor(`${frame}?.contentDocument?.title===${JSON.stringify(title)}&&${frame}?.style.visibility==="visible"`);
+        await page.click('.document-host:not([hidden]) > [data-librememo-reading-controls] [data-action=speak]');
+        await page.waitFor('!!document.querySelector(".mstts-player")');
+      };
+      const style='<style>html,body{margin:0;font:16px/24px system-ui}main{padding:12px 24px 800px}p{margin:0 0 4px}</style>';
+      await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+      await open(`<!doctype html><html lang="ko"><head><title>TTS 낭독 흐름 검증</title>${style}</head><body><main data-tts-root><p id="lead">첫 번째 문장입니다. 두 번째 문장입니다. 세 번째 문장입니다. 네 번째 문장입니다.</p><details id="closed"><summary>접힌 풀이의 제목입니다.</summary><p>접혀서 보이지 않는 풀이입니다.</p><details open><summary>안쪽 제목입니다.</summary><p>안쪽 풀이입니다.</p></details></details><details id="opened" open><summary>펼친 풀이의 제목입니다.</summary><p>펼쳐서 보이는 풀이입니다.</p></details><details id="kept"><summary>끝까지 접어 둔 풀이의 제목입니다.</summary><p>끝까지 접어 둔 풀이입니다.</p></details><p>마지막 문단입니다.</p></main></body></html>`,'tts-flow.html','TTS 낭독 흐름 검증');
+      await page.click('.mstts-player [aria-label="소리내어 읽기"]');
+      await fetching('첫 번째 문장입니다.');
+      // ⏸ between two sentences: the next one's audio is on its way, and must not sound.
+      await read('첫 번째 문장입니다.','두 번째 문장입니다.');
+      await page.click('.mstts-player [aria-label="일시정지"]');
+      await net('fetched');
+      assert.equal(await net('sounding'),null,'a pause between two sentences must not let the next sentence sound');
+      await net('finish');
+      assert.deepEqual(await page.evaluate('window.__net.heard'),['첫 번째 문장입니다.']);
+      assert.equal(await page.evaluate('window.__net.flushes.length'),1);
+      await page.click('.mstts-player [aria-label="소리내어 읽기"]');
+      assert.equal(await net('fetched'),'두 번째 문장입니다.','play reads the paused sentence from its start');
+      assert.equal(await net('sounding'),'두 번째 문장입니다.');
+      assert.equal(await painted(),'두 번째 문장입니다.');
+      // A highlight made with the real button while the voice reads: the paragraph's text node is cut in three.
+      await page.evaluate(`(()=>{const d=${doc},node=d.querySelector('#lead').firstChild,at=node.data.indexOf('세 번째'),r=d.createRange();r.setStart(node,at);r.setEnd(node,at+4);const s=d.getSelection();s.removeAllRanges();s.addRange(r);d.dispatchEvent(new Event('selectionchange'));})()`);
+      await page.click('#toolbar [data-action=highlight]');
+      await page.waitFor(`!!${doc}.querySelector('#lead [data-librememo-mark]')`);
+      assert.equal(await net('sounding'),'두 번째 문장입니다.','highlighting must not stop the voice');
+      await net('finish');await fetching('세 번째 문장입니다.');
+      assert.equal(await painted(),'세 번째 문장입니다.','the sentence that runs through the new highlight is marked whole');
+      await read('세 번째 문장입니다.','네 번째 문장입니다.');
+      assert.equal(await painted(),'네 번째 문장입니다.','the sentence after the highlight is marked too');
+      await read('네 번째 문장입니다.','접힌 풀이의 제목입니다.');
+      // The folded section is opened under its own title while the voice reads that title: the
+      // text that was folded is read next, not stepped over.
+      assert.equal(await net('fetched'),'접힌 풀이의 제목입니다.');
+      const total=()=>page.evaluate(`Number(document.querySelector('.mstts-player').textContent.match(/\\d+\\/(\\d+)/)?.[1])`),before=await total();
+      await page.evaluate(`${doc}.querySelector('#closed > summary').click()`);
+      await page.waitFor(`${doc}.querySelector('#closed').open&&Number(document.querySelector('.mstts-player').textContent.match(/\\d+\\/(\\d+)/)?.[1])===${before+3}`);
+      assert.equal(await painted(),'접힌 풀이의 제목입니다.','the title being read stays marked');
+      await net('finish');await fetching('접혀서 보이지 않는 풀이입니다.');
+      await read('접혀서 보이지 않는 풀이입니다.','안쪽 제목입니다.');
+      await read('안쪽 제목입니다.','안쪽 풀이입니다.');
+      await read('안쪽 풀이입니다.','펼친 풀이의 제목입니다.');
+      await read('펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.');
+      assert.equal(await net('fetched'),'펼쳐서 보이는 풀이입니다.');
+      assert.equal(await painted(),'펼쳐서 보이는 풀이입니다.');
+      // The section being read is folded: its highlight goes, and the read moves on to what is on screen.
+      await page.evaluate(`${doc}.querySelector('#opened > summary').click()`);
+      await page.waitFor(`!${doc}.querySelector('#opened').open&&!${frame}.contentWindow.CSS.highlights.get('mstts')`);
+      // A section that stays folded is not read; its own title is.
+      await net('finish');await fetching('끝까지 접어 둔 풀이의 제목입니다.');
+      await read('끝까지 접어 둔 풀이의 제목입니다.','마지막 문단입니다.');
+      assert.equal(await net('fetched'),'마지막 문단입니다.');assert.equal(await painted(),'마지막 문단입니다.');
+      assert.deepEqual(await page.evaluate('window.__net.heard'),['첫 번째 문장입니다.','두 번째 문장입니다.','세 번째 문장입니다.','네 번째 문장입니다.','접힌 풀이의 제목입니다.','접혀서 보이지 않는 풀이입니다.','안쪽 제목입니다.','안쪽 풀이입니다.','펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.','끝까지 접어 둔 풀이의 제목입니다.','마지막 문단입니다.']);
+      await page.click('.mstts-player [aria-label="플레이어 닫기"]');
+      // The sentence list used to stop at 4,000: further down, ▶ read the first sentence of the document.
+      const rows=5000,at=4500;
+      await page.evaluate('window.__net.heard.length=0');
+      await open(`<!doctype html><html lang="ko"><head><title>TTS 긴 문서 검증</title>${style}</head><body><main data-tts-root>${Array.from({length:rows},(_,i)=>`<p id="row-${i}">긴 문서 문장 ${i}입니다.</p>`).join('')}</main></body></html>`,'tts-long.html','TTS 긴 문서 검증');
+      await page.evaluate(`(()=>{
+        const v=document.querySelector('.document-host:not([hidden]) .reader-viewport'),f=v.querySelector('iframe'),d=f.contentDocument;
+        const b=f.getBoundingClientRect(),scale=b.width/f.offsetWidth,targetY=d.getElementById('row-${at}').getBoundingClientRect().top;
+        const delta=b.top+targetY*scale-(v.getBoundingClientRect().top+4);
+        if(v.classList.contains('reader-native-scroll'))d.defaultView.scrollBy(0,delta/scale);else v.scrollTop+=delta;
+      })()`);
+      await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      const began=Date.now();
+      await page.click('.mstts-player [aria-label="소리내어 읽기"]');
+      await page.waitFor('window.__net.fetching()!==null');
+      assert.equal(await net('fetching'),`긴 문서 문장 ${at}입니다.`,'play far down a long document reads the sentence on screen');
+      assert.match(await page.evaluate('document.querySelector(".mstts-player").textContent'),new RegExp(`${at+1}/${rows}(?!\\d)`));
+      assert.ok(Date.now()-began<3000,'starting far down a long document must not take seconds: '+(Date.now()-began)+'ms');
+      await read(`긴 문서 문장 ${at}입니다.`,`긴 문서 문장 ${at+1}입니다.`);
+      assert.equal(await painted(),`긴 문서 문장 ${at+1}입니다.`);
+      await page.click('.mstts-player [aria-label="플레이어 닫기"]');
+      // A long formula comes to more words than one utterance takes: they are said in parts. The
+      // parts belong to the sentence being read — a section opened further down while one sounds
+      // makes the list again and must not cost the parts still to be said (the read used to go on
+      // with the next sentence), and the counter stays on the sentence.
+      await page.evaluate('window.__net.heard.length=0');
+      const hidden='position:absolute;clip:rect(1px,1px,1px,1px);overflow:hidden;height:1px;width:1px',terms=300;
+      await open(`<!doctype html><html lang="ko"><head><title>TTS 긴 수식 검증</title>${style}</head><body><main data-tts-root><p>첫 문단입니다.</p><p>합은 <span class="katex"><span class="katex-mathml" style="${hidden}"><math><semantics><mrow></mrow><annotation encoding="application/x-tex">${Array.from({length:terms},(_,i)=>`x_{${i+1}}`).join(' + ')}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">(수식)</span></span> 입니다.</p><p>가 문단입니다.</p><details id="late"><summary>풀이의 제목입니다.</summary><p>풀이입니다.</p></details></main></body></html>`,'tts-formula.html','TTS 긴 수식 검증');
+      // The next utterance the engine is handed begins to sound. (A flush — the player's silent utterance — is played through first.)
+      const next=async()=>{
+        for(let k=0;k<100;k++){
+          if(await net('fetching')!==null)return net('fetched');
+          if(await net('fetched')==='')await net('finish');else await page.evaluate('new Promise(r=>setTimeout(r,20))');
+        }
+        assert.fail('the player handed the engine nothing');
+      };
+      const number=()=>page.evaluate(`document.querySelector('.mstts-player').textContent.match(/\\d+\\/\\d+/)?.[0]`);
+      const said=parts=>parts.join(' ').match(/\d+/g).map(Number);
+      await page.click('.mstts-player [aria-label="소리내어 읽기"]');
+      assert.equal(await next(),'첫 문단입니다.');await net('finish');
+      const korean=[await next()],counted=await number();
+      assert.ok(korean[0].startsWith('합은 x 1 더하기')&&korean[0].length<=500,'the first part of the long speech: '+korean[0].slice(0,40)+' ('+korean[0].length+')');
+      await net('finish');korean.push(await next());
+      assert.ok(!korean[1].startsWith('합은')&&/더하기/.test(korean[1]),'its second part: '+korean[1].slice(0,40));
+      await page.evaluate(`${doc}.querySelector('#late > summary').click()`);
+      await page.waitFor(`${doc}.querySelector('#late').open&&document.querySelector('.mstts-player').textContent.match(/\\d+\\/\\d+/)?.[0]!==${JSON.stringify(counted)}`);
+      assert.equal((await number()).split('/')[0],counted.split('/')[0],'the counter stays on the sentence while its parts are said');
+      assert.equal(await net('sounding'),korean[1],'opening a section must not stop the voice');
+      await net('finish');korean.push(await next());
+      assert.ok(/더하기/.test(korean[2])&&!korean[2].startsWith('합은')&&said(korean.slice(2))[0]===said(korean.slice(0,2)).at(-1)+1,'the part after the one that sounded while the section opened: '+korean[2].slice(0,40));
+      // ⏸, another reading language in the settings, ▶. The parts were cut from the words of the old
+      // language: the new voice cannot say them, and the same part number is another place in the
+      // new words. The speech is made again in the new language and said from its first part.
+      await page.click('.mstts-player [aria-label="일시정지"]');
+      await page.click('.mstts-player [aria-label="낭독 설정"]');
+      await page.waitFor('!!document.querySelector(".mstts-panel")');
+      await page.click('.mstts-select-trigger[aria-label="언어"]');
+      await page.waitFor('!!document.querySelector(".mstts-select-menu [role=option]")');
+      await page.evaluate(`[...document.querySelectorAll('.mstts-select-menu [role=option]')].find(item=>item.textContent.startsWith('English')).click()`);
+      await page.click('.mstts-player [aria-label="소리내어 읽기"]');
+      const english=[await next()];
+      assert.ok(/plus/.test(english[0])&&!/더하기/.test(english[0]),'the long speech is said in the reading language now chosen: '+english[0].slice(0,60));
+      assert.ok(english[0].startsWith('합은'),'…from its first part, so that none of it is stepped over: '+english[0].slice(0,40));
+      assert.equal(await page.evaluate('window.__utterances.at(-1).lang'),'en-US','…by a voice of that language');
+      assert.equal((await number()).split('/')[0],counted.split('/')[0],'…under the same sentence number');
+      for(let k=0;k<60;k++){await net('finish');const text=await next();if(text==='입니다.')break;english.push(text);}
+      assert.ok(english.length>=5&&english.every(part=>part.length<=500&&!/더하기/.test(part)),'every part is in the new language and fits one utterance: '+english.map(part=>part.length).join(', '));
+      assert.deepEqual(said(english),Array.from({length:terms},(_,i)=>i+1),'every term of the formula is said once, in order');
+      await net('finish');assert.equal(await next(),'가 문단입니다.');
+      await net('finish');assert.equal(await next(),'풀이의 제목입니다.');
+      await net('finish');assert.equal(await next(),'풀이입니다.','the section opened under the long speech is read');
+      await page.click('.mstts-player [aria-label="플레이어 닫기"]');
+      assert.equal(chrome.errors.length,0,chrome.errors.join('\n'));
+    }catch(error){console.error(error,chrome.errors,await page.evaluate('({toast:document.querySelector("#toast")?.textContent,bar:document.querySelector(".mstts-player")?.textContent,heard:window.__net?.heard,fetching:window.__net?.fetching(),sounding:window.__net?.sounding()})'));throw error;}});
   } finally { await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true}); }
 });

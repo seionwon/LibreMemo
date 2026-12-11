@@ -25,6 +25,109 @@ export function readAloudPosition(parts,offset,isEnd=false) {
   const part=lo-1,pt=parts[part];
   return {node:pt.node,offset:pt.offset+Math.max(0,Math.min(offset-pt.start,pt.length)),part};
 }
+// ── Stopping a network voice (twin of MemoSuite readAloudEngine.ts) ──
+// Chrome's "Google …" network voices fetch a sentence's audio before they play it, and their
+// engine DROPS a cancel() that arrives during the fetch: the page is told the utterance was
+// cancelled, yet the engine plays the whole sentence. No later cancel() reaches it either; a
+// speak() of anything makes the engine drop it at once (measured 2026-12-11, Chrome 158, the
+// engine's own <audio> element watched). ⏸ pressed between two sentences lands exactly in that
+// fetch, so the voice read one more sentence under a player that showed "paused". For these
+// voices a stop that comes before `start` is therefore followed by a FLUSH: an utterance of one
+// space at volume 0, for which the engine drops the sentence and "plays" 0.3 s of nothing.
+const startedUtterances = new WeakSet();
+const flushing = new WeakMap();   // speechSynthesis → its silent utterance, until the engine is done with it
+export function dropsEarlyStop(voice) { return !!voice && voice.localService === false && /^Google\b/i.test(voice.name || ''); }
+function speakUtterance(synth, utterance) {
+  // Not behind a flush still in flight: cancel + speak in one task replaces it.
+  if (flushing.has(synth)) { flushing.delete(synth); try { synth.cancel(); } catch (e) { /* ignore */ } }
+  synth.speak(utterance);
+}
+function stopUtterance(win, utterance) {
+  const synth = win.speechSynthesis;
+  try { synth.cancel(); } catch (e) { /* ignore */ }
+  if (!utterance || startedUtterances.has(utterance) || !dropsEarlyStop(utterance.voice)) return;
+  try {
+    const silent = new win.SpeechSynthesisUtterance(' ');
+    silent.voice = utterance.voice; silent.lang = utterance.lang; silent.volume = 0;
+    silent.onend = silent.onerror = () => { if (flushing.get(synth) === silent) flushing.delete(synth); };
+    flushing.set(synth, silent);
+    synth.speak(silent);
+  } catch (e) { flushing.delete(synth); }
+}
+// ── Finding the place again after the page changed (twin of MemoSuite readAloudAnchor.ts) ──
+// Where is old[i] in next? old[i-1] and before were heard, old[i+1] and after were not. Returns
+// {at, exact}: `at` indexes the new list (it can be its length: nothing left), `exact` says it is
+// the very sentence asked for; when that sentence is gone, `at` is where the unread text most
+// likely begins. Returns null when the page no longer holds this reading (it is empty, or shares
+// next to nothing with what was being read): the caller must not read on from a guess then.
+// known(k) is what the caller knows about old[k] beyond its words, which repeat (every chapter
+// ends with the same headings): a number ≥ 0 — it is this sentence of the new list; -1 — it is no
+// longer read (folded, hidden), so the same words elsewhere are another sentence; undefined —
+// only its words can find it. Sentences known to stand also fence in those found by words alone.
+export function reanchorSentence(old, i, next, known) {
+  if (!next.length) return null;
+  const norm = text => text.replace(/\s+/g, ' ').trim();
+  const oldKeys = old.map(s => norm(s.text)), nextKeys = next.map(s => norm(s.text)), where = new Map();
+  nextKeys.forEach((key, j) => { const list = where.get(key); if (list) list.push(j); else where.set(key, [j]); });
+  // The same document? At least two sentences and a fifth of the shorter list must be found in
+  // the other one. Two different chapters still share a heading; a fold, a highlight or text still
+  // arriving leaves far more than that in common.
+  const distinct = new Set(oldKeys);
+  let shared = 0;
+  distinct.forEach(key => { if (where.has(key)) shared++; });
+  const shorter = Math.min(distinct.size, where.size);
+  if (shared < Math.min(2, shorter) || shared * 5 < shorter) return null;
+  const asked = new Map();
+  const sure = k => {
+    if (!known) return undefined;
+    if (!asked.has(k)) { const j = known(k); asked.set(k, j !== undefined && j >= next.length ? undefined : j); }
+    return asked.get(k);
+  };
+  const itself = i < old.length ? sure(i) : undefined;
+  if (itself !== undefined && itself >= 0) return {at: itself, exact: true};
+  // The nearest sentences known to stand, before and after: the fence for everything between.
+  let lowK = -1, lowJ = -1, highK = old.length, highJ = next.length;
+  if (known) {
+    for (let k = i - 1; k >= 0; k--) { const j = sure(k); if (j !== undefined && j >= 0) { lowK = k; lowJ = j; break; } }
+    for (let k = i + 1; k < old.length; k++) { const j = sure(k); if (j !== undefined && j >= 0) { highK = k; highJ = j; break; } }
+    if (highJ <= lowJ) { highK = old.length; highJ = next.length; }   // the two changed order: trust what was heard
+  }
+  const places = k => {
+    if (k < 0 || k >= old.length) return [];
+    const j = sure(k);
+    if (j !== undefined) return j >= 0 ? [j] : [];
+    const found = where.get(oldKeys[k]);
+    if (!found) return [];
+    return known ? found.filter(at => at > lowJ && at < highJ) : found;
+  };
+  // A sentence can occur twice: its neighbours decide which one is ours, then the one nearest to
+  // where the old position falls in the new list.
+  const pick = (k, candidates) => {
+    const expected = old.length > 1 ? (k / (old.length - 1)) * (next.length - 1) : 0;
+    let best = candidates[0], bestScore = -1, bestDistance = Infinity;
+    for (const j of candidates) {
+      let score = 0;
+      for (const d of [-2, -1, 1, 2]) { const a = oldKeys[k + d]; if (a !== undefined && a === nextKeys[j + d]) score++; }
+      const distance = Math.abs(j - expected);
+      if (score > bestScore || (score === bestScore && distance < bestDistance)) { best = j; bestScore = score; bestDistance = distance; }
+    }
+    return best;
+  };
+  // The nearest surviving sentence already heard, and the nearest one still ahead.
+  let heard = -1, back = 0, ahead = -1, by = 0;
+  for (let k = 1; i - k >= Math.max(0, lowK); k++) { const found = places(i - k); if (found.length) { heard = pick(i - k, found); back = k; break; } }
+  for (let k = 1; i + k <= Math.min(old.length - 1, highK); k++) { const found = places(i + k); if (found.length) { ahead = pick(i + k, found); by = k; break; } }
+  if (heard >= 0 && ahead <= heard) ahead = -1;   // the two changed order: trust what was heard
+  // 1. The sentence itself, where it still stands between those two.
+  const here = places(i).filter(j => j > heard && (ahead < 0 || j < ahead));
+  if (here.length) return {at: pick(i, here), exact: true};
+  // 2. Gone: the unread text begins somewhere between the two. Of the two guesses take the
+  //    earlier: hearing a sentence twice is better than skipping one.
+  if (heard >= 0 && ahead >= 0) return {at: Math.max(heard + 1, Math.min(heard + back, ahead - by)), exact: false};
+  if (heard >= 0) return {at: Math.min(next.length, heard + back), exact: false};
+  if (ahead >= 0) return {at: Math.max(0, ahead - by), exact: false};
+  return null;
+}
 export function createReadAloud(reader) {
   const U = reader.host.ownerDocument, W = U.defaultView, D = reader.doc, R = D.defaultView;
   const CSS = R.CSS, NodeFilter = R.NodeFilter, SpeechSynthesisUtterance = W.SpeechSynthesisUtterance;
@@ -378,6 +481,14 @@ export function createReadAloud(reader) {
   // sync with it.
   function skipped(el, inSelection = false) {
     if (!el || isReadAloudChrome(el) || el.closest('[hidden], [aria-hidden="true"]')) return true;
+    // Folded text is not on screen: reading it leaves the voice with no highlight and nothing for
+    // the view to follow. Every closed <details> around the element hides it, except from inside
+    // that <details>' own <summary> (same rule as MemoSuite's players).
+    for (var folded = el.closest('details:not([open])'); folded; folded = folded.parentElement && folded.parentElement.closest('details:not([open])')) {
+      var summary = null;
+      for (var child = folded.firstElementChild; child; child = child.nextElementSibling) if (child.localName === 'summary') { summary = child; break; }
+      if (!(summary && summary.contains(el))) return true;
+    }
     if (!inSelection && ROOT === D.body && el.closest('header, footer')) return true;
     var sk = el.closest(SKIP);
     if (!sk) return false;
@@ -439,7 +550,9 @@ export function createReadAloud(reader) {
     return null;
   }
   function buildIndex(root, range = null) {
-    var parts = [], mathRanges = [], text = '', prevBlock = null, prevNode = null, prevSlideLine = null, prevPdfSpan = null, brCache = new WeakMap();
+    // `raw` is the read text without the separators added between nodes: splitting, merging or
+    // wrapping text nodes (a highlight, a search mark) changes those separators, never `raw`.
+    var parts = [], mathRanges = [], text = '', raw = '', prevBlock = null, prevNode = null, prevSlideLine = null, prevPdfSpan = null, brCache = new WeakMap();
     var walker = D.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: function (n) {
         var pe = n.parentElement;
@@ -473,15 +586,45 @@ export function createReadAloud(reader) {
       }
       prevBlock = blk; prevNode = n; prevSlideLine = slideLine; prevPdfSpan = pdfSpan;
       if (pe2 && pe2.closest('annotation')) mathRanges.push({ start: text.length, end: text.length + data.length, tex: data });
-      parts.push({ node: n, start: text.length, offset:from, length:to-from, diagram:!!pe2.closest('svg') });
-      text += data;
+      parts.push({ node: n, start: text.length, offset:from, length:to-from, diagram:!!pe2.closest('svg'), raw:raw.length });
+      text += data; raw += data;
     }
-    return { text: text, parts: parts, mathRanges: mathRanges };
+    return { text: text, raw: raw, parts: parts, mathRanges: mathRanges };
   }
   // isEnd: a range END that falls exactly on a node boundary must stay in the node it closes —
   // resolving it to the START of the next node made ranges reach across the gap (into whatever
   // follows a skipped code block), which is what produced the giant highlight + scroll jump.
   function posAt(parts, offset, isEnd) { return readAloudPosition(parts,offset,isEnd); }
+  // A sentence too long for one breath is read in pieces. Past 1,000 spoken characters the rest
+  // of a sentence used to be dropped (the page showed it, the voice never read it), and far longer
+  // text makes Chrome's network voices hang without a word (measured 2026-12-11, Chrome 158: a
+  // sentence of 1,500 characters starts, one of 2,000 never does, with no event at all). A piece
+  // ends where a reader would pause: after a comma or the like, else at a space, else anywhere.
+  // Sentences up to LONGEST_SENTENCE stay whole, so no piece is a few stray words.
+  var PIECE_CHARS = 400, LONGEST_SENTENCE = 500, SAY_CHARS = 1000;
+  function cutLongSentence(text, start, end) {
+    var out = [];
+    while (end - start > LONGEST_SENTENCE) {
+      var win = text.slice(start, start + PIECE_CHARS), cut = -1, m2;
+      // A comma inside a number (1,000) or a colon inside a time (12:30) is no pause: a latin
+      // mark counts only before whitespace.
+      var marks = /[,;:]\s+|[，、；：]\s*/g;
+      while ((m2 = marks.exec(win))) { if (m2.index + m2[0].length > PIECE_CHARS / 2) cut = m2.index + m2[0].length; }
+      if (cut < 0) { var space = win.search(/\s+\S*$/); if (space > PIECE_CHARS / 2) cut = space; }
+      if (cut < 0) cut = /[\uD800-\uDBFF]$/.test(win) ? PIECE_CHARS - 1 : PIECE_CHARS;
+      var stop = start + cut;
+      while (stop > start && /\s/.test(text.charAt(stop - 1))) stop--;
+      out.push({ start: start, end: stop });
+      start += cut;
+      while (start < end && /\s/.test(text.charAt(start))) start++;
+    }
+    if (end > start) {
+      // What is left may be nothing to read (a closing bracket): it stays with the piece before.
+      if (out.length && !/[\p{L}\p{N}]/u.test(text.slice(start, end))) out[out.length - 1].end = end;
+      else out.push({ start: start, end: end });
+    }
+    return out;
+  }
   function splitSentences(text, allowShort = false) {
     var seg = [], re = /[^.!?…。\n]+[.!?…。]*\s*/g, m;
     while ((m = re.exec(text))) {
@@ -489,8 +632,10 @@ export function createReadAloud(reader) {
       if (t.length >= (allowShort ? 1 : 2) && /[\p{L}\p{N}]/u.test(t)) {
         seg.push({ start: m.index + (raw.length - raw.replace(/^\s+/, '').length), end: m.index + raw.replace(/\s+$/, '').length });
       }
-      if (seg.length > 6000) break;
     }
+    // The whole text, however long: a list cut short (it used to stop at 4,000 sentences) has no
+    // entry for what is on screen further down, and ▶ there started reading the first sentence of
+    // the document instead.
     // A dot INSIDE a token is not a full stop: 'apps/server/.env', '1.2.3', 'e.g.' would otherwise be
     // cut mid-word ("설정은 apps/server/." then "env 파일에…"). A real terminator is followed by
     // whitespace or the end of the text, so glue a segment to the next one when it is not.
@@ -503,8 +648,8 @@ export function createReadAloud(reader) {
         i++;
         cur = { start: cur.start, end: seg[i].end };
       }
-      out.push({ start: cur.start, end: cur.end, text: text.slice(cur.start, cur.end) });
-      if (out.length > 4000) break;
+      var pieces = cur.end - cur.start > LONGEST_SENTENCE ? cutLongSentence(text, cur.start, cur.end) : [cur];
+      for (var p = 0; p < pieces.length; p++) out.push({ start: pieces[p].start, end: pieces[p].end, text: text.slice(pieces[p].start, pieces[p].end) });
     }
     return out;
   }
@@ -522,9 +667,10 @@ export function createReadAloud(reader) {
 
   // ── State ──
   var state = 'idle';                   // idle | ready | playing | paused
-  var run = null;                       // { sents, i, stopped }
+  var run = null;                       // { sents, i, stopped }; parts, part: a speech said in several utterances (speakFrom)
   var idx = null;
-  var activeUtterance = null, startTimer = null;
+  var activeUtterance = null, lastUtterance = null, startTimer = null;
+  var staleIndex = false;               // a <details> was folded or opened since the index was built
   var pausedAt = null, pausedTarget = null, pausedSelection = null;
   var selectionScope = null;             // pinned DOM range; never expands to the document
   var rate = (function () { var v = Number(ls(RATE_KEY)); return RATES.indexOf(v) >= 0 ? v : 1; })();
@@ -774,8 +920,10 @@ export function createReadAloud(reader) {
   function clearStartTimer() {if(startTimer !== null){W.clearTimeout(startTimer);startTimer = null;}}
   function cancelSpeech() {
     // Invalidate BEFORE cancel(): some engines report cancellation synchronously.
-    activeUtterance = null;clearStartTimer();
-    try { W.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    var spoken = lastUtterance;
+    activeUtterance = lastUtterance = null;clearStartTimer();
+    // Not a bare cancel(): a network voice drops a stop that arrives before its audio starts.
+    stopUtterance(W, spoken);
   }
   function resumeEngine() {
     // Neither cancel() nor speak() clears the native engine's paused state.
@@ -883,6 +1031,69 @@ export function createReadAloud(reader) {
     return a === b || !!a && !!b && a.node === b.node && a.offset === b.offset && a.endNode === b.endNode && a.endOffset === b.endOffset;
   }
   function resetPause() { pausedAt = pausedTarget = pausedSelection = null; }
+  // ── When the page changes under a running read ──
+  // The index points at text nodes, and the run's sentences at offsets into the index text. A
+  // highlight or a search mark splits and merges those nodes, a reader folds or opens a section,
+  // a book swaps a chapter in: the voice read on from the old list while the highlight failed to
+  // paint and the view stopped following (user, 2026-12-11: 「읽는 부분이 화면과 맞지 않는 현상」).
+  // Does the sentence still stand where the index says, as text that is read?
+  function indexHolds(index, sent) {
+    var at = posAt(index.parts, sent.start, false);
+    if (!at) return false;
+    for (var k = at.part; k < index.parts.length && index.parts[k].start < sent.end; k++) {
+      var part = index.parts[k], node = part.node;
+      if (!ROOT.contains(node) || node.data.substr(part.offset, part.length) !== index.text.substr(part.start, part.length)) return false;
+      if (skipped(node.parentElement, !!selectionScope)) return false;
+    }
+    return true;
+  }
+  // Where a sentence of the old index stands in a new one, told from its first text node: its new
+  // number (same node, same place, same words), -1 when the node still stands in the page but is
+  // no longer read (folded away, hidden), undefined when only its words can find it.
+  function sentencePlace(old, sent, next, nextSents, where) {
+    var at = posAt(old.parts, sent.start, false);
+    if (!at) return undefined;
+    var j = where.get(at.node);
+    if (j === undefined) return ROOT.contains(at.node) && skipped(at.node.parentElement, !!selectionScope) ? -1 : undefined;
+    var part = next.parts[j];
+    if (at.offset < part.offset || at.offset >= part.offset + part.length) return undefined;
+    var flat = part.start + at.offset - part.offset, lo = 0, hi = nextSents.length;
+    while (lo < hi) { var mid = (lo + hi) >>> 1; if (nextSents[mid].end <= flat) lo = mid + 1; else hi = mid; }
+    return lo < nextSents.length && nextSents[lo].start === flat && nextSents[lo].text === sent.text ? lo : undefined;
+  }
+  // Where sentence i of an old index's list stands in a new index and its list: {at, exact}, as
+  // reanchorSentence gives it. null when the new index no longer holds that reading.
+  function placeIn(old, oldSents, i, next, sents) {
+    if (!old || !next || i < 0 || i >= oldSents.length) return null;
+    var found = null, lo, hi, mid;
+    if (next.raw === old.raw) {
+      // The same words in the same order: only the text nodes were cut up differently (a
+      // highlight, a search mark). The sentence keeps its place among those words, whatever
+      // separators the new node boundaries added to the index text.
+      var sent = oldSents[i], from = old.parts[posAt(old.parts, sent.start, false).part], rawAt = from.raw + (sent.start - from.start);
+      for (lo = 0, hi = next.parts.length; lo < hi;) { mid = (lo + hi) >>> 1; if (next.parts[mid].raw <= rawAt) lo = mid + 1; else hi = mid; }
+      var part = next.parts[Math.max(0, lo - 1)], flat = part.start + (rawAt - part.raw);
+      for (lo = 0, hi = sents.length; lo < hi;) { mid = (lo + hi) >>> 1; if (sents[mid].end <= flat) lo = mid + 1; else hi = mid; }
+      found = {at: lo, exact: true};
+    } else {
+      var where = null;
+      found = reanchorSentence(oldSents, i, sents, function (k) {
+        if (!where) { where = new Map(); for (var j = next.parts.length - 1; j >= 0; j--) where.set(next.parts[j].node, j); }
+        return sentencePlace(old, oldSents[k], next, sents, where);
+      });
+    }
+    return found && found.at < sents.length ? found : null;
+  }
+  // Re-read the page and find sentence i of the run in it. null when the page no longer holds
+  // this reading.
+  function rereadIndex(ctx, i) {
+    var next = readingIndex();
+    if (!next) return null;
+    var sents = splitSentences(next.text, !!selectionScope), found = placeIn(idx, ctx.sents, i, next, sents);
+    if (!found) return null;
+    idx = next; ctx.sents = sents; staleIndex = false;
+    return found;
+  }
   function scopeIsCurrent() {
     if (!selectionScope) return true;
     try {
@@ -918,12 +1129,14 @@ export function createReadAloud(reader) {
       reader.callbacks?.onNotice?.(t('선택한 글의 위치를 찾지 못했습니다. 글을 다시 선택해 주세요.'));return false;
     }
   }
-  function beginReading(index, sents, at, fromView) {
+  // keep: {parts, part} of a long speech paused in the middle — ▶ says that part again.
+  function beginReading(index, sents, at, fromView, keep) {
     if (run) run.stopped = true;
-    cancelSpeech();idx = index;resetPause();
+    cancelSpeech();idx = index;staleIndex = false;resetPause();
     if (!sents.length) {run = null;clearPaint();state = 'ready';render();return;}
     run = {sents:sents,i:at,stopped:false};
-    state = 'playing';render();speakFrom(at, !!fromView);
+    if (keep) { run.parts = keep.parts; run.partsLang = keep.lang; }
+    state = 'playing';render();speakFrom(at, !!fromView, false, keep ? keep.part : null);
   }
   function startReading() {
     var index = readingIndex();if(!index)return;
@@ -936,8 +1149,13 @@ export function createReadAloud(reader) {
     // Rebuild on an explicit Play so a new/lazy chapter never uses old text or DOM ranges.
     var index = readingIndex();if(!index)return;
     var sents = splitSentences(index.text,!!selectionScope);
-    var unchanged = run && idx && (selectionScope || samePosition(pausedAt, position)) && idx.text === index.text;
-    var at = unchanged ? Math.min(run.i, sents.length-1) : selectionScope ? 0 : firstVisibleSentence(sents, index);
+    var held = run && idx && (selectionScope || samePosition(pausedAt, position)), unchanged = held && idx.text === index.text;
+    // The view was not moved, but the page changed during the pause (a highlight, a section
+    // folded or opened): ▶ still reads the sentence that was paused, where it stands now.
+    var kept = held && !unchanged && !reader.pdf ? placeIn(idx, run.sents, Math.min(run.i, run.sents.length-1), index, sents) : null;
+    var at = unchanged ? Math.min(run.i, sents.length-1) : kept ? kept.at : selectionScope ? 0 : firstVisibleSentence(sents, index);
+    // Paused inside a speech said in several parts: the same sentence goes on from that part.
+    var keep = run && run.parts && !run.gone && (unchanged || (kept && kept.exact)) ? {parts:run.parts,part:run.part,lang:run.partsLang,at:at} : null;
     if (pausedTarget && samePosition(pausedTarget.position, position)) {
       var target = pausedTarget.point, textTarget = target.node.nodeType === 3;
       var child = !textTarget && target.node.childNodes[target.offset];
@@ -948,7 +1166,7 @@ export function createReadAloud(reader) {
         if (selected >= 0) at = selected;
       }
     }
-    beginReading(index, sents, at, !selectionScope);
+    beginReading(index, sents, at, !selectionScope, keep && keep.at === at ? keep : null);
   }
   function bottomLineMetrics(sent, rects, bounds) {
     var paged = !!(reader.pager && reader.pager.active);
@@ -1021,7 +1239,39 @@ export function createReadAloud(reader) {
     }
     reader.scrollTop = (Number(reader.scrollTop) || 0) + (first.top - targetY);
   }
-  function speakFrom(i, fromView) {
+  // What a sentence comes to in WORDS, which can differ from what is shown: formulas become words,
+  // unicode math is verbalized, and a segment that is pure symbol soup is announced as "formula".
+  // A formula is spoken ONCE, where it begins. A sentence boundary inside its source (the space
+  // after a factorial's "!", or the cut of an over-long sentence) used to make the next sentence
+  // read the whole formula again, with nothing lit on the page.
+  function spokenOf(sent) {
+    var speakText = sent.text;
+    try {
+      var mrs = (idx && idx.mathRanges ? idx.mathRanges : []).filter(function (r2) { return r2.start < sent.end && r2.end > sent.start; })
+        .sort(function (a, b) { return b.start - a.start; });
+      for (var k = 0; k < mrs.length; k++) {
+        var s0 = Math.max(mrs[k].start, sent.start) - sent.start;
+        var e0 = Math.min(mrs[k].end, sent.end) - sent.start;
+        speakText = speakText.slice(0, s0) + ' ' + (mrs[k].start < sent.start ? '' : texSpeak(mrs[k].tex, lang)) + ' ' + speakText.slice(e0);
+      }
+      speakText = verbalize(speakText, lang).replace(/\s+/g, ' ').trim();
+      if (isNoise(speakText)) speakText = lang.indexOf('ko') === 0 ? '수식.' : 'Formula.';
+    } catch (err2) { /* fall back to the raw sentence */ }
+    return speakText;
+  }
+  // The words can be far more than the sentence: one long formula is a few hundred characters of
+  // source and thousands of spoken ones. One utterance takes SAY_CHARS (Chrome's network voices
+  // never start on about 2,000 characters), and what was past 1,000 used to be dropped. Longer
+  // speech is said in several utterances, cut where a reader would pause.
+  function partsOf(speakText) {
+    if (speakText.length <= SAY_CHARS) return [speakText];
+    var said = cutLongSentence(speakText, 0, speakText.length), parts = [];
+    for (var q = 0; q < said.length; q++) parts.push(speakText.slice(said[q].start, said[q].end));
+    return parts;
+  }
+  // back: ⏮ brought the read here. A sentence with nothing to say is then stepped over backwards.
+  // part: go on with this part of the run's long speech (ctx.parts) instead of starting sentence i.
+  function speakFrom(i, fromView, back, part) {
     var ctx = run;
     if (!ctx || ctx.stopped) return;
     if (!scopeIsCurrent()) {invalidateSelection();return;}
@@ -1029,13 +1279,22 @@ export function createReadAloud(reader) {
       if(reader.pdf&&!selectionScope){reader.pdf.nextSpeechPage(()=>run===ctx&&!ctx.stopped).then(moved=>{if(run!==ctx||ctx.stopped)return;if(moved)startReading();else stop();}).catch(()=>failSpeech());return;}
       stop(); return;
     }
-    ctx.i = i; render();
+    ctx.i = i; ctx.gone = false;
+    if (part == null) { ctx.parts = null; ctx.part = 0; }   // a sentence begins: the parts of the one before are done with
+    render();
     var sent = ctx.sents[i];
     // Paint the sentence + keep the user's scroll position down through the second-to-last visible
     // line, scrolling once reaching the bottommost line so the last row stays free for the TTS bar.
     try {
       if (!idx) idx = readingIndex();
       if (!idx) return;
+      // A PDF page turns its own text layer; everything else is checked before it is read.
+      if (!reader.pdf && (staleIndex || !indexHolds(idx, sent))) {
+        var again = rereadIndex(ctx, i);
+        if (!again) { stop(); return; }
+        if (!again.exact) part = null;   // the sentence is gone: what is read instead has its own words
+        i = again.at; ctx.i = i; sent = ctx.sents[i]; render();
+      }
       // The sentence carries its own offsets into idx.text. Searching by TEXT (indexOf) matched the
       // FIRST occurrence, so a repeated sentence sent the highlight back up the page and the next
       // one brought it down again.
@@ -1045,24 +1304,34 @@ export function createReadAloud(reader) {
         followSentence(sent, !!fromView);
       }
     } catch (err) { /* painting is best-effort */ }
-    // What is SPOKEN can differ from what is shown: formulas become words, unicode math is
-    // verbalized, and a segment that is pure symbol soup is announced as "formula".
-    var speakText = sent.text;
-    try {
-      var mrs = (idx && idx.mathRanges ? idx.mathRanges : []).filter(function (r2) { return r2.start < sent.end && r2.end > sent.start; })
-        .sort(function (a, b) { return b.start - a.start; });
-      for (var k = 0; k < mrs.length; k++) {
-        var s0 = Math.max(mrs[k].start, sent.start) - sent.start;
-        var e0 = Math.min(mrs[k].end, sent.end) - sent.start;
-        speakText = speakText.slice(0, s0) + ' ' + texSpeak(mrs[k].tex, lang) + ' ' + speakText.slice(e0);
+    var speakText, parted = part != null && !!ctx.parts && part >= 0 && part < ctx.parts.length;
+    if (parted && ctx.partsLang !== lang) {
+      // The reading language was changed since the parts were cut. Their words belong to the other
+      // language (the new voice cannot say them), and the same number is another place in the new
+      // words. The speech is made again in the new language and said from its first part: nothing
+      // of it is stepped over, as a sentence paused and played again is read from its first word.
+      var redo = spokenOf(sent);
+      if (redo) { ctx.parts = partsOf(redo); ctx.partsLang = lang; part = 0; }
+    }
+    if (parted) { ctx.part = part; speakText = ctx.parts[part]; }   // the next part of the same speech
+    else {
+      ctx.parts = null; ctx.part = 0;
+      speakText = spokenOf(sent);
+      // 읽을 것이 남지 않은 문장(이모지만 있던 줄, 수식 원문 안에서 시작하는 조각 등)은 건너뛴다 —
+      // 빈 발화는 onend가 오지 않아 재생이 멈춰 서는 엔진이 있다. ⏮로 왔으면 뒤쪽으로 건너뛴다:
+      // 앞쪽으로 건너뛰면 떠나온 문장으로 되돌아가서 ⏮가 듣지 않는다.
+      if (!speakText) { if (!ctx.stopped) { if (back && i > 0) speakFrom(i - 1, false, true); else speakFrom(i + 1); } return; }
+      // Too many words for one utterance: they are said in several, one part after another. The
+      // parts belong to the run, not to the list: the sentence stays one entry (one highlight, one
+      // number in the counter), and a list made again under it (a section opened, a highlight painted) leaves
+      // the parts still to be said where they are. ⏭ ⏮ and a pause work part by part; ⏮ into such
+      // a sentence begins with its last part.
+      if (speakText.length > SAY_CHARS) {
+        ctx.parts = partsOf(speakText); ctx.partsLang = lang;
+        ctx.part = back ? ctx.parts.length - 1 : 0;
+        speakText = ctx.parts[ctx.part];
       }
-      speakText = verbalize(speakText, lang).replace(/\s+/g, ' ').trim();
-      if (isNoise(speakText)) speakText = lang.indexOf('ko') === 0 ? '수식.' : 'Formula.';
-      speakText = speakText.slice(0, 1000);
-    } catch (err2) { /* fall back to the raw sentence */ }
-    // 읽을 것이 남지 않은 문장(이모지만 있던 줄 등)은 건너뛴다 — 빈 발화는 onend가 오지 않아
-    // 재생이 멈춰 서는 엔진이 있다.
-    if (!speakText) { if (!ctx.stopped) speakFrom(i + 1); return; }
+    }
     var u;
     try {
       u = new SpeechSynthesisUtterance(speakText);
@@ -1071,10 +1340,15 @@ export function createReadAloud(reader) {
       if (v) u.voice = v;
       u.rate = rate;activeUtterance = u;
       var current = function () {return state === 'playing' && run === ctx && !ctx.stopped && activeUtterance === u;};
-      u.onstart = u.onresume = function () {if(current())clearStartTimer();};
+      u.onstart = function () {startedUtterances.add(u);if(current())clearStartTimer();};
+      u.onresume = function () {if(current())clearStartTimer();};
       u.onend = function () {
         if (!current()) return;
-        clearStartTimer();activeUtterance = null;speakFrom(i + 1);
+        // ctx.i, not this call's i: a re-read of the page can renumber the sentences meanwhile.
+        // gone: the sentence just heard left the list, and ctx.i already names the next one.
+        clearStartTimer();activeUtterance = null;
+        if (ctx.parts && !ctx.gone && ctx.part + 1 < ctx.parts.length) speakFrom(ctx.i, false, false, ctx.part + 1);
+        else speakFrom(ctx.gone ? ctx.i : ctx.i + 1);
       };
       u.onerror = function () {if(current())failSpeech();};
       u.onpause = function () {
@@ -1086,30 +1360,37 @@ export function createReadAloud(reader) {
       startTimer = W.setTimeout(function () {
         if(current())failSpeech(t('음성 시작 응답이 없습니다. 브라우저·기기의 음성 설정을 확인한 뒤 ▶를 눌러 다시 시도하세요.'));
       },8000);
-      resumeEngine();W.speechSynthesis.speak(u);
+      resumeEngine();lastUtterance = u;speakUtterance(W.speechSynthesis, u);
     } catch (err3) {if(!u || activeUtterance === u)failSpeech();}
   }
-  function jump(to) {
+  // part: stay in the sentence and say this part of its long speech.
+  function jump(to, back, part) {
     closePanel();
     if (!run) return;
     if (!scopeIsCurrent()) {invalidateSelection();return;}
     resetPause();
-    var target = Math.min(Math.max(0, to), run.sents.length - 1);
+    var target = Math.min(Math.max(0, to), run.sents.length - 1), parts = part != null ? run.parts : null, partsLang = run.partsLang;
     run.stopped = true;                 // silence the old run FIRST so its onend can't advance
     cancelSpeech();
     run = { sents: run.sents, i: target, stopped: false };
+    if (parts) { run.parts = parts; run.partsLang = partsLang; }
     state = 'playing'; render();
-    speakFrom(target);
+    speakFrom(target, false, !!back, parts ? part : null);
   }
   function jumpBy(delta) {
-    if (run) { jump(run.i + delta); return; }
+    if (run) {
+      // Inside a speech said in several parts, ⏭ ⏮ go to its next and previous part.
+      var p = run.parts && !run.gone ? run.part + delta : -1;
+      if (p >= 0 && p < (run.parts ? run.parts.length : 0)) { jump(run.i, false, p); return; }
+      jump(run.i + delta - (run.gone && delta > 0 ? 1 : 0), delta < 0); return;
+    }
     var index = readingIndex();if(!index)return;
     var sents = splitSentences(index.text,!!selectionScope);
     if (!sents.length) return;
     idx = index;
     var at = selectionScope ? 0 : firstVisibleSentence(sents, index);
     run = { sents: sents, i: at, stopped: true };
-    jump(at + delta);
+    jump(at + delta, delta < 0);
   }
   var pdfPlayGeneration=0;
   function pauseResume() {
@@ -1173,9 +1454,37 @@ export function createReadAloud(reader) {
     if (!run || !idx) return;
     var part = null;
     for (var i = 0; i < idx.parts.length; i++) if (idx.parts[i].node === pt.node) { part = idx.parts[i]; break; }
+    if (!part && !reader.pdf) {
+      // The clicked text node is not in the index: a highlight or a search mark split the text since.
+      var again = rereadIndex(run, Math.min(run.i, run.sents.length - 1));
+      if (!again) return;
+      run.i = again.exact ? again.at : again.at - 1;render();
+      for (i = 0; i < idx.parts.length; i++) if (idx.parts[i].node === pt.node) { part = idx.parts[i]; break; }
+    }
     if (!part) return;
     var flat = part.start + pt.offset - part.offset;
     for (var k = 0; k < run.sents.length; k++) if (flat <= run.sents[k].end) { jump(k); return; }
+  }, true);
+
+  // Folding or opening a <details> changes what is on screen without touching a text node. The
+  // list is read again at once, around the sentence the voice is on (or is paused on), so that
+  // what comes after it — the next sentence, ⏭, ⏮, ▶ — is numbered as the page now stands.
+  // Looking again only when the next sentence came up stepped over a section the reader opened
+  // under the very title being read.
+  listen(D,'toggle',function () {
+    if (!run || !idx || reader.pdf) return;
+    staleIndex = true;
+    if (state !== 'playing' && state !== 'paused') return;   // a stopped read builds its list on ▶
+    try {
+      var again = run.i < run.sents.length ? rereadIndex(run, run.i) : null;
+      // Nothing left to go on with: the next sentence looks again and ends the read.
+      if (!again) { if (state === 'playing' && run.i < run.sents.length && !indexHolds(idx, run.sents[run.i])) clearPaint(); return; }
+      // Folded away itself: run.i now names the first sentence not read yet, and the highlight
+      // must not stay behind on text nobody sees.
+      run.i = again.at; run.gone = !again.exact;
+      if (run.gone) clearPaint();
+      render();
+    } catch (e) { /* the next sentence looks again */ }
   }, true);
 
   // Lifecycle is owned by LibreMemo; no listener or voice survives a tab switch/dispose.

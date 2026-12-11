@@ -2,14 +2,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createReadAloud} from '../public/src/read-aloud.js';
 import {documentFor,NodeFilter,installDOM} from './dom.mjs';
-import {textIndex,selectionAnchor,currentSection,serializeHTML} from '../public/src/document.js';
+import {textIndex,selectionAnchor,currentSection,serializeHTML,wrapOffsets} from '../public/src/document.js';
 
-function fixture({gap=500,html,stored=[],voices=[],paint=false}={}){
+// Chrome's "Google …" network voices as measured on 2026-12-11 (Chrome 158, the engine's own audio
+// element watched): a sentence's audio is fetched before it plays; a cancel() during the fetch
+// reaches the page (the utterance errors out) but NOT the engine, which plays the sentence anyway;
+// no later cancel() reaches it either; a speak() of anything makes the engine drop it at once.
+// An engine stand-in that obeys every cancel() cannot see the pause bug this models. An utterance
+// at volume 0 is the player's flush after such a stop: nobody hears it, so it is kept apart
+// (`flushes`) and is never "sounding". `heard` is every sentence the engine really played.
+const GOOGLE_KO={name:'Google 한국의',lang:'ko-KR',localService:false,voiceURI:'Google 한국의'};
+const LOCAL_KO={name:'Yuna',lang:'ko-KR',localService:true,voiceURI:'Yuna'};
+function networkEngine(engine,spoken,counted){
+  const state={fetching:null,playing:null,queue:[]},heard=[],flushes=[];   // {u,page}: page = the page still holds this utterance
+  const audible=u=>u.volume!==0&&!!String(u.text).trim();
+  Object.defineProperties(engine,{speaking:{get:()=>!!(state.fetching?.page||state.playing?.page)},pending:{get:()=>state.queue.length>0}});
+  engine.speak=u=>{
+    (audible(u)?spoken:flushes).push(u);
+    if(state.fetching?.page||state.playing?.page){state.queue.push(u);return;}   // behind what the page still holds
+    state.playing=null;state.fetching={u,page:true};                             // a sentence it was still on is dropped
+  };
+  engine.cancel=()=>{
+    counted();
+    for(const u of state.queue.splice(0))u.onerror?.({error:'canceled'});
+    if(state.playing?.page){const {u}=state.playing;state.playing=null;u.onerror?.({error:'interrupted'});}
+    const f=state.fetching;if(f?.page){f.page=false;f.u.onerror?.({error:'interrupted'});}
+  };
+  return {heard,flushes,
+    // The audio has arrived: the engine starts playing, and says so if the page still holds the utterance.
+    fetched(){const f=state.fetching;if(!f)return null;state.fetching=null;state.playing=f;if(audible(f.u))heard.push(f.u.text);if(f.page)f.u.onstart?.({});return audible(f.u)?f.u.text:'';},
+    finish(){const q=state.playing;if(!q)return;state.playing=null;if(q.page)q.u.onend?.({});if(!state.fetching&&state.queue.length)state.fetching={u:state.queue.shift(),page:true};},
+    get sounding(){return state.playing&&audible(state.playing.u)?state.playing.u.text:null;},
+    get fetching(){return state.fetching&&audible(state.fetching.u)?state.fetching.u.text:null;}};
+}
+function fixture({gap=500,html,stored=[],voices=[],paint=false,network=false}={}){
   installDOM();
   const ui=documentFor('<html lang="ko"><head></head><body><div id="app"><div id="host"></div></div></body></html>');
   const doc=documentFor(html||'<html><head></head><body><main><p>첫 번째 문장입니다.</p><p>두 번째 문장입니다.</p><p>세 번째 문장입니다.</p><p>네 번째 문장입니다.</p></main></body></html>');
   const DomEvent=doc.defaultView.Event,spoken=[],settings=new Map(stored),timers=new Map(),notices=[];let selection={isCollapsed:true,rangeCount:0},point=null,cancels=0,resumes=0,time=0,timerId=0;
   const engine={paused:false,getVoices:()=>voices,speak:utterance=>spoken.push(utterance),cancel:()=>{cancels++;},resume:()=>{resumes++;engine.paused=false;}};
+  const net=network?networkEngine(engine,spoken,()=>{cancels++;}):null;
   const win=new EventTarget();Object.assign(win,{AbortController,SpeechSynthesisUtterance:class{constructor(text){if(win.failUtterance)throw Error('Unavailable utterance');this.text=text;}},speechSynthesis:engine,setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,at:time+ms});return id;},clearTimeout:id=>timers.delete(id),localStorage:{getItem:key=>settings.get(key)||null,setItem:(key,value)=>settings.set(key,value)},innerWidth:1000,innerHeight:700});
   const paints=new Map();Object.defineProperty(ui,'defaultView',{value:win});Object.defineProperty(doc,'defaultView',{value:{NodeFilter,...(paint?{CSS:{highlights:paints},Highlight:class{constructor(...ranges){this.range=ranges[0];this.ranges=ranges;}}}:{})}});
   const reader={host:ui.querySelector('#host'),doc,metadata:{id:'resume-test'},callbacks:{onNotice:message=>notices.push(message)},zoom:1,scrollTop:0,scrollLeft:0,frame:{getBoundingClientRect:()=>({top:0})},viewport:{getBoundingClientRect:()=>({top:0,bottom:600,height:600})}};
@@ -31,12 +63,16 @@ function fixture({gap=500,html,stored=[],voices=[],paint=false}={}){
     selection={isCollapsed:true,rangeCount:0};const p=doc.querySelectorAll('main p')[index];point={offsetNode:p.firstChild,offset:0};
     const event=new DomEvent('click',{bubbles:true});Object.assign(event,{clientX:20,clientY:120});p.dispatchEvent(event);doc.dispatchEvent(new DomEvent('selectionchange'));
   }
+  function clickNode(node,offset=0){
+    selection={isCollapsed:true,rangeCount:0};point={offsetNode:node,offset};
+    const event=new DomEvent('click',{bubbles:true});Object.assign(event,{clientX:20,clientY:120});node.parentElement.dispatchEvent(event);doc.dispatchEvent(new DomEvent('selectionchange'));
+  }
   function selectRange(startNode,startOffset,endNode=startNode,endOffset=endNode.data.length){
     const range=doc.createRange();range.setStart(startNode,startOffset);range.setEnd(endNode,endOffset);selection={isCollapsed:false,rangeCount:1,getRangeAt:()=>range};
     doc.dispatchEvent(new DomEvent('selectionchange'));const anchor=selectionAnchor(doc,range),section=currentSection(doc);return section?{...anchor,section}:anchor;
   }
   function advance(ms){time+=ms;for(const[id,timer]of [...timers])if(timer.at<=time){timers.delete(id);timer.fn();}}
-  return {doc,ui,win,engine,reader,player,spoken,notices,settings,paints,play,pause,select,selectRange,clickText,geometry,button,clickButton,advance,get cancels(){return cancels;},get resumes(){return resumes;},get timers(){return timers.size;}};
+  return {doc,ui,win,engine,net,DomEvent,reader,player,spoken,notices,settings,paints,play,pause,select,selectRange,clickText,clickNode,geometry,button,clickButton,advance,get cancels(){return cancels;},get resumes(){return resumes;},get timers(){return timers.size;}};
 }
 test('paused Play repeats the current sentence when the reading position has not changed',()=>{
   const a=fixture();a.play();a.clickButton('다음 문장');assert.equal(a.spoken.at(-1).text,'두 번째 문장입니다.');a.pause();
@@ -499,5 +535,370 @@ test('paged reading keeps the last row of a page free too and moves on after the
   }
   assert.ok(rectFor(9).bottom<=284&&rectFor(10).top>=284,'row 9 was the last row of the short page');
   pager.shortEnd=null;
+  a.player.dispose();
+});
+
+// ── Stopping a network voice (user, 2026-12-11: 「두세 번 눌러야 pause가 되는 때도 있음」) ──
+// A reader presses ⏸ when a sentence has just ended — while the next one's audio is being fetched.
+test('a network voice: ⏸ pressed between two sentences leaves the next sentence unheard, and ▶ reads it',()=>{
+  const a=fixture({network:true,voices:[GOOGLE_KO]});a.play();
+  assert.equal(a.spoken.at(-1).voice,GOOGLE_KO);
+  assert.equal(a.net.fetched(),'첫 번째 문장입니다.');a.net.finish();
+  assert.equal(a.net.fetching,'두 번째 문장입니다.');
+  a.pause();assert.ok(a.button('소리내어 읽기'));
+  a.net.fetched();
+  assert.equal(a.net.sounding,null,'the sentence that was being fetched must not sound after ⏸');
+  a.net.finish();
+  assert.deepEqual(a.net.heard,['첫 번째 문장입니다.']);assert.equal(a.net.flushes.length,1);
+  a.play();
+  assert.equal(a.net.fetched(),'두 번째 문장입니다.','▶ reads the paused sentence from its start');
+  assert.equal(a.net.sounding,'두 번째 문장입니다.');
+  a.net.finish();assert.equal(a.net.fetching,'세 번째 문장입니다.');
+  a.player.dispose();
+});
+test('a network voice: ▶ pressed right after ⏸ is not queued behind the silent flush',()=>{
+  const a=fixture({network:true,voices:[GOOGLE_KO]});a.play();a.net.fetched();a.net.finish();
+  a.pause();a.play();
+  assert.equal(a.net.fetched(),'두 번째 문장입니다.');
+  assert.equal(a.net.sounding,'두 번째 문장입니다.','a quick pause and play must end up playing');
+  a.net.finish();assert.equal(a.net.fetching,'세 번째 문장입니다.');
+  assert.deepEqual(a.net.heard,['첫 번째 문장입니다.','두 번째 문장입니다.']);
+  a.player.dispose();
+});
+test('a network voice: ⏹ and ✕ between two sentences are silent, ⏭ reads the sentence after the skipped one',()=>{
+  for(const label of ['정지','플레이어 닫기']){
+    const a=fixture({network:true,voices:[GOOGLE_KO]});a.play();a.net.fetched();a.net.finish();
+    a.clickButton(label);a.net.fetched();
+    assert.equal(a.net.sounding,null,label+' between two sentences must be silent');
+    a.net.finish();assert.deepEqual(a.net.heard,['첫 번째 문장입니다.']);
+    a.player.dispose();
+  }
+  const a=fixture({network:true,voices:[GOOGLE_KO]});a.play();a.net.fetched();a.net.finish();
+  a.clickButton('다음 문장');
+  assert.equal(a.net.fetched(),'세 번째 문장입니다.');assert.equal(a.net.sounding,'세 번째 문장입니다.');
+  assert.deepEqual(a.net.heard,['첫 번째 문장입니다.','세 번째 문장입니다.']);
+  a.player.dispose();
+});
+test('a pause in mid-sentence needs no flush, and a local voice never gets one',()=>{
+  const a=fixture({network:true,voices:[GOOGLE_KO]});a.play();a.net.fetched();
+  assert.equal(a.net.sounding,'첫 번째 문장입니다.');
+  a.pause();
+  assert.equal(a.net.sounding,null,'a cancel after the audio started is obeyed');assert.equal(a.net.flushes.length,0);
+  a.player.dispose();
+  const b=fixture({network:true,voices:[LOCAL_KO]});b.play();
+  assert.equal(b.spoken.at(-1).voice,LOCAL_KO);
+  b.net.fetched();b.net.finish();b.pause();
+  assert.equal(b.net.flushes.length,0,'a voice that obeys cancel() is stopped by cancel() alone');
+  b.player.dispose();
+});
+
+// ── The page changes under a running read (user, 2026-12-11: 「읽는 부분이 화면과 맞지 않는 현상」) ──
+const FOLDS='<html><head></head><body><main><p>첫 문단입니다.</p><details id="closed"><summary>접힌 풀이의 제목입니다.</summary><p>접혀서 보이지 않는 풀이입니다.</p><details open><summary>안쪽 제목입니다.</summary><p>안쪽 풀이입니다.</p></details></details><details id="opened" open><summary>펼친 풀이의 제목입니다.</summary><p>펼쳐서 보이는 풀이입니다.</p></details><p>마지막 문단입니다.</p></main></body></html>';
+function readToEnd(a,limit=12){
+  const read=[a.spoken.at(-1).text];
+  for(let i=0;i<limit;i++){const before=a.spoken.length;a.spoken.at(-1).onend();if(a.spoken.length===before)break;read.push(a.spoken.at(-1).text);}
+  return read;
+}
+// What the highlight covers, read back from the live text nodes it names.
+function painted(a){
+  const range=a.paints.get('mstts')?.range;if(!range)return null;
+  const nodes=textIndex(a.doc).nodes.map(n=>n.node),from=nodes.indexOf(range.startContainer),to=nodes.indexOf(range.endContainer);
+  if(from<0||to<0||range.startOffset>range.startContainer.data.length||range.endOffset>range.endContainer.data.length)return 'not in the page';
+  return nodes.slice(from,to+1).map((node,i,list)=>node.data.slice(i?0:range.startOffset,i===list.length-1?range.endOffset:undefined)).join('');
+}
+test('text folded away in a <details> is not read — not even from a summary nested inside it; its own summary is',()=>{
+  const a=fixture({gap:120,html:FOLDS});a.play();
+  assert.deepEqual(readToEnd(a),['첫 문단입니다.','접힌 풀이의 제목입니다.','펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.','마지막 문단입니다.']);
+  a.player.dispose();
+});
+test('folding the section being read drops its highlight and reads on with what is still on screen',()=>{
+  const a=fixture({gap:120,paint:true,html:FOLDS});a.play();
+  for(const expected of ['접힌 풀이의 제목입니다.','펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.']){a.spoken.at(-1).onend();assert.equal(a.spoken.at(-1).text,expected);}
+  assert.equal(painted(a),'펼쳐서 보이는 풀이입니다.');
+  const opened=a.doc.querySelector('#opened');opened.removeAttribute('open');opened.dispatchEvent(new a.DomEvent('toggle',{bubbles:true}));
+  assert.equal(a.paints.has('mstts'),false,'the folded sentence must not stay marked');
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'마지막 문단입니다.');assert.equal(painted(a),'마지막 문단입니다.');
+  a.player.dispose();
+});
+test('a section opened ahead of the voice is read when the voice gets there',()=>{
+  const a=fixture({gap:120,html:FOLDS});a.play();
+  const closed=a.doc.querySelector('#closed');closed.setAttribute('open','');closed.dispatchEvent(new a.DomEvent('toggle',{bubbles:true}));
+  assert.deepEqual(readToEnd(a),['첫 문단입니다.','접힌 풀이의 제목입니다.','접혀서 보이지 않는 풀이입니다.','안쪽 제목입니다.','안쪽 풀이입니다.','펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.','마지막 문단입니다.']);
+  a.player.dispose();
+});
+// The natural moment to open a folded section is while its title is being read.
+test('a section opened under the title being read is read next, and ⏭ ⏮ count the page as it now stands',()=>{
+  const open=a=>{const closed=a.doc.querySelector('#closed');closed.setAttribute('open','');closed.dispatchEvent(new a.DomEvent('toggle',{bubbles:true}));};
+  const a=fixture({gap:120,paint:true,html:FOLDS});a.play();a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'접힌 풀이의 제목입니다.');
+  open(a);
+  assert.equal(painted(a),'접힌 풀이의 제목입니다.','the title being read stays marked');
+  assert.match(a.ui.querySelector('.mstts-player').textContent,/2\/8/,'the opened text is counted at once');
+  assert.deepEqual(readToEnd(a).slice(1),['접혀서 보이지 않는 풀이입니다.','안쪽 제목입니다.','안쪽 풀이입니다.','펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.','마지막 문단입니다.']);
+  a.player.dispose();
+  const b=fixture({gap:120,html:FOLDS});b.play();b.spoken.at(-1).onend();open(b);
+  b.clickButton('다음 문장');
+  assert.equal(b.spoken.at(-1).text,'접혀서 보이지 않는 풀이입니다.','⏭ goes to the first sentence of the opened section');
+  b.player.dispose();
+  const c=fixture({gap:120,html:FOLDS});c.play();c.spoken.at(-1).onend();c.spoken.at(-1).onend();
+  assert.equal(c.spoken.at(-1).text,'펼친 풀이의 제목입니다.');open(c);
+  c.clickButton('이전 문장');
+  assert.equal(c.spoken.at(-1).text,'안쪽 풀이입니다.','⏮ goes to the sentence that now stands before this one');
+  c.player.dispose();
+});
+test('folding the section being read: ⏭ and ▶ after a pause go to the first sentence after the fold, not past it',()=>{
+  const html='<html><head></head><body><main><p>앞의 문장입니다.</p><details id="d" open><summary>풀이의 제목입니다.</summary><p>풀이 안의 글입니다.</p></details><p>뒤의 첫 문장입니다.</p><p>뒤의 둘째 문장입니다.</p></main></body></html>';
+  const fold=a=>{const d=a.doc.querySelector('#d');d.removeAttribute('open');d.dispatchEvent(new a.DomEvent('toggle',{bubbles:true}));};
+  const a=fixture({gap:120,paint:true,html});a.play();a.spoken.at(-1).onend();a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'풀이 안의 글입니다.');
+  fold(a);assert.equal(a.paints.has('mstts'),false,'the folded sentence must not stay marked');
+  a.clickButton('다음 문장');
+  assert.equal(a.spoken.at(-1).text,'뒤의 첫 문장입니다.');assert.match(a.ui.querySelector('.mstts-player').textContent,/3\/4/);
+  a.player.dispose();
+  const b=fixture({gap:120,paint:true,html});b.play();b.spoken.at(-1).onend();b.spoken.at(-1).onend();
+  fold(b);b.clickButton('이전 문장');
+  assert.equal(b.spoken.at(-1).text,'풀이의 제목입니다.','⏮ goes to the last sentence still on screen before the fold');
+  b.player.dispose();
+  const c=fixture({gap:120,paint:true,html});c.play();c.spoken.at(-1).onend();c.spoken.at(-1).onend();
+  c.pause();fold(c);assert.equal(c.paints.has('mstts'),false,'a paused mark does not stay on folded text');
+  c.play();
+  assert.equal(c.spoken.at(-1).text,'뒤의 첫 문장입니다.');assert.equal(painted(c),'뒤의 첫 문장입니다.');
+  c.player.dispose();
+});
+// A highlight or a search mark cuts a text node in three and wraps the middle; taking the mark
+// off merges the pieces again. The words stay the same, the nodes the index names do not.
+test('a mark wrapped into the paragraph being read keeps the voice and the highlight on the same words',()=>{
+  const a=fixture({gap:120,paint:true,html:'<html><head></head><body><main><p>첫 번째 문장입니다. 두 번째 문장입니다. 세 번째 문장입니다. 네 번째 문장입니다.</p><p>다섯 번째 문장입니다.</p></main></body></html>'});
+  a.play();assert.equal(painted(a),'첫 번째 문장입니다.');
+  const index=textIndex(a.doc),at=index.text.indexOf('세 번째');
+  const [mark]=wrapOffsets(a.doc,at,at+4,{'data-test-mark':''},'',index);
+  assert.equal(a.doc.querySelector('p').childNodes.length,3,'the paragraph is now three nodes');
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'두 번째 문장입니다.');assert.equal(painted(a),'두 번째 문장입니다.');
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'세 번째 문장입니다.');assert.equal(painted(a),'세 번째 문장입니다.','a sentence that runs through the mark is marked whole');
+  assert.match(a.ui.querySelector('.mstts-player').textContent,/3\/5/);
+  // The mark comes off again, as the reader removes a highlight: the three nodes become one.
+  mark.replaceWith(...mark.childNodes);a.doc.body.normalize();
+  assert.equal(a.doc.querySelector('p').childNodes.length,1);
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'네 번째 문장입니다.');assert.equal(painted(a),'네 번째 문장입니다.');
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'다섯 번째 문장입니다.');assert.equal(painted(a),'다섯 번째 문장입니다.');
+  assert.match(a.ui.querySelector('.mstts-player').textContent,/5\/5/);
+  a.player.dispose();
+});
+test('a press on text inside a mark made after the read began jumps to that sentence',()=>{
+  const a=fixture({gap:120,html:'<html><head></head><body><main><p>첫 번째 문장입니다. 두 번째 문장입니다. 세 번째 문장입니다.</p></main></body></html>'});
+  a.play();
+  const index=textIndex(a.doc),at=index.text.indexOf('세 번째');
+  const [mark]=wrapOffsets(a.doc,at,at+4,{'data-test-mark':''},'',index);
+  a.clickNode(mark.firstChild,1);
+  assert.equal(a.spoken.at(-1).text,'세 번째 문장입니다.');
+  a.player.dispose();
+});
+test('text rewritten or taken away ahead of the voice: the read goes on with the page as it is now',()=>{
+  const a=fixture({gap:120,paint:true});a.play();
+  const paragraphs=a.doc.querySelectorAll('main p');
+  paragraphs[1].firstChild.data='고쳐 쓴 두 번째 문장입니다.';paragraphs[2].remove();a.geometry();
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'고쳐 쓴 두 번째 문장입니다.');assert.equal(painted(a),'고쳐 쓴 두 번째 문장입니다.');
+  assert.match(a.ui.querySelector('.mstts-player').textContent,/2\/3/,'the sentences are counted as the page now has them');
+  a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,'네 번째 문장입니다.');assert.equal(painted(a),'네 번째 문장입니다.');
+  const count=a.spoken.length;a.spoken.at(-1).onend();
+  assert.equal(a.spoken.length,count);assert.ok(a.button('소리내어 읽기'),'the read ends with the last sentence');
+  a.player.dispose();
+});
+// A pause is for thinking about the sentence just heard: opening a folded section or making a
+// highlight meanwhile must not send ▶ back to the top of the screen.
+test('▶ after a pause reads the paused sentence where it stands now, when a section was opened or a mark made meanwhile',()=>{
+  const a=fixture({gap:120,paint:true,html:FOLDS});a.play();
+  for(const expected of ['접힌 풀이의 제목입니다.','펼친 풀이의 제목입니다.','펼쳐서 보이는 풀이입니다.','마지막 문단입니다.']){a.spoken.at(-1).onend();assert.equal(a.spoken.at(-1).text,expected);}
+  a.pause();
+  const closed=a.doc.querySelector('#closed');closed.setAttribute('open','');closed.dispatchEvent(new a.DomEvent('toggle',{bubbles:true}));
+  a.play();
+  assert.equal(a.spoken.at(-1).text,'마지막 문단입니다.','the paused sentence, not the first one on screen');assert.equal(painted(a),'마지막 문단입니다.');
+  assert.match(a.ui.querySelector('.mstts-player').textContent,/8\/8/,'counted with the opened section');
+  a.player.dispose();
+  // A mark that begins right after a full stop adds a sentence break to the read text: the
+  // words are the same, the sentence list is not.
+  const b=fixture({gap:120,paint:true,html:'<html><head></head><body><main><p>가 문장입니다.</p><p>나 문장입니다.</p><p>다 문장입니다.라 문장입니다.</p><p>마 문장입니다.</p></main></body></html>'});
+  b.play();b.spoken.at(-1).onend();b.spoken.at(-1).onend();
+  assert.equal(b.spoken.at(-1).text,'다 문장입니다.라 문장입니다.');b.pause();
+  const index=textIndex(b.doc),at=index.text.indexOf('라 문');
+  wrapOffsets(b.doc,at,at+3,{'data-test-mark':''},'',index);
+  b.play();
+  assert.equal(b.spoken.at(-1).text,'다 문장입니다.','the paused sentence begins where it began');assert.equal(painted(b),'다 문장입니다.');
+  assert.match(b.ui.querySelector('.mstts-player').textContent,/3\/5/);
+  b.spoken.at(-1).onend();assert.equal(b.spoken.at(-1).text,'라 문장입니다.');
+  b.player.dispose();
+});
+test('a chapter replaced under a running read is not read from the old list: the read stops at the sentence end',()=>{
+  const a=fixture();a.play();
+  a.doc.querySelector('main').innerHTML='<p>새 장의 문장입니다.</p><p>새 장의 둘째 문장입니다.</p>';a.geometry();
+  const count=a.spoken.length;a.spoken.at(-1).onend();
+  assert.equal(a.spoken.length,count,'nothing of the chapter that left the screen is read');
+  assert.ok(a.button('소리내어 읽기'),'the player shows the stop');
+  a.play();assert.equal(a.spoken.at(-1).text,'새 장의 문장입니다.');
+  a.player.dispose();
+});
+// The sentence list used to stop at 4,000 sentences: further down, the sentence on screen was
+// not in it, and ▶ read the first sentence of the document instead.
+// Spoken text was cut at 1,000 characters, so a longer sentence was on the page in full while the
+// voice dropped its tail. A formula's source is hidden text inside the sentence: a sentence boundary
+// inside it (the space after a factorial's "!") made the next sentence read the whole formula again.
+// One long formula is a few hundred characters of source and thousands of spoken ones: what was
+// past 1,000 spoken characters was dropped too. It is now said in several utterances.
+test('a sentence or a speech too long for one utterance is read in pieces; a formula is spoken once, where it begins',()=>{
+  const clause='쉼표로 이어지는 마디가 하나 더 붙어서 문장이 계속 길어지고',long=Array(45).fill(clause).join(', ')+', 그래도 끝까지 읽어야 합니다.';
+  assert.ok(long.length>1500,String(long.length));
+  const katex=tex=>`<span class="katex"><span class="katex-mathml"><math><semantics><mrow></mrow><annotation encoding="application/x-tex">${tex}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">shown</span></span>`;
+  const a=fixture({gap:120,paint:true,html:`<html><head></head><body><main><p>첫 문단입니다.</p><p>${long}</p><p>계승은 ${katex('n! = n \\cdot (n-1)!')} 로 정의합니다.</p><p>합은 ${katex(Array.from({length:300},(_,i)=>`x_{${i+1}}`).join(' + '))} 입니다.</p><p>마지막 문단입니다.</p></main></body></html>`});a.play();
+  const read=[a.spoken.at(-1).text],marks=[painted(a)];
+  for(let i=0;i<80;i++){const before=a.spoken.length;a.spoken.at(-1).onend();if(a.spoken.length===before)break;read.push(a.spoken.at(-1).text);marks.push(painted(a));}
+  assert.equal(read[0],'첫 문단입니다.');assert.equal(read.at(-1),'마지막 문단입니다.');
+  const to=read.findIndex(text=>text.startsWith('계승은')),pieces=read.slice(1,to);
+  assert.ok(pieces.length>=4,`the long sentence was read in ${pieces.length} piece(s)`);
+  for(const piece of pieces)assert.ok(piece.length<=500,String(piece.length));
+  for(const piece of pieces.slice(0,-1))assert.match(piece,/,$/,'a piece ends where a reader would pause');
+  assert.equal(pieces.join(' '),long,'nothing dropped, nothing read twice');
+  assert.deepEqual(marks.slice(1,to),pieces,'the highlight covers the piece being read');
+  assert.ok(read[to].length>'계승은 '.length+5,read[to]);
+  assert.equal(read[to+1],'로 정의합니다.','the sentence that begins inside the formula is not sounded');
+  const said=read.slice(to+2,-2);
+  assert.ok(said.length>=5,`the long formula was said in ${said.length} part(s)`);
+  for(const part of said)assert.ok(part.length<=500,String(part.length));
+  assert.match(said[0],/^합은 /);assert.ok(said.join(' ').length>2000,String(said.join(' ').length));
+  for(const n of [1,77,150,233,300])assert.ok(new RegExp(`(^|\\D)${n}(\\D|$)`).test(said.join(' ')),`term ${n} is missing`);
+  assert.ok(said.at(-1).includes('300'),said.at(-1).slice(-40));
+  assert.deepEqual(read.slice(-2),['입니다.','마지막 문단입니다.']);
+  a.player.dispose();
+  // After a long speech said in parts, ⏸ and ▶ read the paused sentence again, under the same number.
+  const b=fixture({gap:120,paint:true,html:`<html><head></head><body><main><p>첫 문단입니다.</p><p>합은 ${katex(Array.from({length:300},(_,i)=>`x_{${i+1}}`).join(' + '))} 입니다.</p><p>가 문단입니다.</p><p>나 문단입니다.</p><p>다 문단입니다.</p><p>라 문단입니다.</p><p>마 문단입니다.</p><p>바 문단입니다.</p><p>사 문단입니다.</p><p>아 문단입니다.</p></main></body></html>`});b.play();
+  for(let i=0;i<40&&b.spoken.at(-1).text!=='가 문단입니다.';i++)b.spoken.at(-1).onend();
+  assert.equal(b.spoken.at(-1).text,'가 문단입니다.');
+  const counter=()=>b.ui.querySelector('.mstts-player').textContent.match(/\d+\/\d+/)[0],paused=counter();
+  b.pause();b.play();
+  assert.equal(b.spoken.at(-1).text,'가 문단입니다.','▶ reads the paused sentence');assert.equal(painted(b),'가 문단입니다.');assert.equal(counter(),paused);
+  b.spoken.at(-1).onend();assert.equal(b.spoken.at(-1).text,'나 문단입니다.');
+  // ⏮ over sentences that have nothing to say (the pieces inside the formula's source): it reads
+  // the sentence before them. It used to bounce forward to where it came from.
+  b.clickButton('이전 문장');assert.equal(b.spoken.at(-1).text,'가 문단입니다.');
+  b.clickButton('이전 문장');assert.equal(b.spoken.at(-1).text,'입니다.');
+  b.clickButton('이전 문장');assert.match(b.spoken.at(-1).text,/300$/,'the last part of the long speech: '+b.spoken.at(-1).text.slice(-30));
+  b.clickButton('다음 문장');assert.equal(b.spoken.at(-1).text,'입니다.','⏭ still skips forward over them');
+  // In the middle of the long speech: ▶ says the paused part again.
+  b.player.dispose();
+  const c=fixture({gap:120,paint:true,html:`<html><head></head><body><main><p>첫 문단입니다.</p><p>합은 ${katex(Array.from({length:300},(_,i)=>`x_{${i+1}}`).join(' + '))} 입니다.</p><p>가 문단입니다.</p></main></body></html>`});c.play();
+  c.spoken.at(-1).onend();c.spoken.at(-1).onend();c.spoken.at(-1).onend();
+  const part=c.spoken.at(-1).text;assert.ok(!part.startsWith('합은')&&/더하기/.test(part),part.slice(0,40));
+  c.pause();c.play();
+  assert.equal(c.spoken.at(-1).text,part,'▶ says the paused part of the long speech again');
+  c.player.dispose();
+});
+// The parts of a long speech belong to the sentence being read, not to the list. A list made again
+// under them (a section opened, a highlight painted) must not cost the parts still to be said:
+// the read used to go on with the next SENTENCE, or to start the whole speech over.
+// The parts of a long speech are words of the reading language they were made in. When another
+// language is chosen while they are being said (⏸, the settings, ▶), the new voice cannot say
+// them, and the same part number is another place in the new words: the speech is made again in
+// the new language and said from its first part.
+test('another reading language chosen in the middle of a long speech begins that speech again in the new language',()=>{
+  const katex=tex=>`<span class="katex"><span class="katex-mathml"><math><semantics><mrow></mrow><annotation encoding="application/x-tex">${tex}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">shown</span></span>`;
+  const html=`<html><head></head><body><main><p>첫 문단입니다.</p><p>합은 ${katex(Array.from({length:300},(_,i)=>`x_{${i+1}}`).join(' + '))} 입니다.</p><p>가 문단입니다.</p></main></body></html>`;
+  const voices=[{name:'Korean',lang:'ko-KR',voiceURI:'ko',localService:true},{name:'English',lang:'en-US',voiceURI:'en',localService:true}];
+  const a=fixture({gap:120,paint:true,html,voices});
+  // The settings panel as far as this page model goes: the selects the panel makes are kept, and
+  // the one property of a select the panel reads that the model lacks is supplied.
+  const made=[],create=a.ui.createElement.bind(a.ui);
+  a.ui.createElement=(name,...rest)=>{const element=create(name,...rest);if(name==='select'){made.push(element);if(!('selectedOptions' in element))Object.defineProperty(element,'selectedOptions',{configurable:true,get(){return [...this.querySelectorAll('option')].filter(option=>option.selected);}});}return element;};
+  const choose=language=>{
+    made.length=0;a.clickButton('낭독 설정');
+    const select=made[0];assert.ok(select,'the settings panel makes the language select first');
+    Object.defineProperty(select,'value',{configurable:true,get:()=>language});
+    select.dispatchEvent(new a.DomEvent('change'));
+    a.clickButton('낭독 설정');
+  };
+  const counter=()=>a.ui.querySelector('.mstts-player').textContent.match(/\d+\/\d+/)[0];
+  const numbers=parts=>parts.join(' ').match(/\d+/g).map(Number);
+  a.play();a.spoken.at(-1).onend();a.spoken.at(-1).onend();
+  const korean=a.spoken.at(-1).text,number=counter();
+  assert.ok(/더하기/.test(korean)&&!korean.startsWith('합은'),'the second part, in Korean: '+korean.slice(0,30));
+  assert.equal(a.spoken.at(-1).lang,'ko-KR');
+  a.pause();choose('en');a.play();
+  const english=[a.spoken.at(-1).text];
+  assert.ok(/plus/.test(english[0])&&!/더하기/.test(english[0]),'the speech is said in the language now chosen: '+english[0].slice(0,40));
+  assert.ok(english[0].startsWith('합은'),'…from its first part, so that none of it is stepped over: '+english[0].slice(0,30));
+  assert.equal(a.spoken.at(-1).lang,'en-US','…by a voice of that language');
+  assert.equal(counter(),number,'…under the same sentence number');
+  for(let i=0;i<60;i++){a.spoken.at(-1).onend();if(a.spoken.at(-1).text==='입니다.')break;english.push(a.spoken.at(-1).text);}
+  assert.ok(english.length>=5&&english.every(part=>part.length<=500&&!/더하기/.test(part)),'every part is in the new language and fits one utterance: '+english.map(part=>part.length).join(', '));
+  assert.deepEqual(numbers(english),Array.from({length:300},(_,i)=>i+1),'every term is said once, in order');
+  // The language left as it is: ⏸ ▶ says the paused part again, not the first one.
+  a.clickButton('이전 문장');a.clickButton('이전 문장');
+  const paused=a.spoken.at(-1).text;assert.ok(/plus/.test(paused)&&!paused.startsWith('합은'),paused.slice(0,30));
+  a.pause();a.play();assert.equal(a.spoken.at(-1).text,paused,'with the language unchanged the paused part is said again');
+  // Changed while the read runs: the part that is sounding ends, then the speech begins again in the new language.
+  choose('ko');
+  assert.equal(a.spoken.at(-1).text,paused,'choosing a language does not stop the voice');
+  a.spoken.at(-1).onend();
+  assert.ok(a.spoken.at(-1).text.startsWith('합은 x 1 더하기'),'after the part that was sounding, the speech begins again in the new language: '+a.spoken.at(-1).text.slice(0,30));
+  assert.equal(a.spoken.at(-1).lang,'ko-KR');
+  a.player.dispose();
+});
+test('a section opened or a highlight painted under a long speech loses none of its parts',()=>{
+  const katex=tex=>`<span class="katex"><span class="katex-mathml"><math><semantics><mrow></mrow><annotation encoding="application/x-tex">${tex}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">shown</span></span>`;
+  const html=`<html><head></head><body><main><p>첫 문단입니다.</p><p>합은 ${katex(Array.from({length:300},(_,i)=>`x_{${i+1}}`).join(' + '))} 입니다.</p><p>가 문단입니다.</p><details id="d"><summary>풀이의 제목입니다.</summary><p>풀이입니다.</p></details><p>나 문단입니다.</p></main></body></html>`;
+  const until=(a,last)=>{const read=[a.spoken.at(-1).text];for(let i=0;i<60&&read.at(-1)!==last;i++){a.spoken.at(-1).onend();read.push(a.spoken.at(-1).text);}return read;};
+  const counter=a=>a.ui.querySelector('.mstts-player').textContent.match(/\d+\/\d+/)[0];
+  const open=a=>{const d=a.doc.querySelector('#d');d.setAttribute('open','');d.dispatchEvent(new a.DomEvent('toggle',{bubbles:true}));};
+  // Left alone: the whole speech, and a counter that stays on the sentence while its parts are said.
+  const still=fixture({gap:120,paint:true,html});still.play();still.spoken.at(-1).onend();
+  const first=counter(still),all=['첫 문단입니다.',...until(still,'가 문단입니다.')],parts=all.slice(1,-2);
+  assert.ok(parts.length>=5&&all.at(-2)==='입니다.',JSON.stringify(all.map(text=>text.slice(0,12))));
+  still.player.dispose();
+  const counted=fixture({gap:120,paint:true,html});counted.play();counted.spoken.at(-1).onend();counted.spoken.at(-1).onend();counted.spoken.at(-1).onend();
+  assert.equal(counted.spoken.at(-1).text,parts[2]);assert.equal(counter(counted),first,'the counter stays on the sentence');
+  counted.player.dispose();
+  // A section opened further down while the second part sounds.
+  const a=fixture({gap:120,paint:true,html});a.play();a.spoken.at(-1).onend();a.spoken.at(-1).onend();
+  assert.equal(a.spoken.at(-1).text,parts[1]);
+  open(a);
+  assert.deepEqual(until(a,'가 문단입니다.'),all.slice(2),'every part still to be said is said, once');
+  a.player.dispose();
+  // A highlight painted into the same paragraph while the second part sounds: its text nodes change.
+  const b=fixture({gap:120,paint:true,html});b.play();b.spoken.at(-1).onend();b.spoken.at(-1).onend();
+  const index=textIndex(b.doc),at=index.text.indexOf('합은');
+  wrapOffsets(b.doc,at,at+2,{'data-test-mark':''},'',index);
+  assert.deepEqual(until(b,'가 문단입니다.'),all.slice(2),'every part still to be said is said, once');
+  assert.equal(painted(b),'가 문단입니다.');
+  b.player.dispose();
+  // Paused in the third part, a section opened meanwhile, ▶: the paused part again.
+  const c=fixture({gap:120,paint:true,html});c.play();c.spoken.at(-1).onend();c.spoken.at(-1).onend();c.spoken.at(-1).onend();
+  assert.equal(c.spoken.at(-1).text,parts[2]);
+  c.pause();open(c);c.play();
+  assert.equal(c.spoken.at(-1).text,parts[2],'▶ says the paused part again');
+  // ⏭ ⏮ inside the speech go part by part, and out of it at either end.
+  c.clickButton('다음 문장');assert.equal(c.spoken.at(-1).text,parts[3]);
+  c.clickButton('이전 문장');assert.equal(c.spoken.at(-1).text,parts[2]);
+  c.clickButton('이전 문장');c.clickButton('이전 문장');assert.equal(c.spoken.at(-1).text,parts[0]);
+  c.clickButton('이전 문장');assert.equal(c.spoken.at(-1).text,'첫 문단입니다.');
+  c.clickButton('다음 문장');assert.equal(c.spoken.at(-1).text,parts[0]);
+  for(let i=1;i<parts.length;i++)c.clickButton('다음 문장');
+  assert.equal(c.spoken.at(-1).text,parts.at(-1));
+  c.clickButton('다음 문장');assert.equal(c.spoken.at(-1).text,'입니다.');
+  c.player.dispose();
+});
+test('a long document is read from the sentence on screen, and counted to its end',()=>{
+  const total=9000,at=8500;
+  const a=fixture({gap:120,html:'<html><head></head><body><main>'+Array.from({length:total},(_,i)=>`<p>문장 ${i}입니다.</p>`).join('')+'</main></body></html>'});
+  a.reader.scrollTop=at*120+100;   // paragraph `at` is the first one inside the view
+  const began=Date.now();a.play();
+  assert.equal(a.spoken.at(-1).text,`문장 ${at}입니다.`);
+  assert.match(a.ui.querySelector('.mstts-player').textContent,new RegExp(`${at+1}/${total}(?!\\d)`));
+  a.spoken.at(-1).onend();assert.equal(a.spoken.at(-1).text,`문장 ${at+1}입니다.`);
+  assert.ok(Date.now()-began<5000,'starting far down a long document must not take seconds: '+(Date.now()-began)+'ms');
   a.player.dispose();
 });

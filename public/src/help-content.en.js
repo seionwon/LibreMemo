@@ -2604,7 +2604,7 @@ export const HELP_TOPICS = [
   "group": "features",
   "title": "Read aloud (TTS)",
   "summary": "Listen to the document or a selected passage, and choose the voice and speed.",
-  "keywords": "TTS tts read aloud speech text to speech narration listen play voice speed rate playback language pause last line margin selection read selection speaker",
+  "keywords": "TTS tts read aloud speech text to speech narration listen play voice speed rate playback language pause last line margin selection read selection speaker folded collapsed text highlight",
   "sections": [
    {
     "title": "Playing",
@@ -2630,9 +2630,15 @@ export const HELP_TOPICS = [
     ]
    },
    {
+    "title": "Folded text and highlights",
+    "paragraphs": [
+     "Text you have folded away is skipped: only its title is read. If you unfold it while listening, it is read when its turn comes. If you fold the part being read, the reading finishes that sentence and moves on to the next text on screen. Highlighting while you listen does not interrupt the reading: it goes on from the sentence it was on."
+    ]
+   },
+   {
     "title": "The sentence being read and one line at the bottom",
     "paragraphs": [
-     "In continuous scrolling, the sentence being read is underlined and the current view stays put. If the sentence reaches the bottom line, the view moves up to leave about one line of space at the bottom for the read-aloud toolbar. You can also move the toolbar by dragging its handle on the left. Paginated ebooks keep the last line of the page free as well: the page moves on once the line before it has been read, and reading continues from the line that was left."
+     "In continuous scrolling, the sentence being read is underlined and the current view stays put. A very long sentence is read in pieces cut at its commas, one piece marked at a time. If the sentence reaches the bottom line, the view moves up to leave about one line of space at the bottom for the read-aloud toolbar. You can also move the toolbar by dragging its handle on the left. Paginated ebooks keep the last line of the page free as well: the page moves on once the line before it has been read, and reading continues from the line that was left."
     ]
    },
    {
