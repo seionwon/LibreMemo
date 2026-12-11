@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {root,prepareAssets,packageAssets} from '../scripts/assets.mjs';
 import {pwaEntries} from '../public/src/distribution.js';
 import {createServer} from '../scripts/server.mjs';
-import {launchChrome,clickLibraryImport} from './chrome.mjs';
+import {launchChrome,clickLibraryImport,holdSystemClipboard} from './chrome.mjs';
 import {chooseDocumentExport} from './export-flow.mjs';
 import {subtitleFixtures} from './image-subtitle-fixtures.mjs';
 const frame='document.querySelector(".document-host:not([hidden]) iframe.document-frame")',doc=frame+'.contentDocument';
@@ -56,11 +56,13 @@ test('real Chrome: Pages-only image formats keep original pixels, copies, shared
 });
 
 test('real Chrome: Pages-only screenshot clipboard, iframe paste, pen alignment, phone, original archive and offline reopen',{timeout:240000},async()=>{
-  const env=await environment();let chrome,receiver;
+  const env=await environment();let chrome,receiver,releaseClipboard;
   try{
     chrome=await launchChrome();const page=chrome.page;await page.navigate(env.url);await page.click('#library-tab');await page.waitFor('document.hasFocus()');
     await page.send('Browser.grantPermissions',{origin:new URL(env.url).origin,permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
     const bytes=await readFile(join(root,'tests/fixtures/images/reading.png'));
+    // The picture must still be on the clipboard for the keyboard paste further down.
+    releaseClipboard=await holdSystemClipboard();
     await page.evaluate(`navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}),c=>c.charCodeAt(0))],{type:'image/png'})})])`);
     await page.click('#image-paste-button');await page.click('[data-image-clipboard]');await saved(page,null);const name=await page.evaluate('window.__mediaRecord.name');
     await draw(page,'pen',.15,.35,.7,.35);await saved(page,name,'window.__mediaRecord.metadata.annotations.length===1');
@@ -78,7 +80,7 @@ test('real Chrome: Pages-only screenshot clipboard, iframe paste, pen alignment,
     // debugging protocol also has to name the editing command (no menu handles it there).
     const pasteKey=process.platform==='darwin'?{modifiers:4,commands:['paste']}:{modifiers:2};
     await page.send('Input.dispatchKeyEvent',{type:'keyDown',...pasteKey,key:'v',code:'KeyV',windowsVirtualKeyCode:86});await page.send('Input.dispatchKeyEvent',{type:'keyUp',modifiers:pasteKey.modifiers,key:'v',code:'KeyV',windowsVirtualKeyCode:86});
-    await page.waitFor('document.querySelector("dialog[open] [data-duplicate-import]")');await page.click('[data-duplicate-import] [value=cancel]');
+    await page.waitFor('document.querySelector("dialog[open] [data-duplicate-import]")');await releaseClipboard();await page.click('[data-duplicate-import] [value=cancel]');
     receiver=await launchChrome();await receiver.page.navigate(env.url);
     await chooseFile(receiver.page,html,'screenshot-shared.html');await saved(receiver.page,'screenshot-shared.html','window.__mediaRecord.metadata.annotations.length===2&&window.__mediaRecord.metadata.bookmarks.length===1');assert.equal(await receiver.page.evaluate(geometry+'.length'),2);
     await chooseFile(receiver.page,pastedBytes,'same-original.png');await saved(receiver.page,'same-original.png');
@@ -91,7 +93,7 @@ test('real Chrome: Pages-only screenshot clipboard, iframe paste, pen alignment,
     await page.click('#library-tab');await page.click('#image-paste-button');await writeFile(join(root,'test-results/pages-only-screenshot-paste.png'),await page.screenshot());await page.click('[data-image-paste] [data-dialog-close]');
     await page.evaluate('navigator.serviceWorker.ready');await page.waitFor('!!navigator.serviceWorker.controller',45000);await page.send('Network.enable');await page.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});await page.navigate(env.url);await page.click('#library-tab');await page.click('#document-grid [data-open]');await saved(page,name,'window.__mediaRecord.metadata.annotations.length===2');
     assert.deepEqual(chrome.errors,[]);assert.deepEqual(receiver.errors,[]);await writeFile(join(root,'test-results/pages-only-screenshot-annotations.json'),JSON.stringify({status:'pass',clipboard:true,iframePaste:true,zoomPercent:checks,fontScale:1.1,annotations:2,bookmarks:1,archive:true,html:true,phone:320,offline:true,errors:[]},null,2));
-  }catch(error){if(chrome)await fail(chrome.page,'screenshot');if(receiver)await fail(receiver.page,'screenshot-receiver');throw error;}finally{await receiver?.close();await chrome?.close();await env.close();}
+  }catch(error){if(chrome)await fail(chrome.page,'screenshot');if(receiver)await fail(receiver.page,'screenshot-receiver');throw error;}finally{await releaseClipboard?.();await receiver?.close();await chrome?.close();await env.close();}
 });
 
 test('real Chrome: Pages-only subtitle formats share time outlines, text annotations, search and portable originals',{timeout:210000},async()=>{

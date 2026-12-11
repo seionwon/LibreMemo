@@ -1,5 +1,5 @@
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { readFile, writeFile, mkdir, rm, rename } from 'node:fs/promises';
+import { resolve, join, dirname, basename } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { crc32 } from '../public/src/zip.js';
@@ -28,11 +28,22 @@ export async function packageAssets(){
   for(const name of APP_FILES){const bytes=await readFile(join(root,'public',name));app[name]=/\.(?:png|bcmap|pfb|ttf|otf|wasm|woff2)$/.test(name)?{base64:bytes.toString('base64')}:{text:bytes.toString('utf8')};}
   return {app};
 }
+// The browser tests call prepareAssets() before every case, and several test files run at once.
+// A generated file is therefore replaced only when its content changed, and then in one step
+// (written beside it, then renamed): a page being served never reads a half-written file, and
+// the two 40 MB bundles are not written again for every test.
+async function writeChanged(path,data){
+  const next=Buffer.isBuffer(data)?data:Buffer.from(data);
+  try{if((await readFile(path)).equals(next))return false;}catch{/* not there yet */}
+  const partial=join(dirname(path),'.'+basename(path)+'.'+process.pid+'.tmp');
+  try{await writeFile(partial,next);await rename(partial,path);}finally{await rm(partial,{force:true});}
+  return true;
+}
 export async function prepareAssets(){
   const {version}=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
-  await writeFile(join(root,'public/src/version.js'),'// Generated from package.json by scripts/assets.mjs.\nexport const APP_VERSION = '+JSON.stringify(version)+';\n');
+  await writeChanged(join(root,'public/src/version.js'),'// Generated from package.json by scripts/assets.mjs.\nexport const APP_VERSION = '+JSON.stringify(version)+';\n');
   await mkdir(join(root,'public/icons'),{recursive:true});await mkdir(join(root,'public/downloads'),{recursive:true});
-  await writeFile(join(root,'public/icons/icon-192.png'),createIcon(192));await writeFile(join(root,'public/icons/icon-512.png'),createIcon(512));
-  const assets=await packageAssets();await writeFile(join(root,'public/distribution.json'),JSON.stringify(assets));await writeFile(join(root,'public/LibreMemo.html'),standaloneHTML(assets));
+  await writeChanged(join(root,'public/icons/icon-192.png'),createIcon(192));await writeChanged(join(root,'public/icons/icon-512.png'),createIcon(512));
+  const assets=await packageAssets();await writeChanged(join(root,'public/distribution.json'),JSON.stringify(assets));await writeChanged(join(root,'public/LibreMemo.html'),standaloneHTML(assets));
   for(const prefix of ['LibreMemo','librememo'])for(const suffix of ['-chrome.zip','-local.zip','-pages.zip','-install.html'])await rm(join(root,'public/downloads',prefix+suffix),{force:true});
 }

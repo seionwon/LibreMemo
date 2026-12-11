@@ -10,3 +10,5 @@ public/LibreMemo.html
 public/distribution.json
 public/downloads/
 .DS_Store
+# 생성 파일을 바꿔 쓰는 동안 잠깐 생기는 파일 (scripts/assets.mjs)
+public/**/.*.tmp

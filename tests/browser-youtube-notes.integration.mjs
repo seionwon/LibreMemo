@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createServer} from '../scripts/server.mjs';
 import {prepareAssets,root} from '../scripts/assets.mjs';
-import {launchChrome} from './chrome.mjs';
+import {launchChrome,holdSystemClipboard} from './chrome.mjs';
 import {installYouTubeFixture} from './youtube-player-fixture.mjs';
 
 test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, undo and survive reload without captions',{timeout:180000},async()=>{
-  await prepareAssets();const server=createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser;
+  await prepareAssets();const server=createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser,releaseClipboard;
   await mkdir(root+'/test-results',{recursive:true});
   try{
     browser=await launchChrome();const {page}=browser,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||'http://127.0.0.1:'+server.address().port+'/';
@@ -122,10 +122,11 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
     })()`);
     assert.deepEqual(roundtrip,{times:[10,83,95],links:3,lists:1,liveControls:false,archiveVideo:'M7lc1UVf-VE',archiveCount:3});
     await page.send('Browser.grantPermissions',{origin:new URL(url).origin,permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
+    releaseClipboard=await holdSystemClipboard();
     await page.click('#save-page');await page.waitFor('!!document.querySelector("[data-excerpt-copy]:enabled")');
     await page.click('[data-excerpt-copy]');
     await page.waitFor('document.querySelector("[data-excerpt-status]").textContent.includes("복사했습니다")');
-    const excerpt=await page.evaluate('navigator.clipboard.readText()');
+    const excerpt=await page.evaluate('navigator.clipboard.readText()');await releaseClipboard();
     for(const [label,seconds,body] of [['0:10',10,'링크로 추가한 장면'],['1:23',83,'첫 장면의 핵심'],['1:35',95,'수정한 장면']]){
       const link=`[${label}](https://www.youtube.com/watch?v=M7lc1UVf-VE&t=${seconds}s)`;
       assert.ok(excerpt.includes(link+'\n\n'+body),`the copied note links ${label} to its scene`);
@@ -197,5 +198,5 @@ test('real Chrome: Pages-only YouTube scene notes repeat, filter, export, edit, 
     assert.deepEqual(browser.errors,[]);
     await writeFile(root+'/test-results/youtube-moments-verification.json',JSON.stringify({layouts,annotations:3,singleDocument:true,sourceUnchanged:true,reload:true,exportRoundTrip:true,sceneMenuEditDelete:true,abSectionLoop:true,loopStopContinuesPlayback:true,sceneAnnotationSearch:true,excerptIncludesTimeLinks:true,deleteUndo:true,captionAttachmentPreservesTimes:true,withinThreeSecondsEditsExisting:true,folderScopedVideos:true,folderSecondTimeAddsNote:true,playerBoundary:'deterministic YouTube API fixture; no external playback assertion'},null,2));
   }catch(error){if(browser)await writeFile(root+'/test-results/youtube-moments-failure.png',await browser.page.screenshot()).catch(()=>{});throw error;}
-  finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+  finally{await releaseClipboard?.();await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });

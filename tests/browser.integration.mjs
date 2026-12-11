@@ -3,7 +3,7 @@ import {chooseDocumentExport} from './export-flow.mjs';
 import {publicAppURL} from '../public/src/install.js';
 // Requires permission to bind localhost and launch a dedicated Chrome process.
 // These are real browser checks, separate from the DOM/unit test suite.
-import test from 'node:test';
+import nodeTest from 'node:test';
 import {createServer as createHTTPServer} from 'node:http';
 import assert from 'node:assert/strict';
 import { mkdtemp, cp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
@@ -11,9 +11,13 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { root, prepareAssets } from '../scripts/assets.mjs';
 import { createServer } from '../scripts/server.mjs';
-import { launchChrome, clickSettingsAction, clickLibraryImport } from './chrome.mjs';
+import { launchChrome, clickSettingsAction, clickLibraryImport, shardOf } from './chrome.mjs';
 import { FORMAT_VERSION } from '../public/src/model.js';
 import { deflateRawSync } from 'node:zlib';
+// Every top-level test is registered as shard.test(...): see shardOf() in ./chrome.mjs.
+const shard=shardOf(nodeTest);
+// Which part of the tests this load registered ('' for all of them); the browser-app-N files check it.
+export const registeredShard=process.env.LIBREMEMO_BROWSER_SHARD||'';
 const appVersion=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
 async function revealAnnotation(page,doc,id){
   await page.evaluate(`(()=>{let node=${doc}.querySelector('[data-annotation="'+${JSON.stringify(id)}+'"]');if(!node)throw Error('Missing annotation');for(node=node.parentElement;node;node=node.parentElement)if(node.matches('details[data-annotation-group]'))node.open=true;})()`);
@@ -46,7 +50,7 @@ async function verifyLoadedSearchEnds(page,doc,prefix,total,click,screenshotName
   await writeFile(join(root,`test-results/sidebar-views-search-cleared-${screenshotName}.png`),await page.screenshot());
   await page.evaluate(`(()=>{const i=${doc}.querySelector('#${prefix}document-search');i.value=${JSON.stringify(query)};i.dispatchEvent(new Event('input',{bubbles:true}));})()`);await page.waitFor(`${doc}.querySelector('#${prefix}search-count').textContent===${JSON.stringify(`1 / ${total}개 결과`)}`);assert.deepEqual(await state(),expected(1));
 }
-test('real Chrome: MHTML import restores a Chrome archive, saves notes and exports self-contained HTML',{timeout:90000},async()=>{
+shard.test('real Chrome: MHTML import restores a Chrome archive, saves notes and exports self-contained HTML',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-mhtml-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder),requests=[];
   const site=createHTTPServer((request,response)=>{
@@ -106,7 +110,7 @@ test('real Chrome: MHTML import restores a Chrome archive, saves notes and expor
   }throw error;}
   finally{await chrome?.close();await Promise.all([new Promise(resolve=>server.close(resolve)),new Promise(resolve=>site.close(resolve))]);await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: duplicate HTML import offers cancel, fresh annotations or existing notes',{timeout:90000},async()=>{
+shard.test('real Chrome: duplicate HTML import offers cancel, fresh annotations or existing notes',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-duplicate-import-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -151,7 +155,7 @@ test('real Chrome: duplicate HTML import offers cancel, fresh annotations or exi
   }catch(error){if(chrome)console.error('Duplicate import diagnostics:',await chrome.page.evaluate('({status:document.querySelector("#status-left")?.textContent,toast:document.querySelector("#toast")?.textContent,dialog:document.querySelector("#dialog")?.textContent})'));throw error;}
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: duplicate HTML import preflights sizes and preserves exact v1 identities',{timeout:90000},async()=>{
+shard.test('real Chrome: duplicate HTML import preflights sizes and preserves exact v1 identities',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-duplicate-speed-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -181,7 +185,7 @@ test('real Chrome: duplicate HTML import preflights sizes and preserves exact v1
     console.log('Duplicate import 32 MiB exact-identity benchmark:',JSON.stringify(result));assert.deepEqual(chrome.errors,[]);
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: duplicate HTML import clears embedded notes and upgrades legacy streamed books',{timeout:90000},async()=>{
+shard.test('real Chrome: duplicate HTML import clears embedded notes and upgrades legacy streamed books',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-duplicate-large-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -203,7 +207,7 @@ test('real Chrome: duplicate HTML import clears embedded notes and upgrades lega
     assert.equal(await page.evaluate(`document.querySelector('.document-host:not([hidden]) iframe').contentDocument.querySelectorAll('[data-librememo-id="large-old"]').length`),0);assert.deepEqual(chrome.errors,[]);
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: reading controls provide one app TTS, wait for Play and keep upper zoom usable',{timeout:90000},async()=>{
+shard.test('real Chrome: reading controls provide one app TTS, wait for Play and keep upper zoom usable',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-reading-controls-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -282,7 +286,7 @@ test('real Chrome: reading controls provide one app TTS, wait for Play and keep 
     assert.deepEqual(chrome.errors,[]);await writeFile(join(root,'test-results/pages-only-zoom-sync.json'),JSON.stringify({status:'pass',nativeControls:true,plainControls:true,states:zoomStates,resetAndReopen:true,errors:[]},null,2));
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: TTS selection shares the main player and settings while keeping speech inside the selected range',{timeout:180000},async()=>{
+shard.test('real Chrome: TTS selection shares the main player and settings while keeping speech inside the selected range',{timeout:180000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-selection-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -355,7 +359,7 @@ test('real Chrome: TTS selection shares the main player and settings while keepi
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: TTS paused resume follows the new reading position without autoplay or stale chapter speech',{timeout:120000},async()=>{
+shard.test('real Chrome: TTS paused resume follows the new reading position without autoplay or stale chapter speech',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-resume-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -422,7 +426,7 @@ test('real Chrome: TTS paused resume follows the new reading position without au
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: TTS transport controls remain responsive to rapid pointer, keyboard and touch commands',{timeout:90000},async()=>{
+shard.test('real Chrome: TTS transport controls remain responsive to rapid pointer, keyboard and touch commands',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-controls-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -477,7 +481,7 @@ test('real Chrome: TTS transport controls remain responsive to rapid pointer, ke
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: palette controls stay above palettes and retain their settings and title-drag position',{timeout:60000},async()=>{
+shard.test('real Chrome: palette controls stay above palettes and retain their settings and title-drag position',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-palette-order-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -588,7 +592,7 @@ test('real Chrome: palette controls stay above palettes and retain their setting
     await page.click('[data-popover-close]');assert.equal(await page.evaluate('document.querySelector("#tool-popover").hidden'),true);assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: toolbar mode groups preserve selected text when creating notes from the floating toolbar',{timeout:120000},async()=>{
+shard.test('real Chrome: toolbar mode groups preserve selected text when creating notes from the floating toolbar',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-selection-note-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -650,7 +654,7 @@ test('real Chrome: toolbar mode groups preserve selected text when creating note
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode across save and export',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode across save and export',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-rectangle-fill-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -687,7 +691,7 @@ test('real Chrome: Pages-only circles and ellipses follow rectangle fill mode ac
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: toolbar mode groups remove semantic duplicates and keep area, underline and text annotations usable',{timeout:90000},async()=>{
+shard.test('real Chrome: toolbar mode groups remove semantic duplicates and keep area, underline and text annotations usable',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tool-modes-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -792,7 +796,7 @@ test('real Chrome: toolbar mode groups remove semantic duplicates and keep area,
     assert.deepEqual(exported,before);assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: standalone book export keeps lazy chapters and released assets; incomplete copies stay recoverable', {timeout:60000}, async () => {
+shard.test('real Chrome: standalone book export keeps lazy chapters and released assets; incomplete copies stay recoverable', {timeout:60000}, async () => {
   await prepareAssets();
   const folder=await mkdtemp(join(tmpdir(),'librememo-book-test-'));
   await cp(join(root,'public'),folder,{recursive:true});
@@ -843,7 +847,7 @@ test('real Chrome: standalone book export keeps lazy chapters and released asset
     if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});
   }
 });
-test('real Chrome: Pages-only annotated HTML export survives a fresh recipient library',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only annotated HTML export survives a fresh recipient library',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-share-export-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let sender,recipient;
   try{
@@ -880,7 +884,7 @@ test('real Chrome: Pages-only annotated HTML export survives a fresh recipient l
   }finally{await recipient?.close();await sender?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only pasted reading controls default to outline and retain navigation and font settings',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only pasted reading controls default to outline and retain navigation and font settings',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-pasted-reading-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome,stage='startup';const report={};
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -945,7 +949,7 @@ test('real Chrome: Pages-only pasted reading controls default to outline and ret
   finally{await writeFile(join(root,'test-results/pages-only-pasted-reading.json'),JSON.stringify(report,null,2));await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only Markdown paste keeps formatting, annotations and offline reading',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only Markdown paste keeps formatting, annotations and offline reading',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-markdown-paste-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome,stage='startup';
   const report={};
   try{
@@ -981,7 +985,7 @@ test('real Chrome: Pages-only Markdown paste keeps formatting, annotations and o
   finally{await writeFile(join(root,'test-results/pages-only-markdown-paste.json'),JSON.stringify(report,null,2));await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only URL use, safe text import, app tabs and optional installation',{timeout:60000},async()=>{
+shard.test('real Chrome: Pages-only URL use, safe text import, app tabs and optional installation',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-pages-only-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1076,7 +1080,7 @@ test('real Chrome: Pages-only URL use, safe text import, app tabs and optional i
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Chrome companion search has no iframe, preserves the reader and imports the actual article URL',{timeout:60000},async()=>{
+shard.test('real Chrome: Chrome companion search has no iframe, preserves the reader and imports the actual article URL',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-native-chrome-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1114,7 +1118,7 @@ test('real Chrome: Chrome companion search has no iframe, preserves the reader a
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: cross-origin CORS capture and blocked-site fallback use only the app',{timeout:60000},async()=>{
+shard.test('real Chrome: cross-origin CORS capture and blocked-site fallback use only the app',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-cors-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder),requests=[];
   const site=createHTTPServer((request,response)=>{
@@ -1163,7 +1167,7 @@ test('real Chrome: cross-origin CORS capture and blocked-site fallback use only 
   }finally{if(chrome)await chrome.close();await Promise.all([server,site].map(s=>new Promise(resolve=>s.close(resolve))));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: browsing, capture, local annotation, file writes, reopen and offline',{timeout:90000},async t=>{
+shard.test('real Chrome: browsing, capture, local annotation, file writes, reopen and offline',{timeout:90000},async t=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-web-test-'));await cp(join(root,'public'),folder,{recursive:true});await cp(join(root,'tests/fixtures'),join(folder,'fixtures'),{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1302,7 +1306,7 @@ test('real Chrome: browsing, capture, local annotation, file writes, reopen and 
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only annotation history groups idle input and continuous work without delaying autosave',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only annotation history groups idle input and continuous work without delaying autosave',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-history-timing-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -1344,7 +1348,7 @@ test('real Chrome: Pages-only annotation history groups idle input and continuou
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only history stays with the selected document across tabs, library entry and restoration',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only history stays with the selected document across tabs, library entry and restoration',{timeout:90000},async()=>{
   await prepareAssets();const server=createServer();let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -1381,19 +1385,22 @@ test('real Chrome: Pages-only history stays with the selected document across ta
   finally{await chrome?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('real Chrome: Pages-only history calendar browses years months and days with indexed paging and legacy migration',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only history calendar browses years months and days with indexed paging and legacy migration',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-history-calendar-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
     await page.send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Seoul'});await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
     // Upgrade an actual v3 database containing 1,500 snapshots across 17 years.
     // The new date index is not inserted by the fixture: production migration must build it.
+    // An old database is made in two requests, delete and open. The app opens its database on demand, and it
+    // may do so between the two: after a tab closes it is still reloading the library. Its new database would
+    // then stand where the old one belongs (VersionError), so the pair is repeated until the old version opens.
     await page.evaluate(`(async()=>{
       const {parseHTML}=await import('./src/document.js'),parsed=parseHTML('<html><head><title>Long-lived annotation history</title></head><body><p>Original book text is immutable.</p></body></html>');
       const rows=Array.from({length:1500},(_,i)=>{const id=i+1,created=i<1372?new Date(2010+i%14,i%12,i%28+1,12).getTime():i<1497?new Date(2024,1,29,12).getTime():i===1497?new Date(2024,2,1,0).getTime():i===1498?new Date(2025,11,31,23,59,59).getTime():new Date(2026,0,1,0).getTime();return {id,documentId:'calendar-book',created,kind:i?'edit':'baseline',annotations:[{id:'calendar-note',type:'note',anchor:'body',color:'#334155',width:3,opacity:1,points:[{x:.2,y:.2}],text:'Snapshot '+id+' '+('saved content '.repeat(30))}],bookmarks:[]};});
       parsed.metadata.annotations=structuredClone(rows.at(-1).annotations);window.calendarSource=parsed.html;window.calendarTarget=rows[1396];
-      await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});
-      await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',3);r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('documents',{keyPath:'id'});db.createObjectStore('contents',{keyPath:'documentId'});db.createObjectStore('settings');db.createObjectStore('revisions',{keyPath:'id',autoIncrement:true}).createIndex('documentId','documentId');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','contents','settings','revisions'],'readwrite');tx.objectStore('documents').add({id:'calendar-book',title:parsed.metadata.title,name:'long-lived.html',created:rows[0].created,modified:rows.at(-1).created,metadata:parsed.metadata,byteSize:new Blob([parsed.html]).size});tx.objectStore('contents').add({documentId:'calendar-book',html:parsed.html});tx.objectStore('settings').put('retained','calendar-migration');for(const row of rows)tx.objectStore('revisions').add(row);tx.objectStore('revisions').add({...rows[0],id:1501,documentId:'other-book'});tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});
+      for(const began=Date.now();;){await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});
+      try{await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',3);r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('documents',{keyPath:'id'});db.createObjectStore('contents',{keyPath:'documentId'});db.createObjectStore('settings');db.createObjectStore('revisions',{keyPath:'id',autoIncrement:true}).createIndex('documentId','documentId');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','contents','settings','revisions'],'readwrite');tx.objectStore('documents').add({id:'calendar-book',title:parsed.metadata.title,name:'long-lived.html',created:rows[0].created,modified:rows.at(-1).created,metadata:parsed.metadata,byteSize:new Blob([parsed.html]).size});tx.objectStore('contents').add({documentId:'calendar-book',html:parsed.html});tx.objectStore('settings').put('retained','calendar-migration');for(const row of rows)tx.objectStore('revisions').add(row);tx.objectStore('revisions').add({...rows[0],id:1501,documentId:'other-book'});tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});break;}catch(error){if(error?.name!=='VersionError'||Date.now()-began>10000)throw error;await new Promise(resolve=>setTimeout(resolve,50));}}
     })()`);
     await page.navigate(url);await page.waitFor('!!document.querySelector("[data-open=calendar-book]")');await page.click('[data-open=calendar-book]');await page.waitFor('!!document.querySelector(".tab.document.active .tab-dirty[hidden]")&&!!document.querySelector("[data-action=more]")');
     assert.equal(await page.evaluate(`(async()=>{const s=await import('./src/storage.js');return (await s.listRevisions('calendar-book')).length;})()`),1500);
@@ -1420,7 +1427,7 @@ test('real Chrome: Pages-only history calendar browses years months and days wit
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: separate annotations, immutable source, durable history, restoration and export',{timeout:90000},async()=>{
+shard.test('real Chrome: separate annotations, immutable source, durable history, restoration and export',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-history-test-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try {
@@ -1477,7 +1484,7 @@ test('real Chrome: separate annotations, immutable source, durable history, rest
     assert.equal(exported.source,'<html><head><title>Annotation history</title></head><body><p id="selection">Local source text remains unchanged across annotation history.</p></body></html>');assert.equal(exported.annotations,2);
     // Simulate legacy v1 data and verify upgrade without losing documents or preferences.
     await page.click('.tab.document.active .tab-close');await page.waitFor(`document.querySelectorAll('.tab.document').length===0`);
-    await page.evaluate(`(async()=>{await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents',{keyPath:'id'});r.result.createObjectStore('settings');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','settings'],'readwrite');tx.objectStore('documents').put({...${JSON.stringify(first)},title:'Annotation history',name:'source.html',created:Date.now(),modified:Date.now()});tx.objectStore('settings').put('legacy retained','migration-test');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});})()`);
+    await page.evaluate(`(async()=>{for(const began=Date.now();;){await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});try{await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents',{keyPath:'id'});r.result.createObjectStore('settings');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','settings'],'readwrite');tx.objectStore('documents').put({...${JSON.stringify(first)},title:'Annotation history',name:'source.html',created:Date.now(),modified:Date.now()});tx.objectStore('settings').put('legacy retained','migration-test');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});break;}catch(error){if(error?.name!=='VersionError'||Date.now()-began>10000)throw error;await new Promise(resolve=>setTimeout(resolve,50));}}})()`);
     await page.navigate(url);await page.waitFor(`!!document.querySelector('[data-open]')`);await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`!!document.querySelector('[data-action="more"]')`);
     const migrated=await state();assert.equal(migrated.id,first.id);assert.equal(migrated.html,first.html);assert.equal(migrated.revisions.length,1);
     assert.equal(await page.evaluate(`(async()=>{const {getSetting}=await import('./src/storage.js');return getSetting('migration-test');})()`),'legacy retained');
@@ -1489,7 +1496,7 @@ test('real Chrome: separate annotations, immutable source, durable history, rest
   } finally {if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: an annotated file is first shown with restored notes, zoom and reading position',{timeout:60000},async()=>{
+shard.test('real Chrome: an annotated file is first shown with restored notes, zoom and reading position',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-annotation-opening-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1531,7 +1538,7 @@ test('real Chrome: an annotated file is first shown with restored notes, zoom an
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: delayed annotation anchors never paint drawings stretched over the whole document',{timeout:60000},async()=>{
+shard.test('real Chrome: delayed annotation anchors never paint drawings stretched over the whole document',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-delayed-annotations-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1585,7 +1592,7 @@ test('real Chrome: delayed annotation anchors never paint drawings stretched ove
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: self-observing HTML settles without overlay resize feedback or scroll jitter',{timeout:45000},async()=>{
+shard.test('real Chrome: self-observing HTML settles without overlay resize feedback or scroll jitter',{timeout:45000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-jitter-test-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1608,7 +1615,7 @@ test('real Chrome: self-observing HTML settles without overlay resize feedback o
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: compact library shares titles and sources, keeps dense views usable and preserves notes',{timeout:90000},async()=>{
+shard.test('real Chrome: compact library shares titles and sources, keeps dense views usable and preserves notes',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-compact-library-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1694,7 +1701,7 @@ test('real Chrome: compact library shares titles and sources, keeps dense views 
     assert.deepEqual(await state(),before);assert.deepEqual(chrome.errors,[]);
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
-test('real Chrome: large library list and annotation autosave never deserialize book bodies',{timeout:60000},async()=>{
+shard.test('real Chrome: large library list and annotation autosave never deserialize book bodies',{timeout:60000},async()=>{
  await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-library-test-'));await cp(join(root,'public'),folder,{recursive:true});
  const server=createServer(folder);let chrome;
  try{
@@ -1718,7 +1725,7 @@ test('real Chrome: large library list and annotation autosave never deserialize 
  }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: saved date, modified date and title sort in both directions and persist across reloads',{timeout:45000},async()=>{
+shard.test('real Chrome: saved date, modified date and title sort in both directions and persist across reloads',{timeout:45000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-sort-test-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1751,7 +1758,7 @@ test('real Chrome: saved date, modified date and title sort in both directions a
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: adaptive file tabs shrink evenly before scrolling and preserve controls and document instances',{timeout:90000},async()=>{
+shard.test('real Chrome: adaptive file tabs shrink evenly before scrolling and preserve controls and document instances',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-adaptive-tabs-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1836,7 +1843,7 @@ test('real Chrome: adaptive file tabs shrink evenly before scrolling and preserv
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: visible file tabs keep one header row and preserve documents through switching and closing',{timeout:60000},async()=>{
+shard.test('real Chrome: visible file tabs keep one header row and preserve documents through switching and closing',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-visible-tabs-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1899,7 +1906,7 @@ test('real Chrome: visible file tabs keep one header row and preserve documents 
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: scrolling saves quietly in batches, preserves annotation history and flushes the last position on close',{timeout:60000},async()=>{
+shard.test('real Chrome: scrolling saves quietly in batches, preserves annotation history and flushes the last position on close',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-position-save-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -1965,7 +1972,7 @@ test('real Chrome: scrolling saves quietly in batches, preserves annotation hist
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness, legacy baselines, reopen and export',{timeout:90000},async()=>{
+shard.test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness, legacy baselines, reopen and export',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-pen-font-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2043,7 +2050,7 @@ test('real Chrome: font-scaled pen glyph alignment, padding, wrapping, thickness
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: annotation tree follows book TOC, prunes empty branches, remembers disclosure and navigates unopened chapters',{timeout:90000},async()=>{
+shard.test('real Chrome: annotation tree follows book TOC, prunes empty branches, remembers disclosure and navigates unopened chapters',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-annotation-tree-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2120,7 +2127,7 @@ test('real Chrome: annotation tree follows book TOC, prunes empty branches, reme
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates chapters and folds on reselection',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates chapters and folds on reselection',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-bookmark-tree-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2172,7 +2179,7 @@ test('real Chrome: Pages-only bookmark tree follows TOC positions, navigates cha
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only native TOC links move the visible reader after bookmark views and repeated source hashes',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only native TOC links move the visible reader after bookmark views and repeated source hashes',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-toc-navigation-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/toc-navigation.html'),'utf8');
@@ -2198,7 +2205,7 @@ test('real Chrome: Pages-only native TOC links move the visible reader after boo
 });
 
 
-test('real Chrome: Pages-only script-driven TOC, history navigation and scroll targets reach the visible reader',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only script-driven TOC, history navigation and scroll targets reach the visible reader',{timeout:120000},async()=>{
   await prepareAssets();const temporary=await mkdtemp(join(tmpdir(),'librememo-scripted-navigation-'));await cp(join(root,'public'),temporary,{recursive:true});const server=createServer(temporary);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/scripted-navigation.html'),'utf8');
@@ -2228,7 +2235,7 @@ test('real Chrome: Pages-only script-driven TOC, history navigation and scroll t
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(temporary,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only body links and previous-next source controls navigate the visible reader without disturbing bookmarks',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only body links and previous-next source controls navigate the visible reader without disturbing bookmarks',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-source-navigation-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`,source=await readFile(join(root,'tests/fixtures/source-navigation.html'),'utf8');
@@ -2282,7 +2289,7 @@ test('real Chrome: Pages-only body links and previous-next source controls navig
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: annotation tree keeps the confirmed opening and the deepest known partial location without rewriting notes',{timeout:90000},async()=>{
+shard.test('real Chrome: annotation tree keeps the confirmed opening and the deepest known partial location without rewriting notes',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-partial-location-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2336,7 +2343,7 @@ test('real Chrome: annotation tree keeps the confirmed opening and the deepest k
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: whole-book search waits for Enter on desktop and a button on mobile, then jumps to highlighted keywords in unopened chapters',{timeout:90000},async()=>{
+shard.test('real Chrome: whole-book search waits for Enter on desktop and a button on mobile, then jumps to highlighted keywords in unopened chapters',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-book-search-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2421,7 +2428,7 @@ test('real Chrome: whole-book search waits for Enter on desktop and a button on 
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: sidebar view choices collapse the TOC only when reselecting the active outline',{timeout:90000},async()=>{
+shard.test('real Chrome: sidebar view choices collapse the TOC only when reselecting the active outline',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-toc-reclick-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2469,7 +2476,7 @@ test('real Chrome: sidebar view choices collapse the TOC only when reselecting t
   }finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: native sidebar view choices are visible on open and preserve the original book tree and export',{timeout:60000},async()=>{
+shard.test('real Chrome: native sidebar view choices are visible on open and preserve the original book tree and export',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-native-sidebar-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2598,7 +2605,7 @@ test('real Chrome: native sidebar view choices are visible on open and preserve 
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: long-document search index is lazy, reused, mutation-aware and responsive',{timeout:120000},async()=>{
+shard.test('real Chrome: long-document search index is lazy, reused, mutation-aware and responsive',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-search-index-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2660,7 +2667,7 @@ test('real Chrome: long-document search index is lazy, reused, mutation-aware an
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: sidebar view choices stay available for HTML without a TOC or headings',{timeout:90000},async()=>{
+shard.test('real Chrome: sidebar view choices stay available for HTML without a TOC or headings',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-no-toc-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -2696,7 +2703,7 @@ test('real Chrome: sidebar view choices stay available for HTML without a TOC or
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: sidebar view choices preserve search drafts, navigate saved notes and keep bookmarks editable',{timeout:60000},async()=>{
+shard.test('real Chrome: sidebar view choices preserve search drafts, navigate saved notes and keep bookmarks editable',{timeout:60000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-sidebar-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2752,7 +2759,7 @@ test('real Chrome: sidebar view choices preserve search drafts, navigate saved n
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: sidebar view choices preserve word and sentence selection with blank-only fullscreen',{timeout:90000},async()=>{
+shard.test('real Chrome: sidebar view choices preserve word and sentence selection with blank-only fullscreen',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-text-clicks-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2796,7 +2803,7 @@ test('real Chrome: sidebar view choices preserve word and sentence selection wit
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only first-run folder welcome is automatic, readable and recoverable',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only first-run folder welcome is automatic, readable and recoverable',{timeout:90000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-first-run-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome,unsupported;
   try{
@@ -2867,7 +2874,7 @@ test('real Chrome: Pages-only first-run folder welcome is automatic, readable an
   finally{await unsupported?.close();await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only data folder copies imported originals and restores all data on a fresh device',{timeout:150000},async()=>{
+shard.test('real Chrome: Pages-only data folder copies imported originals and restores all data on a fresh device',{timeout:150000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-data-folder-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let sender,recipient;
   try{
@@ -2929,7 +2936,7 @@ test('real Chrome: Pages-only data folder copies imported originals and restores
   }finally{await recipient?.close();await sender?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: folder setup explains subfolders and preserves connections through cancellation and retry',{timeout:45000},async()=>{
+shard.test('real Chrome: folder setup explains subfolders and preserves connections through cancellation and retry',{timeout:45000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-folder-setup-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   try{
@@ -2993,7 +3000,7 @@ function sidebarEditionHTML(...args){
   return editionHTML(...args).replace('</style>','#reader-nav{position:fixed;left:0;top:0;bottom:0;overflow:auto;width:300px;box-sizing:border-box;background:white}#reader-main{margin-left:300px}</style>');
 }
 
-test('real Chrome: Pages-only annotations and bookmarks move to a new edition without changing the old book',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only annotations and bookmarks move to a new edition without changing the old book',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-edition-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   const install='에이전트를 설치하고 터미널에서 처음 실행해 봅니다.',removed='이 문단은 다음 판에서 통째로 지워집니다.',result='명령을 실행한 뒤에는 결과를 꼭 확인합니다.';
@@ -3074,7 +3081,7 @@ test('real Chrome: Pages-only annotations and bookmarks move to a new edition wi
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only precise bookmarks retain the saved text point across editions and reflow',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only precise bookmarks retain the saved text point across editions and reflow',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-precise-bookmark-'));await cp(join(root,'public'),folder,{recursive:true});
   const server=createServer(folder);let chrome;
   const long=Array.from({length:90},(_,i)=>`${i+1}번째 기록을 살펴보며 정확한 본문 위치를 확인합니다. 각 문장은 서로 다른 번호를 가집니다.`).join(' '),repeat='같은 문장이 반복되어도 읽던 곳을 기억합니다. 중요한 부분은 따로 확인합니다.';
@@ -3123,7 +3130,7 @@ test('real Chrome: Pages-only precise bookmarks retain the saved text point acro
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only shared sidebar opens on the left, resizes and restores its portable width',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only shared sidebar opens on the left, resizes and restores its portable width',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-sidebar-left-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -3168,7 +3175,7 @@ test('real Chrome: Pages-only shared sidebar opens on the left, resizes and rest
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only TTS diagram paint stays thin and leaves SVG glyphs intact',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only TTS diagram paint stays thin and leaves SVG glyphs intact',{timeout:120000},async()=>{
   await prepareAssets();const folder=await mkdtemp(join(tmpdir(),'librememo-tts-diagram-'));await cp(join(root,'public'),folder,{recursive:true});const server=createServer(folder);let chrome;
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const page=chrome.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
@@ -3206,7 +3213,7 @@ test('real Chrome: Pages-only TTS diagram paint stays thin and leaves SVG glyphs
   finally{await chrome?.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
-test('real Chrome: Pages-only UI font sizes persist and reach both kinds of sidebar independently of the body',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only UI font sizes persist and reach both kinds of sidebar independently of the body',{timeout:120000},async()=>{
   await prepareAssets();
   const server=createServer();let chrome;
   try {
@@ -3275,7 +3282,7 @@ test('real Chrome: Pages-only UI font sizes persist and reach both kinds of side
   }
 });
 
-test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and book sidebars',{timeout:120000},async()=>{
+shard.test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and book sidebars',{timeout:120000},async()=>{
   await prepareAssets();
   const server=createServer();let chrome;
   try{
@@ -3352,7 +3359,7 @@ test('real Chrome: Pages-only — only the pencil starts TOC renaming in app and
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('real Chrome: Pages-only book volume TOC summaries show part/chapter totals without overflow and export cleanly',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only book volume TOC summaries show part/chapter totals without overflow and export cleanly',{timeout:90000},async()=>{
   await prepareAssets();
   const server=createServer();let chrome;
   try{
@@ -3398,7 +3405,7 @@ test('real Chrome: Pages-only book volume TOC summaries show part/chapter totals
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('real Chrome: Pages-only quiz radio, checkbox and short-answer controls keep selections and submit in isolated runtime',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only quiz radio, checkbox and short-answer controls keep selections and submit in isolated runtime',{timeout:90000},async()=>{
   await prepareAssets();
   const server=createServer();let chrome;
   try{
@@ -3508,7 +3515,7 @@ test('real Chrome: Pages-only quiz radio, checkbox and short-answer controls kee
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));}
 });
 
-test('real Chrome: Pages-only zoomable images and SVG diagrams open on click/tap, zoom via wheel and pinch, pan, and close on click/tap',{timeout:90000},async()=>{
+shard.test('real Chrome: Pages-only zoomable images and SVG diagrams open on click/tap, zoom via wheel and pinch, pan, and close on click/tap',{timeout:90000},async()=>{
   await prepareAssets();
   const server=createServer();let chrome;
   try{

@@ -7336,3 +7336,60 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - 사람이 귀로 들어 확인하지는 못했습니다. 소리는 엔진의 오디오 요소로 쟀습니다.
   - 긴 말을 나눈 조각의 경계는 낱말 사이입니다. 그래서 「x」와 그 뒤의 번호 사이에서 나뉘어, 두 조각 사이에 짧은 틈이 들릴 수 있습니다. 빠지는 낱말은 없습니다.
 - **최종 게시·온라인 확인 (2026-12-11 19:51:48 +09:00):** 커밋 `81106afc41c886437fe227e138380a930d276089`의 [Actions 48764856203](https://github.com/seionwon/LibreMemo/actions/runs/48764856203)에서 `build`(2분 50초), `deploy`(31초), `verify`(12분 23초)가 모두 성공해 [LibreMemo 1.9.110](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. `build`의 단위 검사는 1,114개 가운데 1,113개가 통과했고 실패는 없습니다. 건너뛴 한 개는 macOS에서만 도는 조건 검사입니다. 공개 Chrome 검사는 **95개가 모두 통과했고 실패와 생략은 0개**입니다. 이 가운데 낭독 버튼을 누르는 검사는 여섯 개입니다(「TTS paused resume」, 「TTS transport controls」, 「TTS selection」, 「reading controls」, PDF 공통 검사, 모든 형식 공통 검사). 공개 검사 목록에는 `tests/browser-tts.integration.mjs`가 들어 있지 않으므로, 이번에 더한 Chrome 검사(네트워크 음성, 접은 곳, 긴 문서)는 이 Mac에서만 돌았습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js`의 `APP_VERSION = "1.9.110"`, `src/read-aloud.js`, `src/help-content.js`, `src/help-content.en.js`)은 HTTP 200으로 받았고 이 Mac에서 만든 `dist/`와 바이트가 같습니다. 서비스 워커(`sw.js`, `VERSION = "1.9.110"`, `CACHE = 'librememo-e88da6d8'`)도 정상으로 받았습니다. `sw.js`는 아이콘 두 개의 해시 값과 거기서 나온 캐시 이름만 이 Mac에서 만든 것과 다릅니다. 게시된 사이트에서 사람이 귀로 듣는 확인은 하지 않았습니다.
+
+<a id="hist-20261211-002"></a>
+### 2026-12-11 21:15:41 +09:00 — 실제 Chrome 검사를 여러 파일씩 동시에 돌려 21분 30초 걸리던 것을 3분 안쪽으로 줄임 (검사 도구만 바꿈, 앱은 1.9.110 그대로)
+
+| 항목 | 내용 |
+| --- | --- |
+| ID | hist-20261211-002 |
+| 변경 종류 | 검사 실행기(`scripts/test-browser.mjs`, `package.json`의 `test:browser`), 검사 도구(`tests/chrome.mjs`), 생성 파일 준비(`scripts/assets.mjs`), Chrome 검사 파일(`tests/browser.integration.mjs`, `tests/browser-app-1.integration.mjs`부터 `tests/browser-app-4.integration.mjs`까지, `tests/browser-format-parity.integration.mjs`, `tests/browser-harness.integration.mjs`, 클립보드를 쓰는 검사 파일 셋), 단위 검사(`tests/chrome-guard.test.mjs`, `tests/chrome-pointer.test.mjs`), 공개 검증의 파일 목록(`.github/workflows/deploy-pages.yml`), 안내(`README.md`, `README.en.md`), `.gitignore` |
+| 상태 | 검사 도구만 바꿨고 앱은 1.9.110 그대로입니다. 이 Mac의 Chrome 검사 136개가 네 번 연달아 모두 통과했습니다(2분 45초에서 2분 53초 사이). GitHub의 공개 검증 결과는 끝난 뒤 이 항목의 끝에 적습니다. |
+
+- **요청:** 사용자가 2026-12-11에 「LibreMemo의 크롬 검사에 왜 25분이나 걸리는 것이지?」라고 묻고, 이어서 「시간을 줄일 수는 없는 거야?」라고 물었습니다.
+- **오래 걸리던 까닭(바꾸기 전에 잰 값):** `npm run test:browser`는 검사 133개를 한 번에 하나씩 돌렸습니다. 검사마다 Chrome을 새 프로필로 띄우고 앱을 처음부터 엽니다. 같은 날 1.9.110을 검사한 전체 실행은 21분 30초였습니다(hist-20261211-001).
+  - 파일 하나(`tests/browser.integration.mjs`, 검사 59개)가 6분 24초를 썼습니다.
+  - 검사 하나(문서 형식 53가지를 Chrome 하나에서 차례로 여는 검사)가 혼자 5분 7초를 썼습니다.
+  - 검사 안에서 쓴 시간을 모두 더하면 19분 58초입니다. 나머지 1분 32초는 대부분 파일 18개가 끝날 때마다 5초쯤 기다린 시간입니다. Chrome을 닫으면서 건 5초짜리 타이머가 Chrome이 닫힌 뒤에도 남아 있어서, 파일의 마지막 검사가 끝나도 검사 프로세스가 5초 동안 끝나지 못했습니다.
+  - 검사마다 생성 파일 두 개(`public/distribution.json` 39MB, `public/LibreMemo.html` 42MB)를 내용이 같아도 새로 썼습니다.
+- **바꾼 것:**
+  1. **검사 파일을 여러 개씩 동시에 돌립니다.** `npm run test:browser`가 `scripts/test-browser.mjs`를 부릅니다. 이 실행기는 생성 파일을 한 번 준비한 다음 검사 파일을 여러 개씩 동시에 돌립니다. 동시에 돌리는 파일 수는 코어 수의 절반이고 많아도 여덟입니다. `LIBREMEMO_BROWSER_TEST_CONCURRENCY`로 정할 수 있고, 1을 주면 전처럼 하나씩 돕니다. 검사마다 Chrome을 따로 띄우는 것은 그대로입니다. `npm run test:browser -- --test-name-pattern=TTS`처럼 뒤에 붙인 값은 `node --test`로 넘어갑니다.
+  2. **가장 긴 파일의 검사를 네 파일로 나눠 돌립니다.** `tests/browser-app-1.integration.mjs`부터 `tests/browser-app-4.integration.mjs`까지 네 파일이 `LIBREMEMO_BROWSER_SHARD`를 `1/4`부터 `4/4`까지로 정하고 `tests/browser.integration.mjs`를 불러옵니다. 그 파일의 맨 위 검사 59개는 `shard.test(…)`로 등록하고, 네 파일이 차례대로 하나씩 나눠 가집니다(`tests/chrome.mjs`의 `shardOf`). 변수를 주지 않고 그 파일을 바로 돌리면 59개가 모두 돕니다. 검사의 내용과 자리는 그대로이고, 실패하면 전과 같이 그 검사의 제 줄이 보고됩니다. 네 파일은 프로세스를 따로 써야 하므로(`node --test`는 파일마다 프로세스를 따로 띄웁니다), 한 프로세스에서 둘 이상을 불러오면 그 까닭을 적어 실패합니다.
+  3. **5분짜리 검사는 문서 형식들을 Chrome 여러 개에 나눠 엽니다.** 코어가 16개인 이 Mac에서는 Chrome 넷이 53가지 형식을 나눠 맡습니다. Chrome의 수는 코어 수를 4로 나눈 값이고 많아도 넷이며, `LIBREMEMO_FORMAT_PARITY_BROWSERS`로 정할 수 있습니다. 기준이 되는 HTML은 첫째 Chrome이 재고, 나머지는 그 값이 나오기를 기다렸다가 견줍니다. 5분 7초 걸리던 검사가 1분 26초에서 1분 28초 사이에 끝납니다. GitHub의 검사 기계는 코어가 넷이라 전처럼 Chrome 하나로 돕니다.
+  4. **시스템 클립보드를 쓰는 검사 셋은 차례를 지킵니다.** 클립보드는 컴퓨터에 하나뿐이어서, 복사하고 읽는 사이에 다른 검사가 끼어들면 틀린 값을 읽습니다. `holdSystemClipboard()`가 임시 폴더에 잠금 폴더를 만들어, 한 번에 한 검사만 클립보드를 쓰게 합니다. 잠금을 쥔 프로세스가 죽었거나 잠금이 10분을 넘겼으면 다음 검사가 넘겨받습니다.
+  5. **생성 파일은 내용이 달라졌을 때만, 한 번에 바꿔 씁니다.** `prepareAssets()`가 내용이 같은 파일은 다시 쓰지 않습니다. 달라졌으면 옆에 쓴 다음 이름을 바꿉니다. 그래서 다른 검사의 Chrome이 반쯤 쓰인 파일을 받는 일이 없습니다.
+  6. **Chrome을 닫으면서 건 5초짜리 타이머는 Chrome이 닫히는 대로 풉니다.**
+  7. **공개 검증의 파일 목록**에서 `tests/browser.integration.mjs`를 위의 네 파일로 바꿨습니다. 도는 검사는 같습니다.
+- **돌리면서 드러난 문제 여섯과 고친 것:** 앞의 다섯은 전부터 있던 것입니다. 한 번에 하나씩 돌 때는 때가 맞거나 쓸 일이 없어서 드러나지 않았습니다. 여섯째는 동시에 돌리는 것과 상관없이, 이 Mac의 화면이 꺼지는 순간에 생깁니다.
+  - **미끄러져 들어오는 버튼을 누르는 자리.** 고치지 않은 파일들을 여섯 개씩 돌린 첫 실행에서 133개 가운데 하나(「scrolling saves quietly in batches…」)가 `Timed out waiting for: !document.querySelector("#retry-save")`로 떨어졌습니다. 상태 표시줄은 0.22초 동안 아래에서 미끄러져 올라옵니다. 검사는 「저장 재시도」 버튼이 생기자마자 눌렀고, `page.click()`은 올라오는 도중의 위치를 재서 그 자리를 눌렀습니다. 한 번에 하나씩 돌 때는 재는 때와 누르는 때가 거의 같아서 맞았고, 컴퓨터가 바쁘면 빗나갔습니다. **고침:** `click()`이 프레임마다 위치를 재고, 두 프레임이 잇달아 같을 때(곧 멈춘 뒤에) 누릅니다. 멈춰 있는 버튼은 전과 같이 두 프레임 만에 누릅니다.
+  - **Chrome이 깨운 Google 업데이터가 검사 프로세스를 붙잡음.** 새 실행기의 첫 실행에서 검사 133개는 3분 30초쯤에 모두 통과했는데, 두 파일의 프로세스가 그 뒤로 8분 넘게 끝나지 않았습니다. 맥의 Chrome은 가끔 Google 업데이터(`GoogleUpdater --wake-all`)를 깨웁니다. 업데이터는 Chrome의 오류 출력(stderr)을 물려받고, Chrome이 닫힌 뒤에도 10분쯤 더 돕니다. 검사는 그 출력을 파이프로 읽고 있었으므로, 업데이터가 파이프의 반대쪽을 쥐고 있는 동안 검사 프로세스가 끝나지 못했습니다. `lsof`로 파이프의 반대쪽을 쥔 프로세스가 `GoogleUpdater`와 `chrome_crashpad_handler`인 것을 확인했습니다. **고침:** `launchChrome()`이 Chrome의 오류 출력을 프로필 폴더의 파일(`chrome-stderr.log`)로 보내고, DevTools 주소를 그 파일에서 읽습니다(`startBrowser`). 업데이터는 건드리지 않았습니다.
+  - **닫힌 Chrome을 기다리는 단계.** Chrome이 닫힌 뒤에도 진행 중이던 단계는 제한 시간을 다 채우고서야 실패했습니다(잰 값 40.7초). 이제 `CDP closed`로 바로 실패합니다. 형식 검사에서 Chrome 하나가 실패하면 나머지를 닫고 바로 끝내는 데 씁니다.
+  - **옛 버전 데이터베이스를 만드는 두 요청 사이에 앱이 끼어듦.** 여덟 개씩 세 번 돌린 가운데 한 번, 검사 하나(「separate annotations, immutable source, durable history, restoration and export」)가 `VersionError: The requested version (1) is less than the existing version (4).`로 떨어졌습니다. 검사는 옛 데이터를 흉내 내려고 앱의 데이터베이스를 지우고 버전 1로 다시 엽니다. 앱은 데이터베이스가 지워지면 연결을 닫았다가 다음에 필요할 때 버전 4로 다시 엽니다. 탭을 닫은 직후의 앱은 아직 보관함 목록을 다시 읽는 중이어서, 그 읽기가 두 요청 사이에 끼어들면 버전 4 데이터베이스가 먼저 생깁니다. 실제 Chrome에서 그 순간을 만들어 같은 오류를 두 번 재현했습니다. **고침:** 검사의 두 곳에서, 옛 버전으로 열릴 때까지 지우기와 열기를 되풀이합니다(같은 재현에서 두 번째 시도에 열렸습니다). 앱은 바꾸지 않았습니다.
+  - **닫히는 중인 창이 누름을 가로챔.** 위의 것까지 고친 코드로 여덟 개씩 세 번 돌린 가운데 한 번, 검사 하나(「Pages-only UI font sizes persist and reach both kinds of sidebar independently of the body」)가 `Timed out waiting for: document.querySelector("#dialog").open&&!!document.querySelector("#settings-execution")`로 떨어졌습니다. 이 검사는 붙여넣기 창에서 「저장」을 누르고, 문서가 보이면 곧바로 설정 버튼을 누릅니다. 앱은 문서를 보여 준 다음에 붙여넣기 창을 닫습니다. 실제 Chrome에서 다섯 번 재 보니 한가할 때 그 사이는 3~5밀리초였습니다. 창이 열려 있는 동안에는 창 밖의 버튼을 눌러도 그 누름이 창으로 갑니다. 컴퓨터가 바빠서 그 사이가 벌어지면 설정 버튼을 누른 것이 사라지고, 검사는 열리지 않는 설정 창을 15초 동안 기다립니다. **고침:** `click()`이 누를 자리에 그 버튼이 실제로 놓일 때까지 기다렸다가 누릅니다. 120프레임(2초쯤)이 지나도 가려져 있으면 무엇이 가리고 있는지를 적어 실패합니다(예: `Element is covered by dialog#cover: #outside`). 기존 검사 가운데 가려진 버튼을 누르는 곳이 있는지 전체 검사를 한 번 돌려 조사했고, 한 곳도 없었습니다.
+  - **화면이 꺼지는 순간, 열려 있던 Chrome이 멈춤.** 같은 세 번 가운데 첫 실행에서 검사 일곱 개가 `CDP timeout: Runtime.evaluate`로 떨어졌습니다. 일곱 개 모두 실행을 시작할 때 같이 뜬 여덟 파일의 첫 검사였습니다. macOS의 시스템 로그를 보니, 실행을 시작하고 3초 뒤인 20:26:37에 이 Mac의 화면이 꺼졌습니다(입력이 20분 동안 없었습니다). 오늘 돌린 다른 실행 가운데 화면이 꺼지는 순간에 검사가 돌고 있던 실행은 없었습니다. **재현:** 헤드리스 Chrome 셋을 띄워 놓고, 꺼져 있던 화면이 켜졌다가 다시 꺼지는 동안 75초에 걸쳐 초마다 프레임 수를 쟀습니다. 검사와 같은 옵션으로 띄운 Chrome은 화면이 꺼진 바로 그 순간(20:45:22)에 페이지가 `hidden`이 되었습니다. 그 뒤 53초 동안 프레임이 하나도 나오지 않았고, 0.1초 타이머는 1초에 한 번만 돌았으며, 두 프레임을 기다리는 단계 35개가 모두 20초 제한에 걸렸습니다. 측정이 끝날 때까지 돌아오지 않았습니다. 같은 때에 `--disable-backgrounding-occluded-windows`를 주고 띄운 Chrome은 초당 60프레임을 그대로 유지했고, 같은 단계 75개가 모두 0.04초 안에 끝났습니다. 화면이 이미 꺼진 뒤에 뜬 Chrome은 처음부터 영향을 받지 않습니다. **고침:** 검사 브라우저를 띄우는 옵션에 `--disable-backgrounding-occluded-windows`를 넣었습니다(`tests/chrome.mjs`의 `browserArguments`). 앱은 바꾸지 않았습니다.
+  - **덧붙여 고친 것:** 제한 시간(20초)을 넘긴 단계의 오류가 `tests/chrome.mjs`의 타이머 줄만 가리켜서, 어느 검사의 어느 줄이 멈췄는지 알 수 없었습니다. 이제 그 단계를 부른 검사의 줄이 오류에 함께 나옵니다.
+- **검증:**
+  - **걸린 시간.** 이 Mac(코어 16개, Chrome 158)에서 최종 코드로 네 번 연달아 돌렸습니다. 2분 53초, 2분 46초, 2분 45초, 2분 46초가 걸렸고, 네 번 모두 136개가 통과했습니다. 바꾸기 전에는 133개에 21분 30초가 걸렸습니다. 여섯 파일씩 돌린 실행은 3분 13초였습니다.
+  - **검사 수.** 133개가 136개로 늘었습니다. 늘어난 셋은 검사 도구를 확인하는 `tests/browser-harness.integration.mjs`의 검사입니다. 앱을 확인하는 검사 133개는 무엇을 확인하는지를 바꾸지 않았습니다.
+  - **화면이 꺼지는 순간.** 위 네 번 가운데 둘째 실행(20:56:15에서 20:59:01까지) 도중인 20:57:35에 화면이 꺼졌고, 그 실행도 136개가 모두 통과했습니다.
+  - **새 검사가 고치기 전 코드에서 떨어지는지.**
+    - `tests/browser-harness.integration.mjs`의 셋을 지난 커밋의 `tests/chrome.mjs`로 돌리면 셋 다 떨어집니다. 미끄러지는 버튼은 「press 1 reached the button」으로, 닫히는 창은 「press 1 reached the control outside the dialog」로 떨어지고, 닫힌 Chrome을 기다리는 단계는 40.7초를 기다린 뒤에 떨어집니다.
+    - 가려진 버튼을 기다리는 부분만 뺀 도구로 돌리면 닫히는 창의 검사 하나만 떨어집니다. 같은 도구에서 `tests/chrome-pointer.test.mjs`의 새 단위 검사도 `2 !== 11`로 떨어집니다(열한 프레임을 기다려야 할 때 두 프레임 만에 눌렀다는 뜻입니다).
+    - Chrome의 오류 출력을 파이프로 읽는 옛 방식에서는 `tests/chrome-guard.test.mjs`의 「a helper that outlives the browser does not keep the test process from ending」이 8초가 지나도 프로세스가 끝나지 않아 떨어집니다.
+  - **단위 검사.** `npm test`는 1,122개가 모두 통과했습니다. 전에는 1,114개였고 여덟 개가 늘었습니다(`tests/chrome-guard.test.mjs`에 일곱, `tests/chrome-pointer.test.mjs`에 하나). `npm run check`는 파일 281개가 통과했고, `npm run build`도 끝까지 됐습니다.
+  - **하나씩 돌리기와 이름으로 고르기.** `LIBREMEMO_BROWSER_TEST_CONCURRENCY=1 npm run test:browser -- --test-name-pattern='TTS paused resume|a wait on a closed browser'`로 돌리니, 고른 두 검사만 파일 차례대로 돌아 통과했습니다(11초).
+  - **Chrome 하나로 도는 형식 검사.** GitHub의 검사 기계와 같은 조건(`LIBREMEMO_FORMAT_PARITY_BROWSERS=1`)으로 `tests/browser-format-parity.integration.mjs`를 돌렸습니다. 여섯 개가 모두 통과했고, 53가지 형식을 여는 검사는 전과 같이 5분 8초가 걸렸습니다.
+  - **중간 실행의 기록.** 통과하지 못한 실행도 그대로 적습니다. 시각은 2026-12-11의 것입니다.
+    1. 19:35, 고치지 않은 파일을 여섯 개씩: 133개 가운데 132개가 통과했고 8분 9초가 걸렸습니다(미끄러지는 버튼).
+    2. 19:44, 새 실행기로 여섯 개씩: 검사 133개는 모두 통과했지만 두 파일의 프로세스가 끝나지 않아 11분 54초가 걸렸습니다(Google 업데이터). 그 가운데 한 파일은 원인을 보려고 디버거를 붙인 탓에 파일이 실패한 것으로 기록됐습니다.
+    3. 20:03, 두 문제를 고친 뒤 여섯 개씩: 135개가 모두 통과했고 3분 13초가 걸렸습니다.
+    4. 20:06, 여덟 개씩: 135개가 모두 통과했고 2분 48초가 걸렸습니다.
+    5. 20:13부터 세 번: 135개 통과(2분 49초), 135개 통과(2분 47초), 134개 통과(2분 48초, 옛 버전 데이터베이스).
+    6. 20:26부터 세 번: 128개 통과(2분 58초, 화면이 꺼져 일곱 개가 떨어짐), 134개 통과(2분 43초, 닫히는 창), 135개 통과(2분 43초).
+    7. 20:50, 가려진 버튼을 누르는 곳이 있는지 조사: 조사하는 동안에는 가려져 있어도 누르고 기록만 하게 했습니다. 그래서 「계속 가려져 있으면 실패한다」를 확인하는 도구 검사 하나만 떨어졌고(136개 가운데 135개 통과, 2분 44초), 기록된 곳도 그 검사 하나뿐이었습니다.
+    8. 20:53부터 네 번: 위 「걸린 시간」의 네 실행입니다.
+- **남긴 것:**
+  - 동시에 돌리는 파일 수(여덟)는 이 Mac에서 잰 값으로 정했습니다. 긴 파일부터 돌리게 차례를 바꾸면 20초쯤 더 줄 것으로 보았지만 하지 않았습니다.
+  - `tests/browser-harness.integration.mjs`는 `npm run test:browser`에서만 돕니다. 공개 검증의 목록에는 넣지 않았습니다.
+  - 화면이 꺼질 때의 동작은 이 Mac의 Chrome 158에서만 쟀습니다. 검사가 화면을 끌 수는 없어서 자동 검사로는 만들지 못했고, 그 옵션이 빠지지 않게 지키는 단위 검사만 두었습니다.
+  - 앱의 코드는 바꾸지 않았습니다. 그래서 버전은 1.9.110 그대로입니다.

@@ -4,7 +4,7 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createServer} from '../scripts/server.mjs';
 import {prepareAssets, root} from '../scripts/assets.mjs';
-import {launchChrome} from './chrome.mjs';
+import {launchChrome, holdSystemClipboard} from './chrome.mjs';
 import {seedReviewDocument} from './annotation-review-fixture.mjs';
 
 test('real Chrome: Pages-only annotated passages can be filtered by a saved palette name and copied as Markdown', {timeout:120000}, async () => {
@@ -14,7 +14,7 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
   const url = process.env.LIBREMEMO_SIDEBAR_TEST_URL || 'http://127.0.0.1:' + server.address().port + '/';
   const directory = join(root, 'test-results');
   await mkdir(directory, {recursive:true});
-  let browser;
+  let browser, releaseClipboard;
   try {
     browser = await launchChrome();
     const {page} = browser;
@@ -72,11 +72,13 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
     await writeFile(join(directory, 'pages-only-review-search.png'), await page.screenshot());
 
     await page.send('Browser.grantPermissions', {origin:new URL(url).origin, permissions:['clipboardReadWrite','clipboardSanitizedWrite']});
+    releaseClipboard = await holdSystemClipboard();
     await page.click('#save-page');
     await page.waitFor('!!document.querySelector("[data-excerpt-copy]:enabled")');
     await page.click('[data-excerpt-copy]');
     await page.waitFor('(async () => (await navigator.clipboard.readText()).includes("다시 확인할 질문"))()');
     const copied = await page.evaluate('navigator.clipboard.readText()');
+    await releaseClipboard();
     for (const text of ['독서 모임 노트','관찰 일지는 같은 자리에서 시작한다.','다음 답사에서 빛의 방향을 비교한다.','다시 확인할 질문']) assert.ok(copied.includes(text), text);
     assert.ok(copied.includes('> '), 'passages are Markdown quotations');
     // Only the clipboard boundary fails here. The same excerpt must still be available for manual copying.
@@ -110,6 +112,7 @@ test('real Chrome: Pages-only annotated passages can be filtered by a saved pale
     if (browser) await writeFile(join(directory, 'pages-only-review-failure.png'), await browser.page.screenshot()).catch(() => {});
     throw error;
   } finally {
+    await releaseClipboard?.();
     await browser?.close();
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

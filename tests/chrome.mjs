@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, access } from 'node:fs/promises';
+import { mkdtemp, rm, access, mkdir, readFile, writeFile, rename, stat, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -15,7 +15,9 @@ export class CDP {
     }
   });}
   static async connect(url){const socket=new WebSocket(url);await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});return new CDP(socket);}
-  send(method,params={},sessionId){return new Promise((resolve,reject)=>{const id=++this.serial;const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('CDP timeout: '+method));},20000);this.pending.set(id,{resolve,reject,timer});this.socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
+  // The error for a step that runs out of time is made when the step is asked for, so that it names the
+  // line of the check that asked. Made in the timer, it named only this file.
+  send(method,params={},sessionId){if(this.closed)return Promise.reject(new Error('CDP closed'));const late=new Error('CDP timeout: '+method);return new Promise((resolve,reject)=>{const id=++this.serial;const timer=setTimeout(()=>{this.pending.delete(id);reject(late);},20000);this.pending.set(id,{resolve,reject,timer});this.socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
   on(method,listener){if(!this.listeners.has(method))this.listeners.set(method,[]);this.listeners.get(method).push(listener);}
   async evaluate(expression){const result=await this.send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;}
   // Read test instrumentation in the opaque source, never copy source globals
@@ -31,8 +33,8 @@ export class CDP {
     if(!context)throw Error('Isolated runtime context not ready: '+JSON.stringify([...this.contexts.values()].map(c=>({frame:c.auxData?.frameId,session:!!c.sessionId,default:c.auxData?.isDefault}))));
     const result=await this.send('Runtime.evaluate',{expression,contextId:context.id,awaitPromise:true,returnByValue:true,userGesture:true},context.sessionId);if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;
   }
-  async scriptWaitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.scriptEvaluate(expression))return;}catch{}await delay(100);}throw Error('Timed out waiting for isolated source: '+expression);}
-  async waitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.evaluate(expression))return;}catch{/* Execution contexts disappear during navigation. */}await delay(100);}throw new Error('Timed out waiting for: '+expression);}
+  async scriptWaitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.scriptEvaluate(expression))return;}catch(error){if(this.closed)throw error;}await delay(100);}throw Error('Timed out waiting for isolated source: '+expression);}
+  async waitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.evaluate(expression))return;}catch(error){if(this.closed)throw error;/* Execution contexts disappear during navigation. */}await delay(100);}throw new Error('Timed out waiting for: '+expression);}
   async navigate(url){
     const result=await this.send('Page.navigate',{url});if(result.errorText)throw Error('Navigation failed: '+result.errorText);
     // A same-URL reload can still expose the previous document's "complete"
@@ -45,9 +47,17 @@ export class CDP {
     }
     await this.waitFor('document.readyState === "complete"',30000);
   }
-  async click(selector){const rect=await this.evaluate(`(async()=>{const element=document.querySelector(${JSON.stringify(selector)});if(!element||element.hidden)throw Error('Missing element: '+${JSON.stringify(selector)});element.scrollIntoView({block:'nearest',inline:'nearest'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const current=document.querySelector(${JSON.stringify(selector)});if(!current||current.hidden)throw Error('Missing element after redraw: '+${JSON.stringify(selector)});const r=current.getBoundingClientRect();if(!current.isConnected||r.width<=0||r.height<=0)throw Error('Element is not visible: '+${JSON.stringify(selector)});return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await this.send('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});await this.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});}
+  // A control that is still sliding or growing into place is pressed where it comes to rest: its box is
+  // read on every frame until two frames in a row agree. (The status bar takes 0.22 s to slide in; pressed
+  // at once, its button was missed whenever the machine was busy.) A still control costs two frames, as before.
+  // The press also waits until it would reach the control. A dialog that is about to close still takes
+  // every press outside it: the paste dialog closes a few milliseconds after its document is shown, and a
+  // check that pressed the settings button in that gap waited in vain for the settings to open. A control
+  // that stays covered is reported by what covers it.
+  async click(selector){const rect=await this.evaluate(`(async()=>{const selector=${JSON.stringify(selector)};const element=document.querySelector(selector);if(!element||element.hidden)throw Error('Missing element: '+selector);element.scrollIntoView({block:'nearest',inline:'nearest'});let current,r,last,cover='';for(let frames=0;frames<120;frames++){await new Promise(resolve=>requestAnimationFrame(resolve));current=document.querySelector(selector);if(!current||current.hidden)throw Error('Missing element after redraw: '+selector);r=current.getBoundingClientRect();const still=last&&r.x===last.x&&r.y===last.y&&r.width===last.width&&r.height===last.height;last=r;if(!still)continue;if(r.width<=0||r.height<=0)break;const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),label=hit?.closest('label');cover=!hit||hit===current||current.contains(hit)||hit.contains(current)||label&&(label.control===current||label.contains(current))?'':hit.tagName.toLowerCase()+(hit.id?'#'+hit.id:'')+(hit.classList.length?'.'+[...hit.classList].join('.'):'');if(!cover)break;}if(!current.isConnected||r.width<=0||r.height<=0)throw Error('Element is not visible: '+selector);return {x:r.x+r.width/2,y:r.y+r.height/2,cover};})()`);if(rect.cover)throw new Error('Element is covered by '+rect.cover+': '+selector);await this.send('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});await this.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});}
   async screenshot(){const result=await this.send('Page.captureScreenshot',{format:'png'});return Buffer.from(result.data,'base64');}
-  async close(){this.socket.close();for(const pending of this.pending.values()){clearTimeout(pending.timer);pending.reject(new Error('CDP closed'));}this.pending.clear();}
+  // Once closed, a step still under way fails at once instead of waiting out its time limit.
+  async close(){this.closed=true;this.socket.close();for(const pending of this.pending.values()){clearTimeout(pending.timer);pending.reject(new Error('CDP closed'));}this.pending.clear();}
 }
 // The window every check starts with, whatever the platform. Left to itself Chrome sizes a new
 // window from the 800x600 headless screen minus a platform margin: 780x580 on Linux (10px a side)
@@ -55,6 +65,34 @@ export class CDP {
 // sidebar there, so checks written at the Linux default ran against the phone layout on a Mac.
 // 780x580 is that Linux default, which leaves the page 780x437.
 export const DEFAULT_WINDOW=[780,580];
+// Starts the browser and waits until it says where its DevTools listen. What the browser writes to
+// its error output goes to a file in its profile folder, not to a pipe into this process: a helper
+// that the browser starts and that lives on after it inherits that output. Chrome on macOS wakes
+// Google's updater now and then, and the updater runs for ten minutes. Through a pipe, the test
+// process could not end until the helper did, though every check in it had long passed.
+export async function startBrowser(executable,args,profile,{timeout=60000}={}){
+  const log=join(profile,'chrome-stderr.log'),file=await open(log,'a');
+  let child,ended=null;
+  try{
+    child=spawn(executable,args,{stdio:['ignore','ignore',file.fd]});
+    // Listened for before anything is awaited: a browser that cannot be started says so on the next tick.
+    child.once('exit',code=>{ended='Chrome exited '+code;});child.once('error',error=>{ended='Chrome did not start ('+error.message+')';});
+  }finally{await file.close();}
+  for(const began=Date.now();;){
+    const output=await readFile(log,'utf8').catch(()=>''),match=output.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+    if(match)return {child,endpoint:match[1]};
+    if(ended)throw new Error(ended+': '+output.slice(-1800));
+    if(Date.now()-began>timeout){child.kill();throw new Error('Chrome launch timeout: '+output.slice(-1800));}
+    await delay(20);
+  }
+}
+// What every test browser is started with.
+// --disable-backgrounding-occluded-windows: when the display of a Mac goes to sleep, Chrome counts every
+// window as covered and its page as hidden. Frames stop for good and timers run once a second, so each
+// check under way at that moment stood still until one of its steps ran out of time. Measured in headless
+// Chrome 158: 0 frames a second from the moment the display slept, 60 with this flag. A page opened while
+// the display is already asleep was never affected.
+export const browserArguments=profile=>['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-backgrounding-occluded-windows','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'];
 export async function launchChrome({firstRun=false}={}){
   if(process.platform==='darwin'&&(process.env.CODEX_SANDBOX==='seatbelt'||process.env.CODEMEMO_BROWSER_AUTOMATION==='unavailable'))
     throw new Error('Browser verification is unavailable in the macOS agent sandbox. Run in CI or a trusted verification environment; do not retry desktop Chrome.');
@@ -62,12 +100,11 @@ export async function launchChrome({firstRun=false}={}){
   for(const path of paths){try{await access(path);executable=path;break;}catch{/* try next platform */}}
   if(!executable)throw new Error('Chrome is required for browser tests. Set CHROME_PATH to its executable.');
   const profile=await mkdtemp(join(tmpdir(),'librememo-chrome-'));
-  const child=spawn(executable,['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
-  let output='';let endpoint;
+  let child,endpoint;
   // A fresh CI runner can take longer to start its first browser than later
   // profiles. Keep a finite startup limit without relaxing any page assertions.
-  try{endpoint=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Chrome launch timeout: '+output.slice(-1800))),60000);child.stderr.on('data',chunk=>{output+=chunk.toString();const match=output.match(/DevTools listening on (ws:\/\/[^\s]+)/);if(match){clearTimeout(timer);resolve(match[1]);}});child.once('exit',code=>{clearTimeout(timer);reject(new Error('Chrome exited '+code+': '+output.slice(-1800)));});});}
-  catch(error){child.kill();await rm(profile,{recursive:true,force:true}).catch(()=>{});throw error;}
+  try{({child,endpoint}=await startBrowser(executable,browserArguments(profile),profile));}
+  catch(error){await rm(profile,{recursive:true,force:true}).catch(()=>{});throw error;}
   const debugURL='http://'+new URL(endpoint).host;
   const targets=await fetch(debugURL+'/json/list').then(response=>response.json());const page=await CDP.connect(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await page.send('Page.enable');await page.send('Runtime.enable');
   // These checks read the Korean interface; keep it whatever the runner's language is.
@@ -103,7 +140,14 @@ export async function launchChrome({firstRun=false}={}){
   }
   const errors=[];page.on('Runtime.exceptionThrown',e=>errors.push(e.exceptionDetails.exception?.description||e.exceptionDetails.text));
   if(process.env.LIBREMEMO_CHROME_DIAGNOSTICS==='1')page.on('Page.javascriptDialogOpening',event=>console.error('Test browser JavaScript dialog:',event.type));
-  return {page,errors,process:child,profile,async close(){await page.close();child.kill('SIGTERM');await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(5000)]);if(child.exitCode===null)child.kill('SIGKILL');await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});}};
+  return {page,errors,process:child,profile,async close(){
+    await page.close();child.kill('SIGTERM');
+    // The five-second limit is cleared once the browser has gone: left running, it kept every test file's
+    // process alive for five seconds after its last check.
+    let limit;await Promise.race([new Promise(resolve=>child.once('exit',resolve)),new Promise(resolve=>{limit=setTimeout(resolve,5000);})]);clearTimeout(limit);
+    if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');
+    await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
+  }};
 }
 
 // Settings is opened directly from the icon; app delivery and About live inside it.
@@ -122,4 +166,54 @@ export async function clickSettingsAction(page,selector){
 export async function clickLibraryImport(page){
   await page.click('#library-tab');
   await page.click('#hero-import');
+}
+
+// ── Running test files side by side ──
+// The system clipboard is one for the whole machine. A test that really copies or pastes holds
+// this lock for as long as its text or picture must stay there, and gives it back by calling
+// what this returns. The lock is a folder in the system's temporary folder (making a folder
+// either succeeds or fails, as one step) with the holder's process id inside. A lock whose
+// holder no longer runs is taken over: whoever renames the old id file away has it. So is a lock
+// older than any test may run (ten minutes): by then its process id belongs to another program.
+const CLIPBOARD_LOCK=join(tmpdir(),'librememo-test-clipboard.lock');
+export async function holdSystemClipboard(lock=CLIPBOARD_LOCK,{staleAfter=600000}={}){
+  const mine=join(lock,'pid'),claim=async()=>{const partial=join(lock,'pid.'+process.pid);await writeFile(partial,String(process.pid));await rename(partial,mine);};
+  for(;;){
+    try{await mkdir(lock);await claim();break;}
+    catch(error){if(error.code!=='EEXIST')throw error;}
+    const owner=Number(await readFile(mine,'utf8').catch(()=>''));
+    let running=true;
+    if(owner){
+      try{process.kill(owner,0);}catch(error){running=error.code==='EPERM';}
+      if(running&&Date.now()-await stat(mine).then(found=>found.mtimeMs,()=>Date.now())>staleAfter)running=false;
+    }
+    // No id inside: the holder is writing it this instant, or it died before it could.
+    else running=Date.now()-await stat(lock).then(found=>found.mtimeMs,()=>Date.now())<5000;
+    if(running){await delay(50);continue;}
+    if(owner){
+      const gone=join(lock,'pid.gone.'+process.pid);
+      try{await rename(mine,gone);}catch{continue;}                 // another waiter took it over first
+      if(Number(await readFile(gone,'utf8').catch(()=>''))!==owner){await rename(gone,mine).catch(()=>{});continue;}   // a live holder's id: put it back
+      await rm(gone,{force:true});await claim();break;
+    }
+    await rm(lock,{recursive:true,force:true});
+  }
+  let held=true;
+  return async()=>{if(!held)return;held=false;await rm(lock,{recursive:true,force:true});};
+}
+// LIBREMEMO_BROWSER_SHARD="2/4" registers every fourth top-level test of a file, beginning with
+// its second. tests/browser-app-N.integration.mjs set it before importing browser.integration.mjs,
+// so that the longest file runs as four files side by side. Unset, every test is registered.
+// The file registers each top-level test as `shard.test(name, options, fn)`. `shard.test` is read
+// once for every test: it is node's own test() for a test of this shard, and a function that does
+// nothing for the others. Node's test() is thus called from the test's own line, which is the line
+// node reports when the test fails; a function standing in between would be reported instead.
+export function shardOf(test,shard=process.env.LIBREMEMO_BROWSER_SHARD){
+  let index=0,total=1;
+  if(shard){
+    const match=/^(\d+)\/(\d+)$/u.exec(shard);index=match?Number(match[1])-1:-1;total=match?Number(match[2]):0;
+    if(!(total>0&&index>=0&&index<total))throw new Error('LIBREMEMO_BROWSER_SHARD must look like 2/4: '+shard);
+  }
+  let seen=0;const notThisShard=()=>{};
+  return {get test(){return seen++%total===index?test:notThisShard;}};
 }
