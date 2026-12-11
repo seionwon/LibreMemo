@@ -4,7 +4,7 @@ import {readFile,readdir,mkdir,mkdtemp,writeFile,rm,stat,utimes} from 'node:fs/p
 import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import { launchChrome, holdSystemClipboard, shardOf, browserArguments } from './chrome.mjs';
+import { launchChrome, holdSystemClipboard, shardOf, browserArguments, SILENT_SPEECH, CDP } from './chrome.mjs';
 test('both browser suites import only existing shared helpers without launching Chrome',async()=>{
  const helpers=await import('./chrome.mjs');
  for(const name of ['browser.integration.mjs','browser-tts.integration.mjs']){
@@ -100,7 +100,10 @@ test('a helper that outlives the browser does not keep the test process from end
  const folder=await mkdtemp(join(tmpdir(),'librememo-launch-test-')),helperId=join(folder,'helper.pid');
  try{
   const browser=join(folder,'stand-in-browser.sh');
-  await writeFile(browser,'#!/bin/sh\necho "DevTools listening on ws://127.0.0.1:9/devtools/browser/stand-in" >&2\nsleep 30 &\necho $! > "$1"\nexec sleep 30\n',{mode:0o755});
+  // The helper is started, and its number written down, before the stand-in says where its DevTools
+  // listen: the process below kills the stand-in the moment it hears that, and a stand-in killed before
+  // it had started its helper left no number to read (seen once on a busy machine).
+  await writeFile(browser,'#!/bin/sh\nsleep 30 &\necho $! > "$1"\necho "DevTools listening on ws://127.0.0.1:9/devtools/browser/stand-in" >&2\nexec sleep 30\n',{mode:0o755});
   const script=`import {startBrowser} from ${JSON.stringify(new URL('./chrome.mjs',import.meta.url).href)};
    const {child,endpoint}=await startBrowser(${JSON.stringify(browser)},[${JSON.stringify(helperId)}],${JSON.stringify(folder)});
    if(endpoint!=='ws://127.0.0.1:9/devtools/browser/stand-in')throw new Error('endpoint: '+endpoint);
@@ -145,4 +148,62 @@ test('every test browser is started with the flag that keeps its page running wh
   const helper=await readFile(new URL('./chrome.mjs',import.meta.url),'utf8');
   assert.match(helper,/startBrowser\(executable,browserArguments\(profile\),profile\)/u,'launchChrome starts the browser with browserArguments');
   assert.equal(helper.match(/--headless=new/gu).length,1,'the flags are written in one place');
+});
+
+// A test browser must not be able to make a sound. --mute-audio silences what Chrome plays; it does not
+// silence speech, which talks through the computer's own voices (found on 2026-12-12: a measuring script
+// that had muted Chrome and set every utterance's volume to 0 was still heard). So the speech engine is
+// taken out of every page, and a stand-in that only keeps what it is told to say is put in its place.
+test('no test browser can make a sound: muted, without a speech engine, with a silent stand-in',async()=>{
+  const flags=browserArguments('/tmp/profile');
+  assert.ok(flags.includes('--mute-audio'),'Chrome itself is muted');
+  assert.ok(flags.includes('--disable-speech-api'),'pages get no speech engine');
+  const helper=await readFile(new URL('./chrome.mjs',import.meta.url),'utf8');
+  assert.match(helper,/'Page\.addScriptToEvaluateOnNewDocument',\{source:SILENT_SPEECH\}\);await page\.evaluate\(SILENT_SPEECH\);/u,'every document gets the stand-in before its own scripts, the first blank one included');
+  // Even over a real engine the stand-in wins: the page can then reach nothing that speaks.
+  const real={spoke:[],speak(utterance){this.spoke.push(utterance);}};
+  class RealUtterance{}
+  const window={speechSynthesis:real,SpeechSynthesisUtterance:RealUtterance};
+  new Function('window','EventTarget',SILENT_SPEECH)(window,EventTarget);
+  assert.notEqual(window.speechSynthesis,real);assert.equal(window.speechSynthesis.standIn,true);
+  assert.notEqual(window.SpeechSynthesisUtterance,RealUtterance);
+  const utterance=new window.SpeechSynthesisUtterance('말할 글');
+  assert.deepEqual({text:utterance.text,voice:utterance.voice,volume:utterance.volume,rate:utterance.rate},{text:'말할 글',voice:null,volume:1,rate:1});
+  let events=0;for(const type of ['start','end','error','boundary'])utterance['on'+type]=()=>events++;
+  window.speechSynthesis.speak(utterance);window.speechSynthesis.cancel();window.speechSynthesis.pause();window.speechSynthesis.resume();
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.deepEqual(window.speechSynthesis.spoken,[utterance],'it keeps what it was asked to say');
+  assert.equal(events,0,'and sends nothing back: a reading started by mistake stands still');
+  assert.deepEqual(real.spoke,[],'the real engine was never reached');
+  assert.equal(window.speechSynthesis.getVoices().every(voice=>voice.voiceURI.startsWith('stand-in:')),true);
+  // A check that follows a reading puts its own engine over the stand-in, in either of the two ways used.
+  const own={own:true};
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:own});assert.equal(window.speechSynthesis,own);
+});
+
+// A page that shows a dialog of its own answers nothing until the dialog is closed, and a crashed page
+// answers nothing at all. A step that runs out of time against such a page must say so: on 2026-12-12 one
+// check failed with nothing but "CDP timeout: Runtime.evaluate", twice in a row on the same page, and what
+// held the page could not be told afterwards.
+test('a step that runs out of time says when the page is held by a dialog or has crashed',async()=>{
+  const socket=new EventTarget();const sent=[];
+  socket.send=text=>{const message=JSON.parse(text);sent.push(message.method);queueMicrotask(()=>socket.dispatchEvent(Object.assign(new Event('message'),{data:JSON.stringify({id:message.id,result:{result:{value:false}}})})));};
+  socket.close=()=>{};
+  const say=message=>socket.dispatchEvent(Object.assign(new Event('message'),{data:JSON.stringify(message)}));
+  const page=new CDP(socket);
+  await assert.rejects(page.waitFor('false',120),error=>error.message==='Timed out waiting for: false');
+  say({method:'Page.javascriptDialogOpening',params:{type:'beforeunload',message:''}});
+  await assert.rejects(page.waitFor('false',120),error=>error.message==='Timed out waiting for: false (the page is showing a dialog of its own (beforeunload))');
+  say({method:'Page.javascriptDialogOpening',params:{type:'alert',message:'left open'}});
+  await assert.rejects(page.waitFor('false',120),/\(the page is showing a dialog of its own \(alert: left open\)\)$/u);
+  // A dialog in a frame's own session is that frame's, and a closed dialog holds nothing.
+  say({method:'Page.javascriptDialogClosed',params:{result:true}});
+  say({method:'Page.javascriptDialogOpening',sessionId:'frame',params:{type:'alert',message:'in a frame'}});
+  await assert.rejects(page.waitFor('false',120),error=>error.message==='Timed out waiting for: false');
+  say({method:'Inspector.targetCrashed',params:{}});
+  await assert.rejects(page.waitFor('false',120),/\(the page has crashed\)$/u);
+  assert.ok(sent.every(method=>method==='Runtime.evaluate'));
+  const helper=await readFile(new URL('./chrome.mjs',import.meta.url),'utf8');
+  assert.match(helper,/if\(this\.blocked\)late\.message\+=': '\+this\.blocked;reject\(late\);/u,'the 20-second limit of a single step says it too');
+  await page.close();
 });

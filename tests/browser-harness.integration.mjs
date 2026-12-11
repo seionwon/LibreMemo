@@ -64,3 +64,35 @@ test('real Chrome: a wait on a closed browser ends at once',{timeout:60000},asyn
   assert.ok(Date.now()-began<10000,'the wait ended '+(Date.now()-began)+' ms after it began');
   await assert.rejects(chrome.page.evaluate('1'),/CDP closed/u);
 });
+
+// No check may make a sound. The speech engine talks through the computer's own voices, which muting
+// Chrome does not silence, so the test browsers are started without one. What the app finds in its
+// place is a stand-in that keeps what it is asked to say and plays nothing.
+test('real Chrome: a test page has no speech engine, only the silent stand-in',{timeout:60000},async()=>{
+  const chrome=await launchChrome({firstRun:true});
+  try{
+    const page=chrome.page;
+    const seen=await page.evaluate(`(async()=>{
+      const standIn=window.speechSynthesis,Utterance=window.SpeechSynthesisUtterance;
+      const out={standIn:standIn?.standIn===true,ownUtterance:!/\\[native code\\]/u.test(String(Utterance))};
+      // Nothing below may reach an engine that is not the stand-in: a real one would be heard.
+      if(!out.standIn||!out.ownUtterance)return out;
+      // Underneath the stand-in there is nothing: the browser itself has no engine to fall back on.
+      delete window.speechSynthesis;delete window.SpeechSynthesisUtterance;
+      out.engineUnderneath=typeof window.speechSynthesis;out.utteranceUnderneath=typeof window.SpeechSynthesisUtterance;
+      Object.defineProperty(window,'speechSynthesis',{configurable:true,writable:true,value:standIn});window.SpeechSynthesisUtterance=Utterance;
+      // A frame made later gets the same.
+      const frame=document.createElement('iframe');document.body.append(frame);await new Promise(resolve=>setTimeout(resolve,50));
+      out.frameStandIn=frame.contentWindow.speechSynthesis?.standIn===true;frame.remove();
+      const utterance=new SpeechSynthesisUtterance('지어낸 문장입니다.');let events=0;utterance.onstart=utterance.onend=utterance.onerror=()=>events++;
+      speechSynthesis.speak(utterance);await new Promise(resolve=>setTimeout(resolve,300));
+      out.kept=speechSynthesis.spoken.length;out.events=events;
+      return out;
+    })()`);
+    assert.deepEqual(seen,{standIn:true,ownUtterance:true,engineUnderneath:'undefined',utteranceUnderneath:'undefined',frameStandIn:true,kept:1,events:0});
+    // The same holds after a navigation: the stand-in arrives before the page's own scripts.
+    await page.navigate('data:text/html,<script>window.__early=window.speechSynthesis&&window.speechSynthesis.standIn===true<\/script>');
+    assert.equal(await page.evaluate('window.__early'),true);
+    assert.deepEqual(chrome.errors,[]);
+  }finally{await chrome.close();}
+});

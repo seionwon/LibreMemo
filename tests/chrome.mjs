@@ -7,6 +7,12 @@ export class CDP {
   constructor(socket){this.socket=socket;this.serial=0;this.pending=new Map();this.listeners=new Map();this.contexts=new Map();this.runnerSessions=new Map();socket.addEventListener('message',event=>{
     const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(!pending)return;clearTimeout(pending.timer);this.pending.delete(message.id);message.error?pending.reject(new Error(message.error.message)):pending.resolve(message.result);}
     else {
+      // A page that shows a dialog of its own (alert, confirm, or the question before leaving) answers nothing
+      // until the dialog is closed, and a page that has crashed answers nothing at all. Either is kept here,
+      // so that the step that runs out of time can say why.
+      if(message.method==='Page.javascriptDialogOpening'&&!message.sessionId)this.blocked=`the page is showing a dialog of its own (${message.params.type}${message.params.message?': '+message.params.message:''})`;
+      if(message.method==='Page.javascriptDialogClosed'&&!message.sessionId)this.blocked='';
+      if(message.method==='Inspector.targetCrashed'&&!message.sessionId)this.blocked='the page has crashed';
       if(message.method==='Target.attachedToTarget'&&message.params.targetInfo.type==='iframe')this.send('Runtime.enable',{},message.params.sessionId).catch(()=>{});
       if(message.method==='Runtime.executionContextCreated')this.contexts.set((message.sessionId||'')+':'+message.params.context.id,{...message.params.context,sessionId:message.sessionId});
       if(message.method==='Runtime.executionContextDestroyed')this.contexts.delete((message.sessionId||'')+':'+message.params.executionContextId);
@@ -17,7 +23,7 @@ export class CDP {
   static async connect(url){const socket=new WebSocket(url);await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});return new CDP(socket);}
   // The error for a step that runs out of time is made when the step is asked for, so that it names the
   // line of the check that asked. Made in the timer, it named only this file.
-  send(method,params={},sessionId){if(this.closed)return Promise.reject(new Error('CDP closed'));const late=new Error('CDP timeout: '+method);return new Promise((resolve,reject)=>{const id=++this.serial;const timer=setTimeout(()=>{this.pending.delete(id);reject(late);},20000);this.pending.set(id,{resolve,reject,timer});this.socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
+  send(method,params={},sessionId){if(this.closed)return Promise.reject(new Error('CDP closed'));const late=new Error('CDP timeout: '+method);return new Promise((resolve,reject)=>{const id=++this.serial;const timer=setTimeout(()=>{this.pending.delete(id);if(this.blocked)late.message+=': '+this.blocked;reject(late);},20000);this.pending.set(id,{resolve,reject,timer});this.socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
   on(method,listener){if(!this.listeners.has(method))this.listeners.set(method,[]);this.listeners.get(method).push(listener);}
   async evaluate(expression){const result=await this.send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;}
   // Read test instrumentation in the opaque source, never copy source globals
@@ -34,7 +40,7 @@ export class CDP {
     const result=await this.send('Runtime.evaluate',{expression,contextId:context.id,awaitPromise:true,returnByValue:true,userGesture:true},context.sessionId);if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;
   }
   async scriptWaitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.scriptEvaluate(expression))return;}catch(error){if(this.closed)throw error;}await delay(100);}throw Error('Timed out waiting for isolated source: '+expression);}
-  async waitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.evaluate(expression))return;}catch(error){if(this.closed)throw error;/* Execution contexts disappear during navigation. */}await delay(100);}throw new Error('Timed out waiting for: '+expression);}
+  async waitFor(expression,timeout=15000){const start=Date.now();while(Date.now()-start<timeout){try{if(await this.evaluate(expression))return;}catch(error){if(this.closed)throw error;/* Execution contexts disappear during navigation. */}await delay(100);}throw new Error('Timed out waiting for: '+expression+(this.blocked?' ('+this.blocked+')':''));}
   async navigate(url){
     const result=await this.send('Page.navigate',{url});if(result.errorText)throw Error('Navigation failed: '+result.errorText);
     // A same-URL reload can still expose the previous document's "complete"
@@ -92,7 +98,15 @@ export async function startBrowser(executable,args,profile,{timeout=60000}={}){
 // check under way at that moment stood still until one of its steps ran out of time. Measured in headless
 // Chrome 158: 0 frames a second from the moment the display slept, 60 with this flag. A page opened while
 // the display is already asleep was never affected.
-export const browserArguments=profile=>['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-backgrounding-occluded-windows','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'];
+// --mute-audio and --disable-speech-api: a test browser must not be able to make a sound. The first
+// silences what Chrome itself plays. It does not silence speech: speechSynthesis.speak() talks through
+// the computer's own voices, out of its speakers, and some of those voices ignore an utterance's volume.
+// The second takes the speech engine out of every page; SILENT_SPEECH below stands in for it.
+export const browserArguments=profile=>['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-backgrounding-occluded-windows','--mute-audio','--disable-speech-api','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'];
+// What a page of a test browser finds where the speech engine was: an engine that keeps what it is
+// asked to say and makes no sound. It sends no event either, so a reading that a check started by
+// mistake stands still instead of passing. A check that follows a reading puts its own engine over it.
+export const SILENT_SPEECH=`(()=>{const engine=new EventTarget();Object.assign(engine,{standIn:true,spoken:[],speaking:false,pending:false,paused:false,getVoices:()=>[{voiceURI:'stand-in:ko',name:'Stand-in Korean',lang:'ko-KR',localService:true,default:true},{voiceURI:'stand-in:en',name:'Stand-in English',lang:'en-US',localService:true,default:false}],speak:utterance=>{engine.spoken.push(utterance);},cancel(){},pause(){},resume(){}});Object.defineProperty(window,'speechSynthesis',{configurable:true,writable:true,value:engine});window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;this.lang='';this.voice=null;this.rate=1;this.pitch=1;this.volume=1;}};})()`;
 export async function launchChrome({firstRun=false}={}){
   if(process.platform==='darwin'&&(process.env.CODEX_SANDBOX==='seatbelt'||process.env.CODEMEMO_BROWSER_AUTOMATION==='unavailable'))
     throw new Error('Browser verification is unavailable in the macOS agent sandbox. Run in CI or a trusted verification environment; do not retry desktop Chrome.');
@@ -109,6 +123,9 @@ export async function launchChrome({firstRun=false}={}){
   const targets=await fetch(debugURL+'/json/list').then(response=>response.json());const page=await CDP.connect(targets.find(t=>t.type==='page').webSocketDebuggerUrl);await page.send('Page.enable');await page.send('Runtime.enable');
   // These checks read the Korean interface; keep it whatever the runner's language is.
   await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"try{if(!localStorage.getItem('librememo-language'))localStorage.setItem('librememo-language','ko');}catch{}"});
+  // Every document of the page, frames included, gets the silent engine before any of its own scripts run;
+  // the blank document the browser starts with is already there, so it gets it now.
+  await page.send('Page.addScriptToEvaluateOnNewDocument',{source:SILENT_SPEECH});await page.evaluate(SILENT_SPEECH);
   // Only isolated document frames need Runtime instrumentation. PDF workers and
   // updating service workers must keep their ordinary, unattached lifecycle.
   await page.send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:false,flatten:true,filter:[{type:'iframe',exclude:false},{exclude:true}]});

@@ -20,6 +20,17 @@
 
 사용자에게 영향을 주는 변경과 운영 반영 결과는 `docs/기능 추가 history.md`에 한국어로 기록합니다. 이전 실패 기록을 삭제하지 말고 같은 항목에 실제 후속 검증·게시 결과를 보충합니다. 다른 작업의 변경과 `codememo-integration/`의 미적용 패치는 자동으로 커밋하지 않습니다.
 
+## 검사는 소리를 내지 않습니다
+
+검사, 측정, 화면 촬영은 절대로 소리를 내지 않습니다.
+
+- 검사용 Chrome은 `tests/chrome.mjs`의 `launchChrome`으로만 띄웁니다. 이 브라우저는 `--mute-audio`와 `--disable-speech-api`로 시작합니다. 임시로 쓰는 측정 스크립트도 같습니다.
+- `--mute-audio`는 Chrome이 직접 내는 소리만 끕니다. 음성 합성(`speechSynthesis.speak()`)은 컴퓨터의 음성으로 말하므로 이 옵션으로 꺼지지 않습니다. 발화의 `volume`을 0으로 두어도 그 값을 듣지 않는 목소리가 있습니다.
+- `--disable-speech-api`는 페이지에서 음성 엔진을 없앱니다. 그 자리에는 `launchChrome`이 모든 문서에 넣는 가짜 음성 엔진(`SILENT_SPEECH`)이 들어갑니다. 이 엔진은 말하라고 받은 것을 적어 두기만 하고 소리도 이벤트도 내지 않습니다.
+- 낭독을 따라가며 확인하는 검사는 그 위에 자기 가짜 음성 엔진을 덮어씁니다. 가짜 음성 엔진은 `speechSynthesis`와 `SpeechSynthesisUtterance`를 모두 직접 정의합니다.
+- 컴퓨터의 실제 음성으로 말하게 하는 검사나 측정은 하지 않습니다. 소리를 내는 명령도 쓰지 않습니다.
+- `tests/chrome-guard.test.mjs`와 `tests/browser-harness.integration.mjs`가 이 상태를 지킵니다.
+
 ## macOS 자동 브라우저 검사
 
 `CODEX_SANDBOX=seatbelt` 또는 `CODEMEMO_BROWSER_AUTOMATION=unavailable`인 macOS 실행 환경에서는 Chrome을 직접 실행하지 않습니다. macOS 앱 등록/Mach 서비스 등록 거부가 시스템 충돌 알림을 만듭니다. CHROME_PATH·CHROME_BIN·PUPPETEER_EXECUTABLE_PATH를 존중하며, `/Applications/Google Chrome.app`을 하드코딩하거나 다른 플래그로 반복 실행하지 않습니다. 실행 가능한 CI 또는 신뢰된 검증 환경에서 브라우저 검사를 수행하고, 수행하지 못한 검사는 성공으로 기록하지 않습니다. 개인 프로필·시스템 충돌 알림 설정·샌드박스 권한을 변경하여 해결하지 않습니다.
