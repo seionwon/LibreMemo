@@ -7304,7 +7304,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261211-001 |
 | 변경 종류 | 낭독 플레이어(`public/src/read-aloud.js`), 도움말(`public/src/help-content.js`, `public/src/help-content.en.js`), 버전(`package.json`, `public/src/version.js`), 단위 검사와 Chrome 통합 검사(`tests/read-aloud-resume.test.mjs`, `tests/browser-tts.integration.mjs`), 이식 기록(`docs/tts-source.md`, `docs/tts-source.en.md`) |
-| 상태 | 로컬 검사와 실제 Chrome 검사를 통과했고, GitHub Pages 게시와 공개 Chrome 검증을 진행하고 있습니다. |
+| 상태 | 1.9.110 GitHub Pages 게시 완료. 공개 Chrome 검사 95개가 모두 통과했고, 이 Mac의 Chrome 검사 133개도 모두 통과했습니다. |
 
 - **요청:** 사용자가 2026-12-11에 MemoSuite의 낭독을 두고 「읽는 부분이 화면과 맞이 않는 현상도 한 번 생겼음. pause/play 버튼이 한 번에 딱딱 작동하지 않고, 두세 번 눌러야 pause가 되는 때도 있음.」이라고 알렸고, 이어서 「LibreMemo의 TTS도 같이 살펴봐줘.」라고 했습니다. LibreMemo의 낭독 플레이어는 MemoSuite의 발행본 낭독기를 옮긴 것이어서 같은 문제를 그대로 가지고 있었습니다.
 - **원인:**
@@ -7335,3 +7335,4 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
   - 실제 음성은 Chrome 158의 「Google 한국의」로만 쟀습니다. 기기에 설치된 음성에는 소리 없는 발화를 보내지 않으므로 전과 같이 움직입니다.
   - 사람이 귀로 들어 확인하지는 못했습니다. 소리는 엔진의 오디오 요소로 쟀습니다.
   - 긴 말을 나눈 조각의 경계는 낱말 사이입니다. 그래서 「x」와 그 뒤의 번호 사이에서 나뉘어, 두 조각 사이에 짧은 틈이 들릴 수 있습니다. 빠지는 낱말은 없습니다.
+- **최종 게시·온라인 확인 (2026-12-11 19:51:48 +09:00):** 커밋 `81106afc41c886437fe227e138380a930d276089`의 [Actions 48764856203](https://github.com/seionwon/LibreMemo/actions/runs/48764856203)에서 `build`(2분 50초), `deploy`(31초), `verify`(12분 23초)가 모두 성공해 [LibreMemo 1.9.110](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. `build`의 단위 검사는 1,114개 가운데 1,113개가 통과했고 실패는 없습니다. 건너뛴 한 개는 macOS에서만 도는 조건 검사입니다. 공개 Chrome 검사는 **95개가 모두 통과했고 실패와 생략은 0개**입니다. 이 가운데 낭독 버튼을 누르는 검사는 여섯 개입니다(「TTS paused resume」, 「TTS transport controls」, 「TTS selection」, 「reading controls」, PDF 공통 검사, 모든 형식 공통 검사). 공개 검사 목록에는 `tests/browser-tts.integration.mjs`가 들어 있지 않으므로, 이번에 더한 Chrome 검사(네트워크 음성, 접은 곳, 긴 문서)는 이 Mac에서만 돌았습니다. 공개 파일(`index.html`, `styles.css`, `src/version.js`의 `APP_VERSION = "1.9.110"`, `src/read-aloud.js`, `src/help-content.js`, `src/help-content.en.js`)은 HTTP 200으로 받았고 이 Mac에서 만든 `dist/`와 바이트가 같습니다. 서비스 워커(`sw.js`, `VERSION = "1.9.110"`, `CACHE = 'librememo-e88da6d8'`)도 정상으로 받았습니다. `sw.js`는 아이콘 두 개의 해시 값과 거기서 나온 캐시 이름만 이 Mac에서 만든 것과 다릅니다. 게시된 사이트에서 사람이 귀로 듣는 확인은 하지 않았습니다.
