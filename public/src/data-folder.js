@@ -7,7 +7,7 @@ import { validateAnnotations,validateOutlineEdits,validPDFPosition,validThumbnai
 import {validateYouTube} from './youtube.js';
 import {safeWebURL} from './utils.js';
 import {LIBRARY_FOLDERS_KEY,validateFolders,mergeLibraryFolders,documentCopyName} from './library-folders.js';
-import {syncFolderTree,cleanupFolderTree} from './folder-tree.js';
+import {syncFolderTree,cleanupFolderTree,together} from './folder-tree.js';
 
 export const FOLDER_MANIFEST = 'LibreMemo-library.json';
 export const FOLDER_PREVIOUS = 'LibreMemo-library.previous.json';
@@ -381,11 +381,19 @@ export class DataFolder {
     const place=(entry,record)=>{const folderId=record.folderId||'';if(!folderIds.has(folderId))throw Error(t('문서의 서재 폴더를 찾지 못했습니다. 폴더를 다시 연결해주세요.'));return {...entry,copy:{folderId,name:documentCopyName(record,entry.original||entry.source)}};};
     const checkAll=this.allDirty||!sameHead(base?.manifest,this.head?.manifest);
     const previous=new Map((base?.manifest.documents||[]).map(e=>[e.id,e])),documents=[],checked=new Set(),historyVersions=new Map(this.historyVersions);
+    const stored=entry=>[entry.source,entry.original,entry.state,entry.history].filter(Boolean);
+    const stampOf=async(record,summary)=>(await localFileIdentity(jsonBlob({record,historyVersion:summary.historyVersion||0}))).digest;
+    // Every file of the last backup is looked up on each save, and at the start every record is compared with it. Doing this
+    // for many documents at once keeps a large library from waiting for thousands of answers in a row. Whatever is missing or
+    // cannot be read is met again below, one document after another.
+    const kept=new Map(library.documents.flatMap(({id})=>previous.has(id)?stored(previous.get(id)).map(ref=>[ref.name,ref]):[])),stamps=new Map();
+    await together([...kept.values()],ref=>objectFile(data,ref).then(()=>checked.add(ref.name),()=>{}));
+    await together(library.documents.filter(({id})=>previous.has(id)&&(checkAll||this.dirty.has(id))),async summary=>stamps.set(summary.id,await stampOf(portableRecord(summary),summary)),8);
     for(const summary of library.documents){
       const record=portableRecord(summary);let old=previous.get(record.id);
-      if(old){try{for(const ref of [old.source,old.original,old.state,old.history].filter(Boolean)){if(!checked.has(ref.name))await objectFile(data,ref);checked.add(ref.name);}}catch(error){if(!['NotFoundError','DataIntegrityError'].includes(error.name))throw error;old=null;}}
+      if(old){try{for(const ref of stored(old)){if(!checked.has(ref.name))await objectFile(data,ref);checked.add(ref.name);}}catch(error){if(!['NotFoundError','DataIntegrityError'].includes(error.name))throw error;old=null;}}
       if(old&&!checkAll&&!this.dirty.has(record.id)){documents.push(place(old,record));continue;}
-      const historyVersion=summary.historyVersion||0,stamp=(await localFileIdentity(jsonBlob({record,historyVersion}))).digest;
+      const historyVersion=summary.historyVersion||0,stamp=stamps.get(record.id)||await stampOf(record,summary);
       if(old?.stamp===stamp){documents.push(place(old,record));continue;}
       let source=old?.source,original=old?.original,sourceType=old?.sourceType;
       // A replaced body (a new subtitle edition) is stored again; otherwise bodies are immutable.

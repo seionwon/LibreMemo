@@ -75,7 +75,14 @@ export class UpdateController {
       const existing=await checkRequest(service.getRegistration?.('./'),this.checkTimeout);
       let registration=existing||await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);
       if(!registration){this.state('current');return;}
+      // The first visit: this device keeps no version of the app yet, and the page has just come from the server, so there is
+      // nothing to compare. The browser collects the files for offline use while the app is already open. Waiting for all of
+      // them (340 files, 16 MB) held the start for about 2 seconds, and for 20 when the server was slow to hand them out.
+      if(!registration.active&&!registration.waiting){this.registration=registration;this.state('current');return;}
+      let published=null;
       if(existing&&online){
+        // Asked together with the browser's own check, not after it: one wait for the network instead of two.
+        published=this.probeRemoteVersion(existing);
         try{
           if(existing.updateViaCache&&existing.updateViaCache!=='none'){
             const upgraded=await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);
@@ -96,7 +103,7 @@ export class UpdateController {
       this.registration=registration;
       let info=await request(worker,{type:'LIBREMEMO_UPDATE_INFO'},this.Channel,this.requestTimeout);
       if(!info.available&&existing&&online&&!installAttempted){
-        const remoteVersion=await this.probeRemoteVersion(registration);
+        const remoteVersion=await published;
         if(remoteVersion&&remoteVersion!==this.currentVersion&&remoteVersion!==info.version){
           try{
             const refreshed=await checkRequest(service.register('./sw.js',{updateViaCache:'none'}),this.checkTimeout);

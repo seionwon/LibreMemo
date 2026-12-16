@@ -19,7 +19,8 @@ for(const name of ['genoffice','sheets']){
   const result=await build({absWorkingDir:root,entryPoints:['packages/office/'+name+'-entry.js'],outfile:'public/vendor/office/'+name+'.js',bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true,legalComments:'external',metafile:true,alias:aliases,inject:[resolve(root,'packages/office/browser-globals.js')],plugins:[workspace],define:{'process.env.NODE_ENV':'"production"'}});
   await mkdir(resolve(root,'test-results/office-build'),{recursive:true});
   await writeFile(resolve(root,'test-results/office-build',name+'.json'),JSON.stringify(result.metafile,null,2));
-  for(const input of Object.keys(result.metafile.inputs))if(input.startsWith('node_modules/')){const parts=input.split('/');dependencies.add(parts.slice(0,parts[1].startsWith('@')?3:2).join('/'));}
+  // In a worktree whose node_modules is a link, the files lie outside this folder (../…/node_modules/…). Their licenses count all the same.
+  for(const input of Object.keys(result.metafile.inputs)){const at=input.indexOf('node_modules/');if(at<0)continue;const parts=input.slice(at).split('/');dependencies.add(parts.slice(0,parts[1].startsWith('@')?3:2).join('/'));}
   console.log(name+': '+result.metafile.outputs['public/vendor/office/'+name+'.js'].bytes+' bytes');
 }
 await copyFile(resolve(root,'vendor-src/genoffice/LICENSE'),resolve(root,'public/vendor/office/GENOFFICE-LICENSE.txt'));

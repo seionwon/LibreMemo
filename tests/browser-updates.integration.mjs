@@ -171,11 +171,32 @@ test('real Chrome: Pages-only PWA updater startup is silent when current and pre
     await page.send('Network.enable');
     page.on('Network.requestWillBeSent',event=>{if(event.request.url.includes('librememo-version-check='))versionProbes.push(event.request.url);});
     await page.send('Page.addScriptToEvaluateOnNewDocument',{source:startupOrderProbe});
-    await page.navigate(url);await page.waitFor('document.documentElement.dataset.appUpdate==="current"&&!!navigator.serviceWorker.controller');assert.equal(await page.evaluate(offered),false);assert.ok(await page.evaluate('startupFolderEvents.indexOf("update-info")>=0&&startupFolderEvents.indexOf("update-info")<startupFolderEvents.indexOf("folder-get")'));await seed(page);const before=await data(page);
+    await page.navigate(url);await page.waitFor('document.documentElement.dataset.appUpdate==="current"&&!!navigator.serviceWorker.controller');assert.equal(await page.evaluate(offered),false);assert.ok(await page.evaluate('!startupFolderEvents.includes("update-info")&&startupFolderEvents.includes("folder-get")'),'a first visit has no kept version to ask about');await seed(page);const before=await data(page);
     await page.navigate(url);await page.waitFor('document.documentElement.dataset.appUpdate==="current"&&'+saved);assert.equal(await page.evaluate(offered),false);assert.equal(await page.evaluate('(async()=>(await navigator.serviceWorker.getRegistration())?.updateViaCache)()'),'none');assert.ok(versionProbes.length>=1,'online reload checks src/version.js bypassing SW/HTTP cache');assert.ok(await page.evaluate('startupFolderEvents.indexOf("update-info")>=0&&startupFolderEvents.indexOf("update-info")<startupFolderEvents.indexOf("folder-get")&&startupFolderEvents.indexOf("update-info")<startupFolderEvents.indexOf("folder-query")'));
     const probesBeforeOffline=versionProbes.length;
     await page.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});await page.navigate(url);await page.waitFor('document.documentElement.dataset.appUpdate==="current"&&'+saved);assert.equal(await page.evaluate(offered),false);assert.equal(versionProbes.length,probesBeforeOffline,'offline reload skips remote version probe');assert.ok(await page.evaluate('startupFolderEvents.indexOf("update-info")>=0&&startupFolderEvents.indexOf("update-info")<startupFolderEvents.indexOf("folder-get")&&startupFolderEvents.indexOf("update-info")<startupFolderEvents.indexOf("folder-query")'));assert.deepEqual(await data(page),before);assert.deepEqual(chrome.errors,[]);
     await mkdir(root+'/test-results',{recursive:true});await writeFile(root+'/test-results/pages-only-pwa-updater.json',JSON.stringify({url,currentStartupSilent:true,updateBeforeFolderOnColdLaunch:true,onlineReloadVersionProbe:true,updateBeforeFolderOffline:true,offlineReload:true,documentsAndNotesPreserved:true,hardwarePWAInstalled:false,status:'pass'},null,2));
+  }finally{await chrome?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});
+
+test('real Chrome: PWA first visit opens while the offline files are still on their way, then works without a network',{timeout:90000},async()=>{
+  await prepareAssets();const {createServer:staticServer}=await import('../scripts/server.mjs');let chrome,holding=true;const held=[];
+  // One file that only the service worker asks for at the start is held back, as a slow server would do. (Holding all of them
+  // would take every connection this plain test server can have with one browser, and the page could not be opened again.)
+  const files=staticServer().listeners('request')[0],server=createServer((request,response)=>{if(holding&&request.url.endsWith('/example.html'))held.push(()=>files(request,response));else files(request,response);});
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));chrome=await launchChrome();const{page}=chrome,url=`http://127.0.0.1:${server.address().port}/`;foreground(page);
+    const usable='document.documentElement.dataset.appUpdate==="current"&&document.documentElement.dataset.storageSetup==="ready"&&!document.querySelector("#app").inert';
+    const worker=()=>page.evaluate('navigator.serviceWorker.getRegistration().then(r=>({installing:!!r?.installing,kept:!!(r?.waiting||r?.active),controlled:!!navigator.serviceWorker.controller}))');
+    await page.navigate(url);await page.waitFor(usable);assert.deepEqual(await worker(),{installing:true,kept:false,controlled:false});assert.equal(held.length,1,'the offline files are being collected');
+    await seed(page);await page.waitFor('document.querySelector("[data-open=update-kept]")');await page.click('[data-open="update-kept"]');await page.waitFor('document.querySelector(".tab.document.active")&&!document.querySelector("#toolbar").hidden');const before=await data(page);
+    // Opened again before the files have arrived: there is still nothing to wait for.
+    await page.navigate('about:blank');await page.navigate(url);await page.waitFor(usable);assert.equal((await worker()).kept,false);await page.evaluate('window.stillTheSamePage=true');
+    holding=false;for(const answer of held.splice(0))answer();
+    await page.waitFor('navigator.serviceWorker.controller&&navigator.serviceWorker.getRegistration().then(r=>r.active?.state==="activated")',30000);
+    assert.equal(await page.evaluate('window.stillTheSamePage'),true);assert.equal(await page.evaluate(offered),false);assert.deepEqual(await data(page),before);await page.waitFor(saved);
+    await page.send('Network.enable');await page.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+    await page.navigate(url);await page.waitFor(usable);await page.waitFor('document.querySelector("[data-open=update-kept]")');assert.deepEqual(await data(page),before);assert.deepEqual(chrome.errors,[]);
   }finally{await chrome?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
 
@@ -208,7 +229,7 @@ test('real Chrome: PWA startup updates run before folder permissions on every la
   await page.send('Page.addScriptToEvaluateOnNewDocument',{source:startupOrderProbe});await page.navigate(url);await page.waitFor('document.documentElement.dataset.appUpdate==="current"&&!!document.querySelector("[data-folder-welcome]")');
   const counts=()=>page.evaluate('({gets:startupFolderGets,queries:startupFolderQueries,requests:startupFolderRequests})');
   const ordered=async()=>assert.ok(await page.evaluate('startupFolderEvents.indexOf("update-info")>=0&&startupFolderEvents.indexOf("update-info")<startupFolderEvents.indexOf("folder-get")'));
-  await ordered();assert.equal((await counts()).queries,0);report.checks.push('A current first launch checks the version before reading the stored folder or showing first setup');
+  assert.equal(await page.evaluate('startupFolderEvents.includes("update-info")'),false);assert.equal((await counts()).queries,0);report.checks.push('The very first launch has no kept version to compare and goes straight to first setup, without touching a folder');
   await page.evaluate(`window.showDirectoryPicker=async()=> (await navigator.storage.getDirectory()).getDirectoryHandle('Update order storage',{create:true})`);await page.click('#select-storage-folder');await page.waitFor(saved);await seed(page);const before=await data(page);
   await page.evaluate(`sessionStorage.setItem('fixture-folder-prompt','yes')`);published='0.4.2';await page.evaluate('(async()=>{await(await navigator.serviceWorker.getRegistration()).update();})()');await page.waitFor('(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting)()');
   await page.navigate(url);await page.waitFor(offered);assert.deepEqual(await counts(),{gets:0,queries:0,requests:0});assert.equal(await page.evaluate('!!document.querySelector("[data-folder-welcome]")'),false);assert.equal(await page.evaluate('document.querySelector("#app").inert'),true);

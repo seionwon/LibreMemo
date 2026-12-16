@@ -10,6 +10,10 @@ async function readMarker(directory) {
 }
 const owns=(value,library,id)=>value?.format==='LibreMemo.folder'&&value.version===1&&value.library===library&&value.id===id;
 const pathKey=path=>JSON.stringify(path);
+/** Runs one action for many items, a few dozen at a time. A folder answers many small questions together far sooner than one after another. */
+export async function together(items,action,width=32) {
+  let next=0;await Promise.all(Array.from({length:Math.min(width,items.length)},async()=>{while(next<items.length)await action(items[next++]);}));
+}
 async function directoryAt(root,path) {let directory=root;for(const name of path)directory=await directory.getDirectoryHandle(name);return directory;}
 function locations(manifest) {
   const folders=indexFolders(validateFolders(manifest?.folders||[])).ordered,paths=new Map([['',[]]]);
@@ -35,8 +39,16 @@ export async function syncFolderTree(root,manifest,previous,{readOriginal,write}
   }
   const oldCopies=new Set((previous?.documents||[]).filter(e=>e.copy).map(e=>pathKey([...(old.paths.get(e.copy.folderId)||[]),e.copy.name,e.original?.name||e.source.name])));
   const previousRefs=new Map((previous?.documents||[]).filter(e=>e.copy).map(e=>[pathKey([...(old.paths.get(e.copy.folderId)||[]),e.copy.name]),e.original||e.source]));
+  const place=entry=>{const ref=entry.original||entry.source,name=entry.copy.name;return {directory:directories.get(entry.copy.folderId),ref,name,key:pathKey([...paths.get(entry.copy.folderId),name,ref.name])};};
+  // Nearly always every copy published before is still in its place; only the others need the careful steps below.
+  const unchanged=new Set();
+  await together(manifest.documents.filter(entry=>oldCopies.has(place(entry).key)),async entry=>{
+    const {directory,ref,name}=place(entry);
+    try{if((await(await directory.getFileHandle(name)).getFile()).size===ref.size)unchanged.add(entry);}catch{/* Looked at again below. */}
+  });
   for(const entry of manifest.documents){
-    const directory=directories.get(entry.copy.folderId),ref=entry.original||entry.source,name=entry.copy.name,key=pathKey([...paths.get(entry.copy.folderId),name,ref.name]);
+    if(unchanged.has(entry))continue;
+    const {directory,ref,name,key}=place(entry);
     let file;try{file=await(await directory.getFileHandle(name)).getFile();}catch(error){if(error.name!=='NotFoundError')throw error;}
     if(file){
       // A previously published copy only needs a cheap existence/size check on edits.

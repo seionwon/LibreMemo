@@ -3391,7 +3391,7 @@ export const HELP_TOPICS = [
    {
     "title": "To read offline",
     "paragraphs": [
-     "The first time, connect to the internet so the app and its offline preparation can finish. After that you can open documents kept in your Library, read them and add annotations. Help search, annotation search and Copy excerpt notes are also handled on the device. On devices with an external folder connected, the browser may ask for permission when you reopen the app."
+     "The first time, open the app while connected to the internet. You can use your Library right away, and meanwhile the browser downloads the app files it needs offline. They add up to about 16 MB, so stay connected for a little while after that first start. From then on you can open documents kept in your Library without the internet, read them and add annotations. Help search, annotation search and Copy excerpt notes are also handled on the device. On devices with an external folder connected, the browser may ask for permission when you reopen the app."
     ]
    },
    {

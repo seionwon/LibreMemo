@@ -30,8 +30,17 @@ export async function fullPerformanceProbe(moduleBase,onStage=()=>{}) {
     reader.search('새로운',true);const index=reader.searchCache().get(),match=reader.searchResults[0],range=rangeFromOffsets(doc,match.start,match.end,index);
     doc.getSelection().removeAllRanges();doc.getSelection().addRange(range);check(reader.captureTextSelection()?.quote==='새로운','Search wrapping invalidated selection offsets');
     const reopened=parseHTML(reader.html());check(reopened.metadata.annotations.length===23,'Export lost annotations');check(reopened.metadata.annotations.at(-1).textAnchor.quote==='선택한 글','Export lost the note anchor');
+    // Scrolling asks at every step whether the document has an inner scroll pane. Nothing changes between the steps, so the
+    // 2,500 paragraphs are searched once at most; a pane that appears is still found at the next step.
+    const view=doc.defaultView,computed=view.getComputedStyle;let looks=0;view.getComputedStyle=function(...args){looks++;return computed.apply(this,args);};
+    for(let i=0;i<60;i++)reader.layerOrigin();
+    const scrolling={steps:60,styleReads:looks};check(looks<2500*2+60*20,'The whole document is searched at every scroll step: '+looks);onStage('scrolling-checked');
+    const main=doc.querySelector('main');check(reader.findAnnotationScrollHost()===null,'A plain page has no inner pane');
+    main.style.cssText='height:300px;overflow-y:auto';check(reader.findAnnotationScrollHost()===main,'An inner pane that appears is not found');
+    main.style.cssText='';check(reader.findAnnotationScrollHost()===null,'An inner pane that is gone is still used');
+    view.getComputedStyle=computed;
     doc.defaultView.Range.prototype.intersectsNode=intersects;
-    const result={selection,retainedPenPointArrays:retained.size,historyEntries:reader.history.entries.length,undoRedo:true,selectedNote:true,sourceInvalidation:true,searchSplits:true,exportAnnotations:reopened.metadata.annotations.length};
+    const result={selection,scrolling,retainedPenPointArrays:retained.size,historyEntries:reader.history.entries.length,undoRedo:true,selectedNote:true,sourceInvalidation:true,searchSplits:true,exportAnnotations:reopened.metadata.annotations.length};
     onStage('complete');return result;
   }finally{reader.dispose();host.remove();}
 }

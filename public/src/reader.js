@@ -472,6 +472,7 @@ export class Reader {
     this.doc.addEventListener('dragover',event=>{if([...event.dataTransfer?.types||[]].includes('Files'))event.preventDefault();});
     this.doc.addEventListener('drop',event=>this.callbacks.onDrop?.(event));
     this.startFontObserver();
+    this.watchForInnerPane();
     this.doc.addEventListener('wheel', event => { if(this.pager?.wheel(event))return; this.forwardWheel(event); }, {capture:true,passive:false});
     this.doc.addEventListener('touchstart', event => this.pager?.touchStart(event), {capture:true,passive:true});
     this.doc.addEventListener('touchend', event => this.pager?.touchEnd(event), {capture:true,passive:true});
@@ -3121,12 +3122,12 @@ export class Reader {
     const isScrollablePane = (node, allowUnfilled = false) => {
       if (!node || node.nodeType !== 1 || node === this.doc.body || node === this.doc.documentElement) return false;
       if (node.id === LAYER_ID || node.hasAttribute?.('data-librememo-ui') || /^(?:aside|nav|header|footer|pre|code|table|ul|ol|dl|details|figure|blockquote)$/i.test(node.localName || '')) return false;
+      const st = getStyle(node);
+      if (!st || !/auto|scroll|overlay/i.test(overflowY(node, st))) return false;
+      if (prop(st, 'display', 'display') === 'none' || prop(st, 'visibility', 'visibility') === 'hidden') return false;
       if (this.isInsideTocOrTopbar(node)) return false;
       if (this.tocResize?.sidebar && (node.contains?.(this.tocResize.sidebar) || (this.tocResize.sidebarItem && node.contains?.(this.tocResize.sidebarItem)))) return false;
       if (this.topbarNode && node.contains?.(this.topbarNode)) return false;
-      const st = getStyle(node);
-      if (!st || prop(st, 'display', 'display') === 'none' || prop(st, 'visibility', 'visibility') === 'hidden') return false;
-      if (!/auto|scroll|overlay/i.test(overflowY(node, st))) return false;
       if (!(node.scrollHeight > node.clientHeight + 1 || node.scrollTop > 0 || (allowUnfilled && rootLocked))) return false;
       const r = node.getBoundingClientRect?.();
       if (r && (r.width > 0 || r.height > 0) && (r.width < 160 || r.height < 80)) return false;
@@ -3135,25 +3136,10 @@ export class Reader {
     if (this.scrollHostEl?.isConnected && this.scrollHostEl !== this.doc.body && this.scrollHostEl !== this.doc.documentElement) {
       if (isScrollablePane(this.scrollHostEl, true)) return this.scrollHostEl;
     }
-    const candidates = new Set();
-    const addCandidate = el => { if (el?.nodeType === 1 && el !== this.doc.body && el !== this.doc.documentElement) candidates.add(el); };
-    if (this.tocResize?.mainNodes?.length) for (const el of this.tocResize.mainNodes) addCandidate(el);
-    if (this.tocResize?.mainItem) addCandidate(this.tocResize.mainItem);
-    for (const sel of ['[data-librememo-toc-main]', 'main', '[role="main"]', '.wm-doc', '.book-content', '.doc-content', '.reader-content', '.markdown-body', '#content', '.content']) {
-      for (const el of this.doc.querySelectorAll(sel)) addCandidate(el);
-    }
-    for (const el of [...candidates]) {
-      for (const child of el.children || []) addCandidate(child);
-    }
-    for (const top of this.doc.body.children || []) {
-      addCandidate(top);
-      for (const child of top.children || []) {
-        addCandidate(child);
-        for (const grand of child.children || []) addCandidate(grand);
-      }
-    }
-    for (const el of candidates) {
-      if (isScrollablePane(el, true)) { this.scrollHostEl = el; return el; }
+    if (!this.knownWithoutPane(rootLocked)) {
+      const pane = this.searchInnerPane(node => isScrollablePane(node, true));
+      if (pane) { this.scrollHostEl = pane; return pane; }
+      this.rememberWithoutPane(rootLocked);
     }
     const htmlCanScroll = !/hidden|clip/i.test(overflowY(this.doc.documentElement, htmlStyle)) && (this.doc.documentElement.scrollHeight > this.doc.documentElement.clientHeight + 1 || (win?.scrollY || 0) > 0);
     if (!htmlCanScroll && (/auto|scroll|overlay/i.test(overflowY(this.doc.body, bodyStyle)) && (this.doc.body.scrollHeight > this.doc.body.clientHeight + 1 || this.doc.body.scrollTop > 0) || (this.doc.body.scrollTop > 0 && !(win?.scrollY > 0)))) {
@@ -3162,6 +3148,61 @@ export class Reader {
     }
     this.scrollHostEl = null;
     return null;
+  }
+  searchInnerPane(test) {
+    const seen = new Set();
+    const pass = el => {
+      if (el?.nodeType !== 1 || el === this.doc.body || el === this.doc.documentElement || seen.has(el)) return false;
+      seen.add(el);
+      return test(el);
+    };
+    for (const el of this.tocResize?.mainNodes || []) if (pass(el)) return el;
+    if (pass(this.tocResize?.mainItem)) return this.tocResize.mainItem;
+    for (const sel of ['[data-librememo-toc-main]', 'main', '[role="main"]', '.wm-doc', '.book-content', '.doc-content', '.reader-content', '.markdown-body', '#content', '.content']) {
+      for (const el of this.doc.querySelectorAll(sel)) if (pass(el)) return el;
+    }
+    for (const el of [...seen]) for (const child of el.children || []) if (pass(child)) return child;
+    for (const top of this.doc.body.children || []) {
+      if (pass(top)) return top;
+      for (const child of top.children || []) {
+        if (pass(child)) return child;
+        for (const grand of child.children || []) if (pass(grand)) return grand;
+      }
+    }
+    return null;
+  }
+  // The search above reads the style of every element of the first levels, tens of thousands in a long document, and every
+  // scroll step and every mark asks for it many times. Most documents have no inner pane, so that answer is kept until the
+  // page changes in a way that could make one: elements come or go, a class, style, hidden or open attribute changes, a sheet
+  // is added, the window or the document's own sidebar or top bar changes. What none of these shows (a picture that fills a
+  // box, a hover rule) is found within a second, and at once when that pane scrolls (see the scroll listener in bind()).
+  watchForInnerPane() {
+    const MO = this.doc?.defaultView?.MutationObserver;
+    if (this.paneObserver || !MO) return;
+    this.paneObserver = new MO(records => this.paneMayHaveAppeared(records));
+    this.paneObserver.observe(this.doc.documentElement, {subtree:true, childList:true, attributes:true, attributeFilter:['class','style','hidden','open']});
+  }
+  paneMayHaveAppeared(records) {
+    if (!this.withoutPane) return;
+    // Marks, search results, the drawing layer and the app's own controls never make a pane.
+    const own = '#'+LAYER_ID+',#librememo-annotation-style,[data-librememo-ui],[data-librememo-mark],[data-librememo-search]';
+    const element = node => node.nodeType === 1 && !node.matches(own);
+    if (records.some(record => {
+      if (record.type === 'childList' && record.target.localName !== 'style' && ![...record.addedNodes].some(element) && ![...record.removedNodes].some(element)) return false;
+      return !record.target.closest(own);
+    })) this.withoutPane = null;
+  }
+  knownWithoutPane(rootLocked) {
+    if (!this.paneObserver) return false;
+    this.paneMayHaveAppeared(this.paneObserver.takeRecords());
+    const kept = this.withoutPane, win = this.doc.defaultView;
+    return !!kept && performance.now() - kept.at < 1000 && kept.rootLocked === rootLocked && kept.toc === this.tocResize && kept.topbar === this.topbarNode
+      && kept.width === win.innerWidth && kept.height === win.innerHeight && kept.sheets === this.doc.styleSheets.length;
+  }
+  rememberWithoutPane(rootLocked) {
+    if (!this.paneObserver) return;
+    const win = this.doc.defaultView;
+    this.withoutPane = {at:performance.now(), rootLocked, toc:this.tocResize, topbar:this.topbarNode, width:win.innerWidth, height:win.innerHeight, sheets:this.doc.styleSheets.length};
   }
   layerOrigin(scrollHost = this.findAnnotationScrollHost()) {
     if (scrollHost) {
@@ -4873,6 +4914,6 @@ export class Reader {
     this.searchGeneration=(this.searchGeneration||0)+1;this.searchIndexCache?.dispose();
     this.cancelBookSearchJump?.();this.documentBookSearchObserver?.disconnect();if(this.documentBookSearchResults)this.clearDocumentBookSearchHighlight();
     closeImageLightbox();closeReadingLayoutPanel(this);closeEbookNote(this);this.pager?.clear();this.autoScrollBar?.remove();this.autoScrollBar=null;
-    this.stopMiddleScroll();this.readAloud?.dispose();this.readAloud=null;this.stopSpeech(); this.disposed=true;this.cancelOpeningWait?.();this.cancelAnnotationJump?.();this.cancelFrameOpen?.();this.runtime?.dispose(); clearTimeout(this.positionTimer);clearTimeout(this.dynamicTimer);clearTimeout(this.sourceFontTimer);clearTimeout(this.documentSidebarUI?.sidebarSearchTimer);this.dynamicObserver?.disconnect();this.fontObserver?.disconnect();if(this.fontFrame)this.doc.defaultView?.cancelAnimationFrame(this.fontFrame); this.resizeObserver?.disconnect(); this.hostObserver?.disconnect(); this.frame.srcdoc=''; if(this.documentURL){URL.revokeObjectURL(this.documentURL);this.documentURL=null;} this.host.remove();
+    this.stopMiddleScroll();this.readAloud?.dispose();this.readAloud=null;this.stopSpeech(); this.disposed=true;this.cancelOpeningWait?.();this.cancelAnnotationJump?.();this.cancelFrameOpen?.();this.runtime?.dispose(); clearTimeout(this.positionTimer);clearTimeout(this.dynamicTimer);clearTimeout(this.sourceFontTimer);clearTimeout(this.documentSidebarUI?.sidebarSearchTimer);this.dynamicObserver?.disconnect();this.fontObserver?.disconnect();this.paneObserver?.disconnect();if(this.fontFrame)this.doc.defaultView?.cancelAnimationFrame(this.fontFrame); this.resizeObserver?.disconnect(); this.hostObserver?.disconnect(); this.frame.srcdoc=''; if(this.documentURL){URL.revokeObjectURL(this.documentURL);this.documentURL=null;} this.host.remove();
   }
 }

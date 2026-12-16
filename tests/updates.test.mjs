@@ -57,6 +57,31 @@ test('first registration, pending installation and unsupported locations do not 
     const states=[],controller=new UpdateController({...options,onState:s=>states.push(s)});await controller.start();assert.deepEqual(states,['unavailable']);
   }
 });
+test('the first visit opens at once while the browser still collects the offline files, also after a reload or in a second window',async()=>{
+  for(const registered of [false,true]){
+    const f=fixture({available:false}),probes=[];
+    Object.assign(f.registration,{active:null,waiting:null,installing:f.worker});f.worker.state='installing';f.service.controller=null;
+    f.service.getRegistration=async()=>registered?f.registration:undefined;
+    const controller=new UpdateController({navigator:{serviceWorker:f.service,onLine:true},location:new URL('https://app.test/LibreMemo/'),Channel:MessageChannel,currentVersion:'1.0.0',
+      fetch:async url=>{probes.push(url);return {ok:true,text:async()=>'export const APP_VERSION = "9.9.9";\n'};},onOffer:async()=>{f.calls.push('offer');return true;},onState:(state,error)=>f.states.push({state,error}),reload:()=>f.calls.push('reload')});
+    // The worker never finishes here. Waiting for it would end in the 30 second limit of an installation.
+    await controller.start();
+    assert.deepEqual(f.states.map(entry=>entry.state),['checking','current']);assert.deepEqual(f.calls,registered?[]:['register']);assert.deepEqual(probes,[]);
+    // Neither the end of the collecting nor its failure disturbs the open app.
+    for(const state of ['installed','activated','redundant']){f.worker.state=state;f.worker.dispatchEvent(new Event('statechange'));}
+    f.service.controller=f.worker;f.service.dispatchEvent(new Event('controllerchange'));await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(f.calls,registered?[]:['register']);assert.equal(f.states.at(-1).state,'current');
+  }
+});
+test('the published version is asked for together with the browser update check, not after it',async()=>{
+  const f=fixture({available:false});let finish,probed=0;
+  f.registration.update=()=>{f.calls.push('update');return new Promise(resolve=>finish=resolve);};
+  const controller=new UpdateController({navigator:{serviceWorker:f.service,onLine:true},location:new URL('https://app.test/LibreMemo/'),Channel:MessageChannel,currentVersion:'1.0.0',
+    fetch:async()=>{probed++;return {ok:true,text:async()=>'export const APP_VERSION = "1.0.0";\n'};},onState:state=>f.states.push({state})});
+  const task=controller.start();while(!finish)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(probed,1);assert.deepEqual(f.states.map(entry=>entry.state),['checking']);finish();await task;
+  assert.equal(probed,1);assert.deepEqual(f.calls,['update','LIBREMEMO_UPDATE_INFO']);assert.equal(f.states.at(-1).state,'current');
+});
 test('a durable navigation receipt does not wait for a delayed controller change',async()=>{
  const f=fixture({navigationReady:true,activate:false}),old=f.service.controller;await f.controller.start();assert.equal(f.reloads,1);assert.equal(f.service.controller,old);assert.equal(f.states.at(-1).state,'reloading');assert.deepEqual(f.calls,['update','LIBREMEMO_UPDATE_INFO','save','LIBREMEMO_UPDATE_APPLY','reload']);
 });

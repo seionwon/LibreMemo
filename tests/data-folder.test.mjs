@@ -127,6 +127,9 @@ test('a replaced body (new bodyVersion) is stored again; later edits reuse it',a
   assert.notDeepEqual(next.documents[0].source,first.documents[0].source);assert.equal(next.documents[0].bodyVersion,1);
   assert.match(await readObject(disk,next.documents[0].source),/New subtitle edition/);assert.match(await readObject(disk,next.documents[0].original),/00:00:01,000/);
   lib.records.get('doc').metadata.view.scrollTop=10;backup.schedule();await backup.flush();assert.deepEqual((await manifest(disk)).documents[0].source,next.documents[0].source);
+  // The next edition is exactly as long as this one: the raw copy that people see in the folder is renewed all the same.
+  lib.contents.set('doc',{html:'<!doctype html><body>New subtitle edition</body>',originalFile:new File(['1\n00:00:01,000 --> 00:00:02,000\nOld\n'],'new.srt')});
+  lib.records.get('doc').bodyVersion=2;backup.schedule();await backup.flush();assert.match(await (await copyFile(disk,await manifest(disk))).text(),/Old/);
 });
 test('permission loss and disk errors remain pending and keep the last complete manifest until an explicit reconnect',async t=>{
   const lib=library(),control={},disk=memoryFolder('LibreMemo',control),backup=manager(t,lib);await backup.connect(disk);const old=await manifest(disk);lib.records.get('doc').metadata.annotations[0].text='Not yet on disk';
@@ -164,6 +167,25 @@ test('a changed external manifest is not silently overwritten and reconnect merg
 });
 test('unchanged reconnect does not resurrect deleted documents, change settings or re-read large sources',async t=>{
   const lib=library(),disk=memoryFolder(),local=memoryLocal(),backup=manager(t,lib,local);await backup.connect(disk);const reads=lib.reads;lib.records.clear();backup.schedule();await backup.connect(disk,{resume:true});assert.equal(lib.records.size,0);assert.equal(lib.reads,reads);assert.equal((await manifest(disk)).documents.length,0);
+});
+test('a large library is looked up many files at a time, at the start and on every save, and only what is missing is stored again',async t=>{
+  const documents=Array.from({length:60},(_,i)=>({...document('doc-'+i),title:'문서 '+i})),lib=library(documents),control={writes:[]},disk=memoryFolder('LibreMemo',control);
+  for(const [id,content] of lib.contents)lib.contents.set(id,{html:content.html+id,originalFile:new File(['원본 '+id],'받은 파일.html')});
+  await manager(t,lib).connect(disk);const first=await manifest(disk),data=await disk.getDirectoryHandle(FOLDER_DATA);
+  // How many files of the folder are being asked for at the same moment: one after another would be 1.
+  const asked={data:{now:0,most:0},copies:{now:0,most:0}};
+  for(const [folder,count] of [[data,asked.data],[disk,asked.copies]])for(const child of folder.children.values())if(child.kind==='file'&&/\.html$/.test(child.name)){
+    const getFile=child.getFile;child.getFile=async()=>{count.most=Math.max(count.most,++count.now);await new Promise(resolve=>setImmediate(resolve));count.now--;return getFile();};
+  }
+  const again=manager(t,lib);control.writes.length=0;await again.connect(disk,{resume:true});
+  assert.ok(asked.data.most>=16&&asked.copies.most>=16,'files asked for at once: '+JSON.stringify(asked));assert.deepEqual(control.writes,[],'nothing changed, so nothing is written');
+  asked.data.most=0;lib.records.get('doc-7').metadata.annotations[0].text='고친 메모';again.schedule({id:'doc-7'});await again.flush();
+  assert.ok(asked.data.most>=16,'on a save: '+asked.data.most);const edited=await manifest(disk);
+  assert.deepEqual(edited.documents.map(entry=>entry.id),first.documents.map(entry=>entry.id));assert.match(await readObject(disk,edited.documents[7].state),/고친 메모/);
+  // One file is gone and one has been cut short by another program. Both documents are stored again, the others are left alone.
+  const lost=edited.documents[20].original.name,cut=edited.documents[41].source.name;await data.removeEntry(lost);(await data.getFileHandle(cut)).replace('짧다');
+  control.writes.length=0;await again.connect(disk,{resume:true});
+  assert.deepEqual(control.writes.filter(name=>/^[a-f0-9]{64}\.html$/.test(name)).sort(),[lost,cut].sort());assert.equal(await readObject(disk,edited.documents[20].original),'원본 doc-20');assert.match(await readObject(disk,edited.documents[41].source),/doc-41$/);
 });
 test('portable settings reject foreign keys and invalid preferences, and records never contain file handles',()=>{
   const local=memoryLocal([['other-token','private'],['msuite_tts_rate','1.25']]);assert.deepEqual(folderSettings(local),{entries:{msuite_tts_rate:'1.25'}});assert.throws(()=>applyFolderSettings(local,{entries:{'other-token':'copy'}}));assert.throws(()=>applyFolderSettings(local,{entries:{[PREFERENCES_KEY]:'{"theme":"invalid"}'}}));assert.equal(portableRecord({...document(),fileHandle:{secret:true},originalFile:new Blob(['private'])}).fileHandle,undefined);
