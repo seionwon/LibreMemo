@@ -7445,7 +7445,7 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 | --- | --- |
 | ID | hist-20261216-001 |
 | 변경 종류 | 성능 개선: 문서 보기(`public/src/reader.js`), 새 버전 확인(`public/src/updates.js`), 저장 폴더(`public/src/data-folder.js`, `public/src/folder-tree.js`), 도움말(`public/src/help-content.js`, `public/src/help-content.en.js`), 빌드 도구(`scripts/build-office.mjs`), 버전(`package.json`, `public/src/version.js`), 단위 검사와 Chrome 검사(`tests/reader-inner-pane.test.mjs`, `tests/updates.test.mjs`, `tests/data-folder.test.mjs`, `tests/full-performance-fixture.mjs`, `tests/browser-updates.integration.mjs`) |
-| 상태 | 이 Mac의 단위 검사 1,131개와 Chrome 검사 138개가 모두 통과했습니다. 게시한 결과는 아래 「게시와 공개 검증」에 적습니다. |
+| 상태 | 이 Mac의 단위 검사 1,131개와 Chrome 검사 138개가 모두 통과했습니다. 1.9.111을 GitHub Pages에 게시했고, 공개 주소의 Chrome 검사 95개도 모두 통과했습니다(아래 「게시와 공개 검증」). |
 
 - **요청:** 사용자가 2026-12-16에 「LibreMemo를 철저하게 살펴보고, 최적화해줘.」라고 했습니다. 느린 곳을 짚어 준 것이 아니므로, 앱을 여는 때부터 문서를 가져오고 읽고 주석을 다는 때까지 먼저 시간을 쟀습니다. 그리고 실제로 오래 걸리는 곳만 고쳤습니다.
 - **느렸던 까닭과 고친 것:**
@@ -7491,4 +7491,14 @@ CodeMemo의 별도 임시 Chrome 검사는 EPUB 본문·스타일 표시와 내�
 - **남긴 것:**
   - 휴대폰과 태블릿에서는 재지 않았습니다.
   - 인터넷에 연결된 것처럼 보이지만 답이 오지 않는 곳에서는 새 버전 확인이 시간 제한(8초)까지 기다릴 수 있습니다. 새 버전을 저장 폴더보다 먼저 확인하는 순서를 지키기 위한 것이라 그대로 두었습니다. 전에는 두 확인을 차례로 해서 12초까지 걸릴 수 있었습니다.
-- **게시와 공개 검증:** 아직 게시하지 않았습니다.
+- **게시와 공개 검증 (2026-12-16 19:50:16 +09:00):** 커밋 `01e0ea5e505bce75a72912bdebb01c2ede7550ee`의 [Actions 49776751510](https://github.com/seionwon/LibreMemo/actions/runs/49776751510)에서 `build`(2분 31초), `deploy`(9초), `verify`(9분 14초)가 모두 성공해 [LibreMemo 1.9.111](https://seionwon.github.io/LibreMemo/)에 반영됐습니다. `verify`는 공개된 파일이 이 커밋과 같은지 맞대어 보고, 이름으로 고른 Chrome 검사 95개를 공개 주소에서 돌립니다. 새로 넣은 Chrome 검사 하나는 자기 검사 서버를 쓰므로 이 95개에 들어 있지 않고, 이 Mac의 전체 검사에서 돕니다.
+  - **공개 주소에서 잰 시간.** 이 Mac에서 새 프로필의 Chrome 넷으로 처음 열고, 저마다 세 번씩 다시 열고, 인터넷을 끊고 한 번 더 열었습니다. 전의 값은 같은 날 게시하기 전에 잰 것입니다.
+
+    | 동작 | 전(1.9.110) | 뒤(1.9.111) |
+    | --- | --- | --- |
+    | 처음 열기, GitHub가 파일을 빨리 줄 때 | 1,847ms, 1,889ms, 1,971ms | 185ms, 202ms |
+    | 처음 열기, GitHub가 파일을 늦게 줄 때 | 22,260ms | 1,418ms, 1,584ms |
+    | 다시 열기(가운데 값) | 75ms | 57ms |
+    | 인터넷을 끊고 열기 | 재지 않음 | 38~60ms |
+
+    「늦게 줄 때」의 뒤 값 둘은 게시한 지 몇 분 안 되어 잰 것입니다. 오프라인용 파일이 모두 오기까지 8.0초와 21.9초가 걸렸고, 그동안 서재는 이미 열려 있었습니다.
