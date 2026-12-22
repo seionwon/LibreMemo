@@ -254,11 +254,15 @@ function bootstrap(channel,preferences,safari,mutationRoots,linkAddress,pressedL
       return;
     }
     // Chrome leaves out the code of an address in a sandboxed frame, so it runs in the way the other scripts of the document do.
-    // An address that says itself that it leaves the page stays without effect.
-    const code=linkCode(address);if(!code||LEAVES.test(code))return;
+    // Code that leaves the page would end the scripts, so it stays without effect, also where the address only names a function that does it.
+    const code=linkCode(address);if(!code||leaves(code))return;
     const script=document.createElement('script');script.textContent=code;document.documentElement.append(script);script.remove();
   };
   const LEAVES=/\blocation(?:\s*\.\s*(?:href|pathname|search|host|hostname|port|protocol))?\s*=(?!=)|\blocation\s*\.\s*(?:assign|replace|reload)\b|\bopen\s*\([^;]*_self/;
+  const leaves=code=>LEAVES.test(code)||[...code.matchAll(/[\w$]+(?:\.[\w$]+)*(?=\s*\()/g)].some(([name])=>{
+    try{const called=(0,eval)(name);return typeof called==='function'&&LEAVES.test(Function.prototype.toString.call(called));}
+    catch{return false;/* There is no such function, or it belongs to another window */}
+  });
   // The scripts of a page press links as well.
   HTMLElement.prototype.click=function(){if(pressedLink(wayOf(this)))press(this);else click.call(this);};
   EventTarget.prototype.dispatchEvent=function(event){return event instanceof MouseEvent&&event.type==='click'&&!event.button&&!sent.has(event)&&this instanceof Element&&pressedLink(event.bubbles?wayOf(this):[this])?press(this,event):dispatch.call(this??window,event);};

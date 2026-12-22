@@ -74,7 +74,7 @@ for(const deafFrames of [false,true])test('real Chrome: Pages-only the scripts o
     // Code in the address. What would leave the page is not run.
     ['percent',`<a id="percent" href="javascript:tell('100% %ED%95%9C')">words</a>`,'100% 한'],
     ['lines',`<a id="lines" href="java&#10;scr&#9;ipt:tell(&#10;'lines')">words</a>`,'lines'],
-    ['leaves',link('leaves',"javascript:location.href='view.html'"),'leaves'],['again',link('again','javascript:location.reload()'),'again'],['writes',link('writes',"javascript:document.write('gone')"),'writes'],
+    ['leaves',link('leaves',"javascript:location.href='view.html'"),'leaves'],['again',link('again','javascript:location.reload()'),'again'],['departs',link('departs','javascript:depart()'),'departs'],['restarts',link('restarts','javascript:quiz.restart()'),'restarts'],['writes',link('writes',"javascript:document.write('gone')"),'writes'],
     // A picture or a drawing that would be enlarged on its own belongs to the link around it.
     ['picture',`<a href="java&#10;script:tell('picture')"><img id="picture" ${PICTURE}></a>`,'picture'],
     ['large',drawing(`<a id="large" xlink:href="#far" onclick="tell('large')">${LARGE}</a>`,240,120),'large','far'],
@@ -90,7 +90,7 @@ for(const deafFrames of [false,true])test('real Chrome: Pages-only the scripts o
     ['handle',`<details><summary>line <a id="handle" href="#" onclick="tell('handle')">+</a></summary>more</details>`,'handle','stays'],
     ['last',`<button id="last" type="button" onclick="tell('last')">l</button>`,'last'],
   ];
-  const script=`const heard=[],tell=text=>{heard.push(text);document.getElementById('heard').textContent=heard.join(' | ');};
+  const script=`const heard=[],tell=text=>{heard.push(text);document.getElementById('heard').textContent=heard.join(' | ');};function depart(){location.href='view.html';}const quiz={restart:()=>location.reload()};
     addEventListener('click',event=>{if(event.target.id==='cut'){tell('cut');event.stopImmediatePropagation();}},true);
     addEventListener('click',event=>{if(event.target.id==='late'){tell('refused late');event.preventDefault();}});
     document.getElementById('adds').onclick=()=>{document.getElementById('place').innerHTML=${JSON.stringify(`<a href="javascript:tell('added')"><img id="added" ${PICTURE}></a>`)};document.getElementById('turns').href="javascript:tell('turned')";tell('adds');};

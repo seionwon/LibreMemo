@@ -17,14 +17,14 @@ const COMMAND='  const command=value=>{';
 const pressing=async(doc,nodes=new Map())=>{
   class Event extends doc.defaultView.Event{composedPath(){const way=[];for(let node=this.target;node;node=node.parentNode)way.push(node);return way;}}
   class MouseEvent extends Event{constructor(type,init={}){super(type,init);this.button=init.button??0;this.which=this.button+1;this.detail=init.detail??0;}}
-  const seen={hashes:[],navigations:[],native:[],code:[]},append=doc.documentElement.append.bind(doc.documentElement);
+  const seen={hashes:[],navigations:[],native:[],code:[]},append=doc.documentElement.append.bind(doc.documentElement),window={addEventListener(){}};
   doc.documentElement.append=node=>{if(node.localName==='script')seen.code.push(node.textContent);append(node);};
   Object.defineProperty(doc,'scripts',{get:()=>[...doc.querySelectorAll('script')],configurable:true});
-  const scope={document:doc,channel:'ch',nodes,navigationEnabled:false,pendingNavigation:null,navigationSuppressed:0,appliedInput:0,silentHashes:[],rememberSilentHash(){},schedule(){},location:{href:'about:srcdoc',hash:''},window:{addEventListener(){}},hear(){},removeEventListener(){},
+  const scope={document:doc,channel:'ch',nodes,navigationEnabled:false,pendingNavigation:null,navigationSuppressed:0,appliedInput:0,silentHashes:[],rememberSilentHash(){},schedule(){},location:{href:'about:srcdoc',hash:''},window,eval:name=>new Function('page','with(page)return '+name)(window),hear(){},removeEventListener(){},
     listen(...rest){return this.addEventListener(...rest);},setHashSilently(hash){seen.hashes.push(hash);scope.location.hash=hash;},recordNavigation(value){seen.navigations.push(value.hash);},
     Event,MouseEvent,PointerEvent:MouseEvent,SubmitEvent:undefined,Element:doc.documentElement.constructor,HTMLElement:{prototype:{click(){seen.native.push(this.id);}}},EventTarget:{prototype:{dispatchEvent(event){return this.dispatchEvent(event);}}},pressedLink,linkAddress,linkCode};
   const {press,command}=new Function('scope','with(scope){'+await runnerPart('  // ---- Presses ----')+'\nreturn {press,command};}')(scope);
-  return {press,command,seen,MouseEvent};
+  return {press,command,seen,MouseEvent,window};
 };
 test('runtime batches preserve independent changes and suppress descendants only under content replacements',()=>{
   const doc=documentFor('<html><body><article><p><b>Text</b></p><aside>Other</aside></article><footer>End</footer><template><i>Inert</i></template><script>inert</script></body></html>');
@@ -293,11 +293,15 @@ test('bootstrap command dispatches JS submit events for sandboxed forms and subm
 
 test('the runner itself does what a link does, after the last handler and only if none of them prevented the press',async()=>{
   const links={far:'#far',code:'javascript:ran()',stopped:'#stopped',refused:'#refused',changed:'#old',up:'#',outside:'https://outside.invalid/',relative:'view.html',empty:'',
-    leaves:"javascript:location.href='view.html'",again:'javascript:window.location.reload()',here:"javascript:open('view.html','_self')",asks:"javascript:if(location.href==='x')ran()",part:"javascript:location.hash='far'"};
-  const wants={far:{hashes:['#far'],navigations:['#far']},code:{code:['ran()']},stopped:{hashes:['#stopped'],navigations:['#stopped']},changed:{hashes:['#new'],navigations:['#new']},up:{hashes:['#'],navigations:['#']},asks:{code:["if(location.href==='x')ran()"]},part:{code:["location.hash='far'"]}};
+    leaves:"javascript:location.href='view.html'",again:'javascript:window.location.reload()',here:"javascript:open('view.html','_self')",asks:"javascript:if(location.href==='x')ran()",part:"javascript:location.hash='far'",
+    // The address names a function, and it is the function that leaves. (Only the one that is named is looked at.)
+    calls:'javascript:leave(1)',method:'javascript:void quiz.restart()',opens:'javascript:menu(leave)',other:'javascript:parent.run()'};
+  const wants={far:{hashes:['#far'],navigations:['#far']},code:{code:['ran()']},stopped:{hashes:['#stopped'],navigations:['#stopped']},changed:{hashes:['#new'],navigations:['#new']},up:{hashes:['#'],navigations:['#']},asks:{code:["if(location.href==='x')ran()"]},part:{code:["location.hash='far'"]},opens:{code:['menu(leave)']},other:{code:['parent.run()']}};
   const doc=documentFor('<html><head></head><body>'+Object.entries(links).map(([id,href])=>`<p><a id="${id}" href="${href}"><b>${id}</b></a></p>`).join('')+'</body></html>'),nodes=new Map(),heard=[];
   for(const id of Object.keys(links)){const link=doc.getElementById(id);nodes.set(id,link.querySelector('b'));link.addEventListener('click',event=>{heard.push(id);if(id==='stopped')event.stopPropagation();if(id==='refused')event.preventDefault();if(id==='changed')link.setAttribute('href','#new');});}
-  const {press,seen,MouseEvent}=await pressing(doc,nodes),taken=()=>{const now=structuredClone(seen);for(const list of Object.values(seen))list.length=0;return now;};
+  const {press,seen,MouseEvent,window}=await pressing(doc,nodes);
+  Object.assign(window,{leave(){window.location.href='view.html';},quiz:{restart(){window.location.reload();}},menu(){window.leave();},parent:{get run(){throw Error('Another window does not show what it has');}}});
+  const taken=()=>{const now=structuredClone(seen);for(const list of Object.values(seen))list.length=0;return now;};
   for(const id of Object.keys(links)){press(nodes.get(id));assert.deepEqual(heard.splice(0),[id]);assert.deepEqual(taken(),{hashes:[],navigations:[],native:[],code:[],...wants[id]},'the press on '+id);}
   // A script from the network could want "#" for something of its own, and it never got here to say so.
   const strange=doc.createElement('script');strange.src='https://scripts.invalid/menu.js';doc.body.append(strange);press(nodes.get('up'));assert.deepEqual(taken().navigations,[]);
