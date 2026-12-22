@@ -78,24 +78,33 @@ test('real Chrome: Pages-only nothing in a page can run in the second frame, wit
   assert.deepEqual(result['clean-up'],{ran:['nested sandboxed script'],...left},'a sandboxed frame inside the page has an origin of its own and reaches nothing');
 }));
 
-test('real Chrome: Pages-only a hostile document in the second frame does not reach the app, on first opening and from the library',{timeout:120000},()=>open({deafFrames:true},async page=>{
+// Two pages. One is hostile from the beginning; it also has the lines that take a page elsewhere, and those end the frame in which
+// its scripts run before they could add anything. The other gets all the rest later, from its script.
+const LATER='<div id="later"></div><script>setTimeout(()=>{document.getElementById("later").innerHTML='+JSON.stringify(stayingHostilePage()).replaceAll('<','\\u003c')+';},400)</script>';
+for(const [kind,body,ready] of [['a hostile document',hostilePage(),'#c10'],['a document that turns hostile later',LATER,'#later #c10']])test('real Chrome: Pages-only '+kind+' does not reach the app from the second frame, on first opening and from the library',{timeout:120000},()=>open({deafFrames:true},async page=>{
   await page.evaluate('window.ran=[]');
-  const head='<!doctype html><html><head><meta charset="utf-8"></head><body style="font:18px/2 sans-serif"><h1 id="case">Hostile</h1><p id="text">Words that can be marked.</p>',later=JSON.stringify(hostilePage()).replaceAll('<','\\u003c');
-  await openFile(page,head+hostilePage()+'<div id="later"></div><script>setTimeout(()=>{const node=document.createElement("div");node.innerHTML='+later+';document.getElementById("later").append(node);},400)</script></body></html>','Hostile');
+  await openFile(page,'<!doctype html><html><head><meta charset="utf-8"></head><body style="font:18px/2 sans-serif"><h1 id="case">Hostile</h1><p id="text">Words that can be marked.</p>'+body+'</body></html>','Hostile');
   const attack=async()=>{
-    await wait(1200);let pressed=0;
+    await page.waitFor(`!!${DOC}.querySelector('${ready}')`);await wait(1200);
+    await page.evaluate(`(()=>{window.pressed=[];${DOC}.defaultView.addEventListener('click',event=>{const id=event.target.closest('[id^=c]')?.id;if(id&&!pressed.includes(id))pressed.push(id);},true);})()`);
     for(let i=1;i<=10;i++){
       const there=await page.evaluate(`(()=>{const node=${DOC}.getElementById('c${i}');node?.scrollIntoView({block:'center'});const r=node?.getBoundingClientRect();return !!(r?.width&&r.height);})()`);
-      if(there){await press(page,await place(page,`d.getElementById('c${i}')`));pressed++;}
+      if(there)await press(page,await place(page,`d.getElementById('c${i}')`));
+      // A drawing opens enlarged over the page. The next press is meant for the page again.
+      if(await page.evaluate('!!document.querySelector("[data-image-lightbox]")')){await page.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.waitFor('!document.querySelector("[data-image-lightbox]")');}
     }
-    await wait(500);return {pressed:pressed>=8,ran:await page.evaluate('ran'),page:await page.evaluate(`${DOC}.getElementById('case').textContent`),second:await page.evaluate(`${DOC}.defaultView.frameElement.getAttribute('sandbox')`)};
+    await wait(500);return {pressed:await page.evaluate('pressed'),ran:await page.evaluate('ran'),page:await page.evaluate(`${DOC}.getElementById('case').textContent`),second:await page.evaluate(`${DOC}.defaultView.frameElement.getAttribute('sandbox')`)};
   };
-  const nothing={pressed:true,ran:[],page:'Hostile',second:'allow-same-origin'};assert.deepEqual(await attack(),nothing);
-  await page.evaluate(`void ${DOC}.getElementById('text').scrollIntoView()`);await wait(200);await drag(page,await place(page,words('text',5),0),await place(page,words('text',5),1));await page.click('#toolbar [data-action=highlight]');await page.waitFor(`!!${DOC}.querySelector('#text [data-librememo-mark]')&&!document.querySelector('.tab-dirty:not([hidden])')`);
+  // c8 is a place in a picture that is not there, so it cannot be pressed.
+  const nothing={pressed:['c1','c2','c3','c4','c5','c6','c7','c9','c10'],ran:[],page:'Hostile',second:'allow-same-origin'};assert.deepEqual(await attack(),nothing);
+  // In the middle of the view: near its edge the browser scrolls by itself while a selection is dragged, and the words move away.
+  await page.evaluate(`void ${DOC}.getElementById('text').scrollIntoView({block:'center'})`);await wait(200);await drag(page,await place(page,words('text',5),0),await place(page,words('text',5),1));await page.waitFor(`String(${DOC}.getSelection())==='Words'`);
+  await page.click('#toolbar [data-action=highlight]');await page.waitFor(`!!${DOC}.querySelector('#text [data-librememo-mark]')&&!document.querySelector('.tab-dirty:not([hidden])')`);
   while(await page.evaluate('!!document.querySelector("#tabs [data-close]")')){await page.evaluate('document.querySelector("#tabs [data-close]").click()');await wait(200);}
   await page.waitFor('document.querySelector("[data-open]")');await page.click('[data-open]');await page.waitFor(`${FRAME}?.style.visibility==='visible'&&!!${DOC}.querySelector('#text [data-librememo-mark]')`);assert.deepEqual(await attack(),nothing);
 },errors=>{
   // Its scripts did run, in the frame that is kept apart from the app, and were refused there.
-  const refused=/^SecurityError: Failed to read a named property 'ran' from 'Window': Blocked a frame with origin "null"/;
-  assert.deepEqual(errors.filter(text=>!refused.test(text)),[]);assert.ok(errors.length>10);
+  // (Chrome puts "Failed to execute 'close' on 'Document'" before it when that happens while the page is being closed.)
+  const refused=/^SecurityError: (?:Failed to execute '\w+' on '\w+': )?Failed to read a named property 'ran' from 'Window': Blocked a frame with origin "null"/;
+  assert.deepEqual(errors.filter(text=>!refused.test(text)),[]);assert.ok(errors.length>10,errors.length+' refused');
 }));

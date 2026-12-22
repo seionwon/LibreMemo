@@ -105,7 +105,7 @@ export class Reader {
               const link = linkAt(target);
               if (link) {
                 const href = linkHref(link);
-                if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) event.preventDefault();
+                if (!href.startsWith('#') && !/^javascript:/i.test(href)) event.preventDefault();
               } else if (target?.closest?.('form')) event.preventDefault();
             };
             this.doc.addEventListener('click',blockNavigation,true);this.doc.addEventListener('keydown',blockNavigation,true);
@@ -602,6 +602,9 @@ export class Reader {
       const details = summary ? (summary.parentElement?.localName === 'details' ? summary.parentElement : summary.closest?.('details')) : null;
       const link = target.closest?.('a[href]');
       const href = link ? (link.getAttribute('href') || '').trim() : '';
+      // An empty address means the page itself. Following it would put an empty page in the place of the open document.
+      const pressed = linkAt(target);
+      if (pressed && !linkHref(pressed)) event.preventDefault();
       const container = details ? null : ((stateBefore?.container?.isConnected ? stateBefore.container : null) || this.findTocSubContainer(target));
       if (link && !link.closest('[data-librememo-ui]') && href.startsWith('#') && !pagePrevented) {
         if (href === '#') {

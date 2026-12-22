@@ -168,7 +168,7 @@ test('reader and migration never give an imported document scripts together with
 });
 
 test('source drawer commands require the document channel and change only the fixed drawer state',async()=>{
-  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8'),start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // srcdoc inherits',start);
+  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8'),start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);
   const doc=documentFor('<html><head></head><body><nav id="reader-nav"></nav><button id="reader-menu" aria-expanded="false"></button><p id="private">untouched</p></body></html>');let changes=0;
   const command=new Function('document','channel','schedule',text.slice(start,end)+';return command;')(doc,'this-document',()=>changes++);
   command({channel:'another-document',type:'sidebar',open:true});assert.equal(doc.body.classList.contains('toc-open'),false);assert.equal(changes,0);
@@ -213,7 +213,7 @@ test('radio and checkbox bindings forward checked state and bump sibling radio r
 
 test('bootstrap command toggles checkable inputs once via click and writes text values through native prototype setters',async()=>{
   const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
-  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // srcdoc inherits',start);
+  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);
   const doc=documentFor('<html><head></head><body><form><input id="opt1" type="radio" name=":r0:" value="on"><input id="cb" type="checkbox" value="on"><input id="short" type="text" value=""></form></body></html>');
   const radio=doc.getElementById('opt1'),checkbox=doc.getElementById('cb'),short=doc.getElementById('short');
   let radioClicks=0,cbClicks=0,shortInputEvents=0,appliedInput=0,scheduled=0;
@@ -246,9 +246,21 @@ test('bootstrap command toggles checkable inputs once via click and writes text 
   assert.equal(nativeValue,'정답');assert.equal(shortInputEvents,1);
 });
 
+test('a press on a drawing or a formula, which have no click() of their own, still sends the scripts a click',async()=>{
+  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
+  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);assert.ok(start>0&&end>start);
+  const doc=documentFor('<html><head></head><body><svg><g id="shape"></g></svg><p id="text">x</p></body></html>');
+  const heard=[],shape={nodeType:1,localName:'g',isConnected:true,disabled:undefined,matches:()=>false,dispatchEvent:event=>heard.push(event)},plain=doc.getElementById('text');let clicks=0;plain.click=()=>clicks++;
+  class MouseEvent{constructor(type,options){Object.assign(this,{type},options);}}
+  const runner=new Function('document','channel','nodes','navigationEnabled','pendingNavigation','navigationSuppressed','location','silentHashes','rememberSilentHash','schedule','MouseEvent','window',
+    text.slice(start,end)+';return command;'
+  )(doc,'ch',new Map([['r1',shape],['r2',plain]]),false,null,0,{href:'about:srcdoc'},[],()=>{},()=>{},MouseEvent,'the window');
+  runner({channel:'ch',type:'click',id:'r1'});runner({channel:'ch',type:'click',id:'r2'});
+  assert.deepEqual(heard.map(event=>({...event})),[{type:'click',bubbles:true,cancelable:true,composed:true,view:'the window'}]);assert.equal(clicks,1);
+});
 test('bootstrap command dispatches JS submit events for sandboxed forms and submit buttons without widening sandbox',async()=>{
   const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
-  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // srcdoc inherits',start);
+  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);
   const doc=documentFor('<html><head></head><body><form id="quiz"><button id="sub" type="submit">제출</button><button id="plain" type="button">초기화</button></form></body></html>');
   const form=doc.getElementById('quiz'),sub=doc.getElementById('sub'),plain=doc.getElementById('plain');
   let submits=0,buttonClicks=0;

@@ -230,7 +230,8 @@ function bootstrap(channel,preferences,mutationRoots) {
       const trackClick=event=>{if(event.defaultPrevented)clickPrevented=true;};
       if(submitForm)document.addEventListener('click',trackClick,false);
       try{
-        node.click();
+        // A drawing or a formula has no click() of its own, but its scripts wait for the same event.
+        if(typeof node.click==='function')node.click();else node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,composed:true,view:window}));
         // sandbox="allow-scripts" blocks native form submission before firing
         // submit, so dispatch the JS submit event directly without widening the
         // sandbox or permitting network form-action submission.
@@ -243,9 +244,24 @@ function bootstrap(channel,preferences,mutationRoots) {
       }
     }
   };
-  // srcdoc inherits the app's base URL. Hash links belong to this source
-  // document, rather than navigating the hidden frame to the app URL.
-  addEventListener('click',event=>{const link=event.target?.closest?.('a[href]'),href=link?.getAttribute('href')?.trim();if(!event.defaultPrevented&&href?.startsWith('#')){event.preventDefault();setHashSilently(href);recordNavigation({hash:location.hash});}});
+  // The address of the link that a press on this element follows, if any. An older drawing keeps it in xlink:href, and any part
+  // of a formula can be a link. A button inside a link has a purpose of its own.
+  const addressAt=node=>{
+    for(;node?.getAttribute&&!['button','input','select','textarea','summary','label'].includes(node.localName);node=node.parentElement)if(['a','area'].includes(node.localName)||/MathML$/.test(node.namespaceURI)){
+      const href=node.getAttribute('href')??node.getAttribute('xlink:href');if(href!==null)return href.trim();
+    }
+    return null;
+  };
+  // No link takes this hidden frame elsewhere, because the scripts of the document would end with it. A hash belongs to the
+  // document (srcdoc has the base URL of the app), and the app itself opens the addresses outside of it. Chrome leaves out the
+  // code of a javascript: address in a sandboxed frame, so it is run here in the way the other scripts of the document are.
+  addEventListener('click',event=>{
+    const href=event.defaultPrevented?null:addressAt(event.target);if(href===null)return;
+    event.preventDefault();if(href.startsWith('#')){setHashSilently(href);recordNavigation({hash:location.hash});return;}
+    const code=/^javascript:([^]+)/i.exec(href.replace(/[\t\n\r]/g,''))?.[1];if(!code)return;
+    const script=document.createElement('script');try{script.textContent=decodeURIComponent(code);}catch{script.textContent=code;}
+    document.documentElement.append(script);script.remove();
+  });
   let commandPort;
   addEventListener('message',event=>{
     const value=event.data;if(commandPort||event.source!==parent&&event.source!==parent.parent||value?.channel!==channel||value.type!=='connect'||!event.ports[0])return;

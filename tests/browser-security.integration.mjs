@@ -189,6 +189,43 @@ test('real Chrome: Pages-only source scripts reach no server through WebRTC, lin
   }finally{await browser?.close();server.closeAllConnections();await Promise.all([new Promise(resolve=>server.close(resolve)),traps.close()]);}
 });
 
+test('real Chrome: Pages-only scripts hear a press on a drawing or a formula, and no link ends them or takes the document away',{timeout:90000},async()=>{
+  await prepareAssets();const server=createServer();let browser;
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));browser=await launchChrome();const page=browser.page,url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+    await page.evaluate(`(()=>{window.opened=[];window.open=()=>{const doc=document.implementation.createHTMLDocument('');doc.addEventListener('click',event=>{event.preventDefault();opened.push(event.target.href);});return {closed:false,opener:null,document:doc,focus(){},close(){}};};})()`);
+    const drawing=inside=>'<svg width="70" height="32">'+inside+'</svg>',shape='<rect width="60" height="30" fill="teal"/>',formula=attributes=>`<math><mrow ${attributes}><mi>x</mi><mo>+</mo><mi>y</mi></mrow></math>`;
+    const image=(id,address)=>`<img id="picture-${id}" alt="" width="60" height="30" usemap="#map-${id}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><map name="map-${id}"><area id="${id}" shape="rect" coords="0,0,60,30" href="${address}"></map>`;
+    // Everything that is pressed, in this order, with what its press does besides being heard. A link that ended the scripts would silence all that follow.
+    const things=[
+      ['shape',drawing(`<g id="shape">${shape}</g>`)],['shape-button',drawing(`<g id="shape-button" role="button">${shape}</g>`)],
+      ['shape-hash',drawing(`<a id="shape-hash" href="#far">${shape}</a>`),'jumps'],['older-hash',drawing(`<a id="older-hash" xlink:href="#far">${shape}</a>`),'jumps'],
+      ['shape-code',drawing(`<a id="shape-code" xlink:href="javascript:ran('shape-code')">${shape}</a>`),'runs'],['older-outside',drawing(`<a id="older-outside" xlink:href="https://older.invalid/">${shape}</a>`),'opens'],
+      ['formula',formula('id="formula"')],['formula-hash',formula('id="formula-hash" href="#far"'),'jumps'],['formula-outside',formula('id="formula-outside" href="https://formula.invalid/"')],
+      ['area-hash',image('area-hash','#far'),'jumps'],['empty','<a id="empty" href="">empty</a>'],['inside','<a href="https://around.invalid/"><span id="inside" role="button">inside</span></a>','opens'],
+      ['code',`<a id="code" href="javascript:ran('co%64e')">code</a>`,'runs'],['refused',`<a id="refused" href="javascript:ran('refused')" onclick="return false">refused</a>`],['last','<button id="last">last</button>']];
+    const source='<!doctype html><html><head><meta charset="utf-8"><title>Presses</title><style>body{font:22px/1.6 sans-serif;margin:24px}</style></head><body><h1 id="case">presses.html</h1>'+things.map(([,markup])=>`<p>${markup}</p>`).join('')+'<p id="heard"></p><div style="height:2400px"></div><h2 id="far">Far</h2>'+
+      `<script>const heard=[],tell=text=>{heard.push(text);document.getElementById('heard').textContent=heard.join(' ');};window.ran=text=>tell('ran:'+text);for(const id of ${JSON.stringify(things.map(([id])=>id))})document.getElementById(id).addEventListener('click',()=>tell(id));</script></body></html>`;
+    await openFile(page,source,'presses.html');const press=async id=>{
+      const at=await page.evaluate(`(async()=>{const f=${FRAME},d=f.contentDocument,node=d.getElementById('picture-${id}')||d.getElementById('${id}');void node.scrollIntoView({block:'center'});await new Promise(done=>setTimeout(done,120));const r=node.getBoundingClientRect(),b=f.getBoundingClientRect(),s=b.width/f.offsetWidth;return {x:b.left+(r.left+Math.min(r.width/2,16))*s,y:b.top+(r.top+r.height/2)*s,top:d.defaultView.scrollY};})()`);
+      for(const type of ['mousePressed','mouseReleased'])await page.send('Input.dispatchMouseEvent',{type,x:at.x,y:at.y,button:'left',clickCount:1});return at.top;
+    };
+    const wanted=[];let outside=0;
+    for(const [id,,does] of things){
+      const before=await press(id);wanted.push(id);if(does==='runs')wanted.push('ran:'+id);
+      await page.waitFor(`${DOC}?.getElementById('heard')?.textContent===${JSON.stringify(wanted.join(' '))}`,8000);
+      if(does==='jumps')await page.waitFor(`${DOC}.defaultView.scrollY>${before+800}`,5000);
+      if(does==='opens'){outside++;await page.waitFor(`opened.length===${outside}`,5000);await page.evaluate(`document.querySelector('.tab.document .tab-select').click()`);await page.waitFor(`${FRAME}?.style.visibility==='visible'`);}
+    }
+    assert.deepEqual(await page.evaluate('opened'),['https://older.invalid/','https://around.invalid/']);
+    // Without scripts, too, a link with an empty address leaves the document where it is.
+    await openFile(page,'<!doctype html><html><head><meta charset="utf-8"><title>Empty</title></head><body><h1 id="case">empty.html</h1><p><a id="empty" href="">empty</a></p><p><a id="spaces" href="  ">spaces</a></p></body></html>','empty.html');
+    for(const id of ['empty','spaces']){await press(id);await wait(500);assert.equal(await page.evaluate(`${DOC}?.querySelector('#case')?.textContent`),'empty.html','the document is still there after a press on '+id);}
+    assert.deepEqual(browser.errors,[]);
+  }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});
+
 test('real Chrome: Pages-only links in image maps and drawings open a browser tab and leave the document in place',{timeout:60000},async()=>{
   await prepareAssets();const server=createServer();let browser;
   try{
