@@ -1395,6 +1395,8 @@ shard.test('real Chrome: Pages-only history calendar browses years months and da
     // An old database is made in two requests, delete and open. The app opens its database on demand, and it
     // may do so between the two: after a tab closes it is still reloading the library. Its new database would
     // then stand where the old one belongs (VersionError), so the pair is repeated until the old version opens.
+    // A save to the folder must not begin while the old database is open (see the check of the annotation history).
+    await page.waitFor(`document.querySelector('#data-folder-status').textContent==='폴더 저장 완료'`);
     await page.evaluate(`(async()=>{
       const {parseHTML}=await import('./src/document.js'),parsed=parseHTML('<html><head><title>Long-lived annotation history</title></head><body><p>Original book text is immutable.</p></body></html>');
       const rows=Array.from({length:1500},(_,i)=>{const id=i+1,created=i<1372?new Date(2010+i%14,i%12,i%28+1,12).getTime():i<1497?new Date(2024,1,29,12).getTime():i===1497?new Date(2024,2,1,0).getTime():i===1498?new Date(2025,11,31,23,59,59).getTime():new Date(2026,0,1,0).getTime();return {id,documentId:'calendar-book',created,kind:i?'edit':'baseline',annotations:[{id:'calendar-note',type:'note',anchor:'body',color:'#334155',width:3,opacity:1,points:[{x:.2,y:.2}],text:'Snapshot '+id+' '+('saved content '.repeat(30))}],bookmarks:[]};});
@@ -1482,9 +1484,12 @@ shard.test('real Chrome: separate annotations, immutable source, durable history
     await page.waitFor(`document.querySelector('#toast').textContent.includes('주석/북마크와 원문을 포함한 HTML을 내보냈습니다')`);
     const exported=await page.evaluate(`(async()=>{const root=await navigator.storage.getDirectory();const source=await (await (await root.getFileHandle('source.html')).getFile()).text();const html=await (await (await root.getFileHandle('exported.html')).getFile()).text();const doc=new DOMParser().parseFromString(html,'text/html');return {source,annotations:JSON.parse(doc.getElementById('librememo-data').textContent).annotations.length};})()`);
     assert.equal(exported.source,'<html><head><title>Annotation history</title></head><body><p id="selection">Local source text remains unchanged across annotation history.</p></body></html>');assert.equal(exported.annotations,2);
-    // Simulate legacy v1 data and verify upgrade without losing documents or preferences.
+    // Simulate legacy v1 data and verify upgrade without losing documents or preferences. An old library has no folder yet,
+    // and the app is left before it is put in place. An app that is still open could begin to save to its folder while the
+    // old database is open. It then rightly reports a window with an old library, stops, and asks before it is left.
     await page.click('.tab.document.active .tab-close');await page.waitFor(`document.querySelectorAll('.tab.document').length===0`);
-    await page.evaluate(`(async()=>{for(const began=Date.now();;){await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});try{await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents',{keyPath:'id'});r.result.createObjectStore('settings');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','settings'],'readwrite');tx.objectStore('documents').put({...${JSON.stringify(first)},title:'Annotation history',name:'source.html',created:Date.now(),modified:Date.now()});tx.objectStore('settings').put('legacy retained','migration-test');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});break;}catch(error){if(error?.name!=='VersionError'||Date.now()-began>10000)throw error;await new Promise(resolve=>setTimeout(resolve,50));}}})()`);
+    await page.navigate(new URL('styles.css',url).href);
+    await page.evaluate(`(async()=>{await (await navigator.storage.getDirectory()).removeEntry('LibreMemo browser fixture',{recursive:true});for(const began=Date.now();;){await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase('LibreMemo-v1');r.onsuccess=resolve;r.onerror=()=>reject(r.error);});try{await new Promise((resolve,reject)=>{const r=indexedDB.open('LibreMemo-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('documents',{keyPath:'id'});r.result.createObjectStore('settings');};r.onsuccess=()=>{const db=r.result,tx=db.transaction(['documents','settings'],'readwrite');tx.objectStore('documents').put({...${JSON.stringify(first)},title:'Annotation history',name:'source.html',created:Date.now(),modified:Date.now()});tx.objectStore('settings').put('legacy retained','migration-test');tx.oncomplete=()=>{db.close();resolve();};tx.onabort=()=>reject(tx.error);};r.onerror=()=>reject(r.error);});break;}catch(error){if(error?.name!=='VersionError'||Date.now()-began>10000)throw error;await new Promise(resolve=>setTimeout(resolve,50));}}})()`);
     await page.navigate(url);await page.waitFor(`!!document.querySelector('[data-open]')`);await page.evaluate(`document.querySelector('[data-open]').click()`);await page.waitFor(`!!document.querySelector('[data-action="more"]')`);
     const migrated=await state();assert.equal(migrated.id,first.id);assert.equal(migrated.html,first.html);assert.equal(migrated.revisions.length,1);
     assert.equal(await page.evaluate(`(async()=>{const {getSetting}=await import('./src/storage.js');return getSetting('migration-test');})()`),'legacy retained');
@@ -1492,7 +1497,7 @@ shard.test('real Chrome: separate annotations, immutable source, durable history
     const atomic=await page.evaluate(`(async()=>{const {listDocuments,listRevisions,putDocumentRevision}=await import('./src/storage.js');const record=(await listDocuments())[0];record.metadata.annotations=[{id:'rejected'}];record.uncloneable=()=>{};try{await putDocumentRevision(record);return false;}catch{}return (await listRevisions(record.id)).length===1 && (await listDocuments())[0].metadata.annotations.length===0;})()`);assert.equal(atomic,true);
     assert.deepEqual(chrome.errors,[]);
   } catch(error) {
-    if(chrome)console.error('History browser diagnostics:',await chrome.page.evaluate(`JSON.stringify({status:document.querySelector('#status-left')?.textContent,toast:document.querySelector('#toast')?.textContent,dialog:document.querySelector('#dialog')?.textContent})`));throw error;
+    if(chrome)console.error('History browser diagnostics:',await chrome.page.evaluate(`JSON.stringify({status:document.querySelector('#status-left')?.textContent,toast:document.querySelector('#toast')?.textContent,dialog:document.querySelector('#dialog')?.textContent})`).catch(problem=>problem.message));throw error;
   } finally {if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
@@ -1902,7 +1907,17 @@ shard.test('real Chrome: visible file tabs keep one header row and preserve docu
     await page.evaluate('document.querySelector("#tabs .tab.active .tab-select").focus()');await key('Delete');
     await page.waitFor('document.querySelectorAll("#tabs .tab").length===0&&document.activeElement.id==="library-tab"');
     assert.equal(await page.evaluate('document.querySelector("#tabs").hidden'),true);
-    assert.equal(await page.evaluate('document.querySelector("#library").hidden'),false);assert.deepEqual(chrome.errors,[]);
+    assert.equal(await page.evaluate('document.querySelector("#library").hidden'),false);
+    // A new document is on the screen before it is saved. Whoever goes to the library in between stays there. (The app
+    // used to go back to the document once it was saved; seen on 2026-12-22, when the computer was busy.)
+    await page.evaluate(`(()=>{
+      new MutationObserver((records,observer)=>{const shown=document.querySelector('.document-host:not([hidden]) .document-frame');if(shown?.style.visibility==='visible'){observer.disconnect();window.leftWhileSaving=!!document.querySelector('#tabs .tab.active .tab-dirty:not([hidden])');document.querySelector('#library-tab').click();}}).observe(document.querySelector('#workspaces'),{subtree:true,childList:true,attributes:true,attributeFilter:['style']});
+      const files=new DataTransfer();files.items.add(new File(['<title>새 문서</title><h1>새 문서</h1><p>저장되는 동안 서재로 갑니다.</p>'],'새 문서.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await page.waitFor('document.querySelectorAll("#tabs .tab.document").length===1&&!document.querySelector(".tab-dirty:not([hidden])")&&document.querySelector("#toast").textContent.includes("열었습니다")');
+    assert.equal(await page.evaluate('window.leftWhileSaving'),true);assert.equal(await page.evaluate('document.querySelector("#library").hidden'),false,'the library stays');
+    await page.click('#tabs .tab-select');await page.waitFor(`${frame}?.contentDocument?.querySelector('h1')?.textContent==='새 문서'`);
+    assert.deepEqual(chrome.errors,[]);
   }finally{if(chrome)await chrome.close();await new Promise(resolve=>server.close(resolve));await rm(folder,{recursive:true,force:true});}
 });
 
@@ -3294,13 +3309,16 @@ shard.test('real Chrome: Pages-only — only the pencil starts TOC renaming in a
     const key=async(key,code)=>{
       for(const type of ['keyDown','keyUp'])await page.send('Input.dispatchKeyEvent',{type,key,code:key,windowsVirtualKeyCode:code});
     };
-    const point=(selector,native)=>page.evaluate(`(()=>{
-      const frame=${native?frame:'null'},doc=frame?.contentDocument||document,node=doc.querySelector(${JSON.stringify(selector)});
-      const rect=node.getBoundingClientRect(),offset=frame?.getBoundingClientRect(),scale=frame?offset.width/frame.offsetWidth:1;
-      const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
-      if(!node.contains(doc.elementFromPoint(x,y)))throw Error('목차 항목이 가려져 있습니다');
-      return {x:(offset?.left||0)+x*scale,y:(offset?.top||0)+y*scale};
-    })()`);
+    // The paste dialog closes a few milliseconds after its document is shown. Until then it covers the outline.
+    const point=async(selector,native)=>{
+      const uncovered=`(()=>{
+        const frame=${native?frame:'null'},doc=frame?.contentDocument||document,node=doc.querySelector(${JSON.stringify(selector)});
+        const rect=node.getBoundingClientRect(),offset=frame?.getBoundingClientRect(),scale=frame?offset.width/frame.offsetWidth:1;
+        const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+        return node.contains(doc.elementFromPoint(x,y))&&{x:(offset?.left||0)+x*scale,y:(offset?.top||0)+y*scale};
+      })()`;
+      await page.waitFor(uncovered,5000);return page.evaluate(uncovered);
+    };
     await page.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await page.navigate(url);await page.waitFor(saved);
     await page.click('#paste-button');
@@ -3593,7 +3611,8 @@ shard.test('real Chrome: Pages-only zoomable images and SVG diagrams open on cli
     await page.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:2,mobile:true});
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true});
     if(await page.evaluate('!document.querySelector("#sidebar").hidden'))await page.click('#close-sidebar');
-    await page.evaluate(`${doc}.getElementById('photo').scrollIntoView({block:'center'})`);
+    // "void": a scroll returns a promise, and one that comes from an element of the document may never be kept (listening-frame.js).
+    await page.evaluate(`void ${doc}.getElementById('photo').scrollIntoView({block:'center'})`);
     await page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     const tapTarget=await page.evaluate(`(()=>{const f=${frame},d=f.contentDocument,n=d.getElementById('photo');const b=f.getBoundingClientRect(),r=n.getBoundingClientRect(),z=b.width/f.offsetWidth;return {x:b.left+(r.left+r.width/2)*z,y:b.top+(r.top+r.height/2)*z};})()`);
     await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tapTarget.x,y:tapTarget.y,id:1}]});

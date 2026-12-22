@@ -7,6 +7,7 @@ import { TEXT_TOOLS } from './model.js';
 import { textIndex, rangeFromOffsets, describeDrawingTarget, drawingTargetQuote, bookmarkAnchorTarget, LOCAL_CSP } from './document.js';
 import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
 import { hideHints, showSource, NO_LOOKUPS } from './connection-hints.js';
+import { needsListeningFrame } from './listening-frame.js';
 import {bookmarkTextAnchor,bookmarkTextLocation,findBookmarkText} from './bookmark-location.js';
 
 const CONTEXT = 40;
@@ -217,7 +218,9 @@ export async function openEditionProbe(snapshot, {timeout = 60000} = {}) {
     if (book) await until(() => doc.documentElement.dataset.readerReady === 'true', t('새 판 책의 본문을 준비하지 못했습니다.'));
     return {doc, dispose, async show(key) {
       if (!book || !key || settled(key)) return;
-      frame.contentWindow.location.hash = '#' + encodeURIComponent(key);
+      const hash = '#' + encodeURIComponent(key); frame.contentWindow.location.hash = hash;
+      // Where this frame delivers no events, the scripts of the book do not learn of the change by themselves.
+      if (needsListeningFrame()) runtime?.send({type:'hash', hash});
       const title = book.volumes.flatMap(v => v.sections).find(s => s.key === key)?.title || key;
       await until(() => { if (failed && status() === failed) throw Object.assign(new Error(t('새 판의 「{title}」 장을 열지 못했습니다.',{title})), {section: key}); return settled(key); },
         t('새 판의 「{title}」 장을 열지 못했습니다.',{title}));

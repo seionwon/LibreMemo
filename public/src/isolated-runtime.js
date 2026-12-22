@@ -2,6 +2,7 @@ import {t} from './i18n.js';
 import {SCRIPT_CSP,restoreSourceReadingControls,sanitizeRuntimeHTML,serializeBookSource} from './document.js';
 import {cleanSourceStorage} from './model.js';
 import {muteHints,unmuteHints,NO_LOOKUPS} from './connection-hints.js';
+import {plainLook} from './listening-frame.js';
 
 const ID='data-librememo-runtime-id',MAX_HTML=64*1024*1024;
 const validId=value=>typeof value==='string'&&/^r\d{1,12}$/.test(value);
@@ -360,6 +361,7 @@ export class IsolatedRuntime {
         const html=unmuteHints(patch.html),safe=sanitizeRuntimeHTML(target===this.doc.documentElement?html:target===this.doc.head?'<html>'+html+'<body></body></html>':target===this.doc.body?'<html><head></head>'+html+'</html>':'<html><head></head><body>'+html+'</body></html>');
         const replacement=target===this.doc.documentElement?safe.documentElement:target===this.doc.head?safe.head:target===this.doc.body?safe.body:safe.body.firstElementChild;
         if(!replacement||replacement.localName!==target.localName)continue;
+        if(this.moved)plainLook(replacement);
         const owned=[...target.children].filter(n=>n.hasAttribute('data-librememo-ui')||/^librememo-/.test(n.id)||n.localName==='script'&&/^book-(?:volume|asset)-\d+$/.test(n.id));
         for(const root of target.children)if(!owned.includes(root))for(const node of [root,...root.querySelectorAll('['+ID+']')]){const id=node.getAttribute(ID);if(this.nodes.get(id)===node){this.nodes.delete(id);this.attributes.delete(id);this.controlRevisions.delete(id);}}
         this.copyAttributes(target,replacement);target.replaceChildren(...[...replacement.childNodes].map(node=>this.doc.importNode(node,true)),...owned);
@@ -380,7 +382,7 @@ export class IsolatedRuntime {
         if(target.hasAttribute('open'))next.set('open',target.getAttribute('open')||'');else next.delete('open');
         continue;
       }
-      if(name==='style'&&previous){
+      if(name==='style'&&previous&&target.style){
         const old=this.doc.createElement('span');old.setAttribute('style',previous.get(name)||'');
         for(const property of new Set([...Array.from(old.style),...Array.from(source.style)]))if(!property.startsWith('--librememo-')&&(old.style.getPropertyValue(property)!==source.style.getPropertyValue(property)||old.style.getPropertyPriority(property)!==source.style.getPropertyPriority(property))){const value=source.style.getPropertyValue(property);if(value)target.style.setProperty(property,value,source.style.getPropertyPriority(property));else target.style.removeProperty(property);}
       }else if(next.has(name))target.setAttribute(name,next.get(name));else target.removeAttribute(name);
@@ -445,5 +447,7 @@ export class IsolatedRuntime {
     add(this.doc,'toggle',event=>{const node=sourceTarget(event);if(node?.localName==='details')this.setDetailsOpen(node,node.open);});
     add(this.doc.defaultView,'hashchange',()=>this.send({type:'hash',hash:this.doc.defaultView.location.hash}));
   }
+  /** The page on show has moved to another frame with all its elements (listening-frame.js). */
+  follow(doc) {this.moved=true;for(const remove of this.listeners)remove();this.listeners=[];this.doc=doc;this.index(doc.documentElement);this.bind();}
   dispose() {this.disposed=true;clearTimeout(this.timer);this.reject?.(new DOMException(t('문서 열기가 취소되었습니다.'),'AbortError'));this.resolve=this.reject=null;for(const remove of this.listeners)remove();this.port?.close();this.window?.removeEventListener('message',this.receive);this.frame?.remove();this.room?.remove();this.room=null;if(this.url)URL.revokeObjectURL(this.url);this.nodes.clear();this.attributes.clear();}
 }

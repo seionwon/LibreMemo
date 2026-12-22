@@ -161,6 +161,8 @@ function clearReaderArtifacts(root) {
   // Remove its UI only when opening or exporting, so it survives annotation redraws.
   restoreSourceReadingControls(root);
   for(const node of root.querySelectorAll?.('#librememo-ui-font-style,#librememo-toc-toggle-style,#librememo-sidebar-style,#librememo-toc-resize-style,#librememo-doc-sidebar-style,#librememo-reading-controls-style,#librememo-reading-font-style,#librememo-source-font-style,#librememo-reading-theme-style,[data-librememo-tts-paint],[data-librememo-ui="video-notes"]')||[])node.remove();
+  // Buttons that a video only has in the frame of listening-frame.js.
+  for(const video of root.querySelectorAll?.('[data-librememo-controls]')||[]){video.removeAttribute('controls');video.removeAttribute('data-librememo-controls');}
   for(const button of root.querySelectorAll?.('[data-librememo-source-max],[data-librememo-source-min],[data-librememo-font-smaller],[data-librememo-font-larger]')||[]){
     if(button.hasAttribute('data-librememo-source-max'))button.toggleAttribute('disabled',button.getAttribute('data-librememo-source-max')==='true');
     if(button.hasAttribute('data-librememo-source-min'))button.toggleAttribute('disabled',button.getAttribute('data-librememo-source-min')==='true');

@@ -855,7 +855,7 @@ async function openRecord(record, prepared = null, {deferReady = false, sourceId
     if(wake?.history)tab.reader.history=wake.history;
     baselineMetadata=structuredClone(tab.reader.metadata);
     if(sourceIdentity){const identity=await sourceIdentity;if(identity)tab.record.sourceIdentity=identity;}
-  } catch(error) {tabs.splice(tabs.indexOf(tab),1);tab.checkpoints.dispose();tab.reader.dispose();activate('library');throw error;}
+  } catch(error) {tabs.splice(tabs.indexOf(tab),1);tab.checkpoints.dispose();tab.reader.dispose();if(activeId===tab.id)activate('library');else renderTabs();throw error;}
   if(parsed.file){tab.record.file=parsed.file;delete tab.record.html;tab.reader.initialHTML=null;tab.record.metadata=tab.reader.metadata;tab.record.source=tab.reader.metadata.source;tab.title=tab.record.title=tab.reader.metadata.title;}
   if(activeId===tab.id)restoreSidebar();
   mountYouTube(tab);
@@ -929,7 +929,8 @@ async function createDocument(snapshot, handle = null, name = null, local = {}) 
   tab.queue.schedule();
   try { await tab.queue.flush(); } catch(error) { showError(error); }
   if(tab.closing || !tabs.includes(tab)){tab.opening=false;return tab;}
-  tab.opening=false;renderLibrary();activate(tab.id);
+  // The document has been on the screen since before it was saved. Someone who has gone elsewhere since then stays there.
+  tab.opening=false;renderLibrary();if(activeId===tab.id)activate(tab.id);else renderTabs();
   if(tab.queue.error)return tab;
   if(tab.reader.bookIntegrity?.complete === false)toast(tab.reader.bookIntegrity.message, true);
   else if(parsed.metadata.warnings.length)toast(office?t('문서를 열었습니다. 표시 범위 안내를 본문에서 확인해주세요.'):t('페이지를 저장했습니다. {n}개의 리소스를 보관하지 못했습니다. 문서 정보에서 확인할 수 있어요.',{n:parsed.metadata.warnings.length}),true);

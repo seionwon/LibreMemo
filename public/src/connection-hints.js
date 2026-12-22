@@ -4,7 +4,9 @@
 //
 // So the reader hides them from the parser first. It renames the attribute to a name of the same length (rel -> xel), which
 // keeps every other position in the file, and puts a cleaned attribute back once the page has loaded. A frame that carries
-// its own document (srcdoc -> xrcdoc) waits in the same way, because that document can hold the same links.
+// its own document (srcdoc -> xrcdoc) waits in the same way, because that document can hold the same links. In Safari a shadow
+// root that would be closed waits as well (shadowrootmode -> xhadowrootmode) and is put back open, so that the clean-up before
+// a page moves to its own frame (listening-frame.js) can see what is in it.
 const WINDOW=4*1024*1024;
 // Only these link types stay. An unknown word could be a hint that a newer browser acts on.
 const KEPT=new Set('stylesheet alternate icon shortcut apple-touch-icon apple-touch-icon-precomposed apple-touch-startup-image mask-icon fluid-icon manifest preload modulepreload author bookmark canonical help license copyright me prev previous first last start up home index contents toc glossary appendix chapter section subsection search shortlink amphtml pingback webmention profile edituri wlwmanifest nofollow noopener noreferrer external tag publisher image_src video_src self hub archives enclosure related via describedby service edit expect'.split(' '));
@@ -12,24 +14,24 @@ const keeps=word=>KEPT.has(word.toLowerCase())||/[:.]/.test(word);
 const words=value=>value.split(/[\t\n\f\r ]+/).filter(Boolean);
 const OUTGOING=/^(?:preconnect|dns-prefetch|prefetch|prerender)$/i;
 
-const TAG=/<(link|iframe)(?=[\t\n\f\r \/])/gi;
+const TAG=/<(link|iframe|template)(?=[\t\n\f\r \/])/gi,KINDS=['link','iframe','template'];
 const blank=code=>code===32||code===10||code===9||code===13||code===12;
 /**
- * Read the attributes of every <link> and <iframe> start tag the way an HTML parser does. Tags are looked for everywhere,
+ * Read the attributes of every <link>, <iframe> and <template> start tag the way an HTML parser does. Tags are looked for everywhere,
  * also inside scripts, comments and quoted values. What counts as markup there depends on the state of the parser, and a
  * wrong guess would let a hint through. Returns where the first tag without an end starts, or the length of the text.
  */
 function eachAttribute(text,visit) {
   const seen=new Set();let reach=0,open=text.length;
   for(const match of text.matchAll(TAG)){
-    const start=match.index,tag=match[1].toLowerCase();let at=start+match[0].length;
+    const start=match.index,tag=match[1].toLowerCase(),kind=KINDS.indexOf(tag);let at=start+match[0].length;
     // Tags can overlap (one inside a quoted value of another). Each attribute is still read once per kind of tag, so the
     // work stays proportional to the text whatever the text contains.
     if(start>=reach)seen.clear();
     for(;;){
       while(blank(text.charCodeAt(at))||text.charCodeAt(at)===47)at++;
       if(at>=text.length){open=Math.min(open,start);break;}
-      const key=tag==='link'?at:-at;
+      const key=at*KINDS.length+kind;
       if(text.charCodeAt(at)===62||seen.has(key))break;
       seen.add(key);
       // The first character belongs to the name even when it is "=".
@@ -59,11 +61,14 @@ const named=(text,{name,end},expected)=>end-name===expected.length&&text.slice(n
 // Each function below lists the single characters to replace: [position, new letter].
 const hidden=(text,part)=>{
   if(part.tag==='iframe')return named(text,part,'srcdoc')?[[part.name,'x']]:[];
-  if(!named(text,part,'rel'))return [];
+  if(part.tag!=='link'||!named(text,part,'rel'))return [];
   const value=text.slice(part.from,part.to);
   return value.includes('&')||!words(value).every(keeps)?[[part.name,'x']]:[];
 };
-const uncovered=(text,part)=>part.tag==='iframe'?named(text,part,'xrcdoc')?[[part.name,'s']]:[]:named(text,part,'xel')?[[part.name,'r']]:[];
+// An open root needs no help. Any other value may turn out to mean "closed" (it can be written with a character code).
+const hiddenOrClosed=(text,part)=>part.tag!=='template'?hidden(text,part):named(text,part,'shadowrootmode')&&!/^open$/i.test(text.slice(part.from,part.to))?[[part.name,'x']]:[];
+const COVERED={link:['xel','r'],iframe:['xrcdoc','s'],template:['xhadowrootmode','s']};
+const uncovered=(text,part)=>{const [name,letter]=COVERED[part.tag];return named(text,part,name)?[[part.name,letter]]:[];};
 // Source that runs its own scripts keeps every name, because those scripts may read them. Only the four known hints lose
 // their first letter there, and only as a whole word of a rel value, so that no program text around them changes meaning.
 const muted=(text,part)=>{
@@ -103,7 +108,7 @@ async function changeBlob(blob,pick) {
 }
 
 /** Page source for the reader, with hints and nested documents hidden from the parser. showSource() is the way back. */
-export const hideHints=source=>source instanceof Blob?changeBlob(source,hidden):changeText(source,hidden);
+export const hideHints=(source,{closedRoots=false}={})=>(source instanceof Blob?changeBlob:changeText)(source,closedRoots?hiddenOrClosed:hidden);
 /** Page source that runs its own scripts, without the known hints in its markup. */
 export const muteHints=source=>changeBlob(source,muted);
 /** What such a page shows, in the words of the file again (a sample in a text box). Its links are cleaned after this. */
@@ -144,6 +149,13 @@ export const NO_LOOKUPS='<meta http-equiv="x-dns-prefetch-control" content="off"
 
 const RAW_TEXT=new Set(['script','style','textarea','title','xmp','noembed','noframes','plaintext','iframe']);
 const shown=text=>text.includes('<')?changeText(text,uncovered):text;
+// What the parser does with a shadow root, except that this one is always open.
+function openRoot(template) {
+  const mode=template.getAttribute('xhadowrootmode');template.removeAttribute('xhadowrootmode');template.setAttribute('shadowrootmode',mode);uncover(template.content);
+  if(/^(?:open|closed)$/i.test(mode))try{
+    template.parentNode.attachShadow({mode:'open',delegatesFocus:template.hasAttribute('shadowrootdelegatesfocus')}).append(template.content);template.remove();
+  }catch{/* As with the parser, it stays a template where no shadow root is possible, or where there is one already. */}
+}
 function uncover(root) {
   for(const node of root.querySelectorAll('*')){
     const tag=node.localName;
@@ -157,7 +169,8 @@ function uncover(root) {
       const clean=name==='rel'?tag==='link'?words(value).filter(keeps).join(' '):value:tag==='iframe'?quietNested(value):value;
       if(clean||tag!=='link'||name!=='rel')node.setAttribute(name,clean);else node.removeAttribute(name);
     }
-    if(tag==='template'&&node.content)uncover(node.content);
+    if(tag==='template'&&node.hasAttribute('xhadowrootmode'))openRoot(node);
+    else if(tag==='template'&&node.content)uncover(node.content);
     if(node.shadowRoot)uncover(node.shadowRoot);
   }
   const walker=(root.ownerDocument||root).createTreeWalker(root,128);   // Comments

@@ -100,16 +100,24 @@ export async function startBrowser(executable,args,profile,{timeout=60000}={}){
 // check under way at that moment stood still until one of its steps ran out of time. Measured in headless
 // Chrome 158: 0 frames a second from the moment the display slept, 60 with this flag. A page opened while
 // the display is already asleep was never affected.
+// --disable-renderer-backgrounding: Chrome gives a process without a visible page the lowest priority, and a Mac runs such
+// work on its few efficiency cores only. Whenever other background work, such as indexing, kept those cores busy, the
+// worker of a waiting app update answered the app after 13 to 16 s instead of 0.3 s, and the check of the update failed
+// (2026-12-22).
 // --mute-audio and --disable-speech-api: a test browser must not be able to make a sound. The first
 // silences what Chrome itself plays. It does not silence speech: speechSynthesis.speak() talks through
 // the computer's own voices, out of its speakers, and some of those voices ignore an utterance's volume.
 // The second takes the speech engine out of every page; SILENT_SPEECH below stands in for it.
-export const browserArguments=profile=>['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-backgrounding-occluded-windows','--mute-audio','--disable-speech-api','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'];
+export const browserArguments=profile=>['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--mute-audio','--disable-speech-api','--remote-debugging-port=0','--lang=ko-KR','--window-size='+DEFAULT_WINDOW.join(','),`--user-data-dir=${profile}`,'about:blank'];
 // What a page of a test browser finds where the speech engine was: an engine that keeps what it is
 // asked to say and makes no sound. It sends no event either, so a reading that a check started by
 // mistake stands still instead of passing. A check that follows a reading puts its own engine over it.
 export const SILENT_SPEECH=`(()=>{const engine=new EventTarget();Object.assign(engine,{standIn:true,spoken:[],speaking:false,pending:false,paused:false,getVoices:()=>[{voiceURI:'stand-in:ko',name:'Stand-in Korean',lang:'ko-KR',localService:true,default:true},{voiceURI:'stand-in:en',name:'Stand-in English',lang:'en-US',localService:true,default:false}],speak:utterance=>{engine.spoken.push(utterance);},cancel(){},pause(){},resume(){}});Object.defineProperty(window,'speechSynthesis',{configurable:true,writable:true,value:engine});window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;this.lang='';this.voice=null;this.rate=1;this.pitch=1;this.volume=1;}};})()`;
-export async function launchChrome({firstRun=false}={}){
+// Makes the app take this Chrome for Safari, whose frames without scripts are deaf (public/src/listening-frame.js): the
+// event by which the app finds that out is sent under another name, so nobody hears it. Everything then goes the way it
+// goes in Safari, with a real mouse and keyboard. LIBREMEMO_LISTENING_FRAME=1 does this for a whole run of the checks.
+export const DEAF_FRAMES=`globalThis.Event=new Proxy(Event,{construct:(target,values,made)=>Reflect.construct(target,values[0]==='librememo-probe'?['librememo-unheard']:values,made)});`;
+export async function launchChrome({firstRun=false,deafFrames=process.env.LIBREMEMO_LISTENING_FRAME==='1'}={}){
   if(process.platform==='darwin'&&(process.env.CODEX_SANDBOX==='seatbelt'||process.env.CODEMEMO_BROWSER_AUTOMATION==='unavailable'))
     throw new Error('Browser verification is unavailable in the macOS agent sandbox. Run in CI or a trusted verification environment; do not retry desktop Chrome.');
   const paths=[process.env.CHROME_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].filter(Boolean);let executable;
@@ -128,19 +136,28 @@ export async function launchChrome({firstRun=false}={}){
   // Every document of the page, frames included, gets the silent engine before any of its own scripts run;
   // the blank document the browser starts with is already there, so it gets it now.
   await page.send('Page.addScriptToEvaluateOnNewDocument',{source:SILENT_SPEECH});await page.evaluate(SILENT_SPEECH);
+  if(deafFrames)await page.send('Page.addScriptToEvaluateOnNewDocument',{source:DEAF_FRAMES});
   // Only isolated document frames need Runtime instrumentation. PDF workers and
   // updating service workers must keep their ordinary, unattached lifecycle.
   await page.send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:false,flatten:true,filter:[{type:'iframe',exclude:false},{exclude:true}]});
   // Routine fixtures really connect an isolated OPFS directory through the setup UI.
   // First-run cases keep the untouched profile and exercise picker/cancel/permission UX.
   if(!firstRun){
-    const navigate=page.navigate.bind(page);
-    page.navigate=async url=>{
+    const navigate=page.navigate.bind(page);let leaving=false,stayed=false;
+    page.on('Page.javascriptDialogOpening',({type})=>{if(leaving&&type==='beforeunload'){stayed=true;page.send('Page.handleJavaScriptDialog',{accept:false}).catch(()=>{});}});
+    page.navigate=async (url,{patience=15000}={})=>{
       // A configured folder is now part of every routine fixture. Leave only
       // after its ordinary autosave settles, rather than hitting beforeunload.
       if(await page.evaluate('document.querySelector("#data-folder-status")?.textContent==="폴더 저장 중…"'))
         await page.waitFor('document.querySelector("#data-folder-status")?.textContent!=="폴더 저장 중…"');
-      await navigate(url);
+      // A save can still begin between that look and the navigation, and then the app asks before it is left. The answer
+      // is the one a person would give: stay, let it finish, go again. Nothing unsaved is ever thrown away here.
+      for(let tries=1;;tries++){
+        leaving=true;stayed=false;
+        try{await navigate(url);break;}catch(error){if(!stayed)throw error;}finally{leaving=false;}
+        if(tries===5)throw Error('The page asks before it is left (beforeunload), '+tries+' times in a row');
+        await page.waitFor("dispatchEvent(new Event('beforeunload',{cancelable:true}))",patience).catch(()=>{throw Error('The page still asks before it is left (beforeunload) after '+patience/1000+' s');});
+      }
       if(!await page.evaluate('!!document.querySelector("#data-folder-status")'))return;
       // A cold public PWA may spend 30s preparing its verified offline files.
       // Keep startup separate from the normal 15s UI-action polling window.

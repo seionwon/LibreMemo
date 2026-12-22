@@ -4,6 +4,9 @@
 // The test files run side by side; every test still launches its own Chrome with its own
 // profile. How many files run at once follows the machine: half its cores, eight at most.
 // LIBREMEMO_BROWSER_TEST_CONCURRENCY sets it by hand (1: one file at a time, as before 2026-12-11).
+//
+// LIBREMEMO_LISTENING_FRAME=1 runs every check with the reading view that Safari gets (public/src/listening-frame.js,
+// `deafFrames` in tests/chrome.mjs). Worth doing after a change to how a document is opened, shown or pressed.
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
@@ -17,7 +20,7 @@ export const BROWSER_TEST_FILES = [
   'browser-annotation-jump', 'browser-annotation-picking', 'browser-annotation-review',
   'browser-app-1', 'browser-app-2', 'browser-app-3', 'browser-app-4',
   'browser-branding', 'browser-device-sync', 'browser-export', 'browser-format-parity', 'browser-harness', 'browser-help',
-  'browser-images-subtitles', 'browser-library-folders', 'browser-mobile', 'browser-office', 'browser-pdf',
+  'browser-images-subtitles', 'browser-library-folders', 'browser-listening-frame', 'browser-mobile', 'browser-office', 'browser-pdf',
   'browser-security', 'browser-tts', 'browser-updates', 'browser-youtube-notes',
 ].map(name => `tests/${name}.integration.mjs`);
 

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
 import {launchChrome} from './chrome.mjs';
 
 // These check the tools that the other real-Chrome checks stand on, not the app.
@@ -51,6 +52,26 @@ test('real Chrome: a click waits until a closing dialog no longer covers the con
     assert.equal(await page.evaluate('window.__pressed.filter(id=>id==="outside").length'),3);
     assert.deepEqual(chrome.errors,[]);
   }finally{await chrome.close();}
+});
+
+// The app asks before it is left while something is still being written, or could not be written. A check that reloaded it
+// then used to hang on the question until its time was up, twice, and hid the reason (2026-12-12 and 2026-12-22).
+test('real Chrome: a page that is still saving is left only once it has saved',{timeout:60000},async()=>{
+  const server=createServer((request,response)=>{response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});response.end('<title>page</title><p>page</p>');});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url=`http://127.0.0.1:${server.address().port}/`;let chrome;
+  try{
+    chrome=await launchChrome();const page=chrome.page;await page.navigate(url+'first');
+    await page.evaluate(`localStorage.removeItem('left');window.saving=true;setTimeout(()=>{window.saving=false;},700);
+      addEventListener('beforeunload',event=>{if(window.saving){event.preventDefault();window.asked=(window.asked||0)+1;}});
+      addEventListener('pagehide',()=>localStorage.setItem('left',JSON.stringify({saving:window.saving,asked:window.asked})));`);
+    await page.navigate(url+'second');
+    assert.equal(await page.evaluate('location.pathname'),'/second');
+    const left=JSON.parse(await page.evaluate(`localStorage.getItem('left')`));assert.equal(left.saving,false);assert.ok(left.asked>=1);
+    // A page that never lets go is reported, not waited for without end.
+    await page.evaluate(`addEventListener('beforeunload',event=>event.preventDefault())`);
+    await assert.rejects(page.navigate(url+'third',{patience:600}),/still asks before it is left \(beforeunload\) after 0\.6 s/u);assert.equal(await page.evaluate('location.pathname'),'/second');
+    assert.deepEqual(chrome.errors,[]);
+  }finally{await chrome?.close();await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});}
 });
 
 // A step that is still waiting when its browser is closed must fail at once, not after its time limit:

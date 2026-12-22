@@ -9,6 +9,7 @@ import { SearchIndexCache } from './search-index.js';
 import {addBookSearchField} from './book-search-field.js';
 import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
 import { hideHints, showSource, quietNested, NO_LOOKUPS } from './connection-hints.js';
+import { needsListeningFrame, moveToListeningFrame } from './listening-frame.js';
 import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning } from './utils.js';
 import { History, TEXT_TOOLS, DRAW_TOOLS, FILL_TOOLS, READING_FONTS, READING_FONT_FAMILIES, MONO_READING_FONTS, normalizeReadingFontFamily } from './model.js';
 import { DEFAULT_PREFERENCES } from './preferences.js';
@@ -56,6 +57,8 @@ export class Reader {
     this.frame.setAttribute('aria-hidden', 'true');
     // Local documents explicitly enable scripts; captures retain static mode.
     // Forms, popups and top-level navigation remain sandboxed.
+    // Safari cannot hear a press in this frame. There the finished page moves on to another one (listening-frame.js).
+    const deafFrame = needsListeningFrame();
     this.frame.setAttribute('sandbox', 'allow-same-origin'); this.frame.referrerPolicy = 'no-referrer';
     this.naturalWidth = this.metadata.viewport.width; this.frame.style.height = '100%'; this.frame.style.width = this.naturalWidth + 'px';
     this.sizer.append(this.frame); this.viewport.append(this.sizer); host.append(this.viewport);
@@ -70,6 +73,8 @@ export class Reader {
           if (!this.doc?.body) throw new Error(t('HTML 문서를 표시하지 못했습니다.'));
           showSource(this.doc, covered);
           if(parsed.pdfSource){
+            // The page of a PDF is the app's own, and the PDF is drawn into it afterwards.
+            if(deafFrame){await this.listenInOwnFrame();if(this.disposed){resolve(this);return;}}
             this.pdf=new PdfReader(this,parsed.pdfSource);await this.pdf.open();
             if(this.disposed){resolve(this);return;}
             this.naturalWidth=this.metadata.viewport.width;this.frame.style.width=this.naturalWidth+'px';
@@ -85,8 +90,8 @@ export class Reader {
           this.bookIntegrity = inspectBookDocument(this.doc);
           await this.waitForBookContent();
           if (this.disposed) { resolve(this); return; }
-          const needsPrepare = Boolean(parsed.file || !this.doc.body.hasAttribute('data-librememo-anchor'));
-          this.bind({deferDynamicObserver: needsPrepare});
+          const needsPrepare = Boolean(parsed.file || !this.doc.body.hasAttribute('data-librememo-anchor')), moves = deafFrame && !this.pdf;
+          if (!moves) this.bind({deferDynamicObserver: needsPrepare});
           if (needsPrepare) {
             // Let the app paint its loading state before preparation. Reuse the
             // streamed DOM instead of decoding and copying the entire book.
@@ -118,6 +123,7 @@ export class Reader {
             this.frame.style.width = this.naturalWidth + 'px';
             this.openingScroll = openingScroll;
           }
+          if (moves) { await this.listenInOwnFrame(); if (this.disposed) { resolve(this); return; } }
           this.bind();
           if (this.doc.querySelector('article[data-rhwp]')) await loadHangulFonts(this.doc);
           if (this.disposed) { resolve(this); return; }
@@ -157,31 +163,49 @@ export class Reader {
         } else this.frame.srcdoc = prefix+source;
       };
       // Before the parser sees the source: some links would contact other servers at once, whatever the policy above says.
-      if (parsed.file) hideHints(parsed.file).then(source => {
+      if (parsed.file) hideHints(parsed.file,{closedRoots:deafFrame}).then(source => {
         if (this.disposed) { resolve(this); return; }
         covered = source !== parsed.file; load(source);
       }).catch(reject);
-      else { const source = hideHints(parsed.html); covered = source !== parsed.html; load(source); }
+      else { const source = hideHints(parsed.html,{closedRoots:deafFrame}); covered = source !== parsed.html; load(source); }
     });
+  }
+  // Only for a browser that does not deliver events from the scriptless frame. What the source brought has been run and
+  // cleaned in that frame by now. If this browser would run a script in the new frame, the page stays where it is.
+  async listenInOwnFrame() {
+    const from=this.doc,closing=new AbortController();this.cancelFrameOpen=()=>closing.abort();
+    const moved=await moveToListeningFrame({frame:this.frame,doc:from,policy:LOCAL_CSP,asFile:this.nativeScroll,signal:closing.signal});
+    this.cancelFrameOpen=null;if(!moved)return;
+    if(this.documentURL)URL.revokeObjectURL(this.documentURL);
+    this.documentURL=moved.address||null;this.frame=moved.frame;this.doc=moved.doc;
+    if(this.runtime?.doc===from)this.runtime.follow(moved.doc);
   }
   async adoptSavedMainFrame() {
     for(let depth=0;depth<3;depth++){
       const frame=savedMainFrame(this.doc);if(!frame)return;
       // Legacy saved copies used an opaque subframe. Sanitize it before giving
       // the app DOM access; never grant scripts and same-origin together.
-      const tokens=(frame.getAttribute('sandbox')||'').split(/\s+/),reload=!tokens.includes('allow-same-origin')||tokens.includes('allow-scripts');
-      const ready=()=>frame.contentDocument?.body&&frame.contentDocument.URL==='about:srcdoc'&&frame.contentDocument.readyState==='complete';
+      // Read once more, too, when it may have a closed shadow root and this browser needs a look into it (listening-frame.js).
+      const tokens=(frame.getAttribute('sandbox')||'').split(/\s+/),html=frame.getAttribute('srcdoc'),deaf=needsListeningFrame();
+      const reload=!tokens.includes('allow-same-origin')||tokens.includes('allow-scripts')||deaf&&/shadowrootmode/i.test(html||'');
+      let covered=false;
+      const before=reload?frame.contentDocument:null,ready=()=>{const doc=frame.contentDocument;return doc?.body&&doc!==before&&doc.URL==='about:srcdoc'&&doc.readyState==='complete';};
       if(reload||!ready())await new Promise((resolve,reject)=>{
-        let timer;const finish=error=>{clearTimeout(timer);frame.removeEventListener('load',loaded);this.cancelFrameOpen=null;error?reject(error):resolve();};
+        // A browser that does not deliver events from the outer page does not announce the load of this frame either.
+        const look=deaf?setInterval(()=>loaded(),40):0;
+        let timer;const finish=error=>{clearTimeout(timer);clearInterval(look);frame.removeEventListener('load',loaded);this.cancelFrameOpen=null;error?reject(error):resolve();};
         const loaded=()=>{if(ready())finish();};this.cancelFrameOpen=()=>finish(new DOMException(t('문서 열기가 취소되었습니다.'),'AbortError'));
         frame.addEventListener('load',loaded);timer=setTimeout(()=>finish(Error(t('저장된 본문 프레임을 열지 못했습니다.'))),15000);
         frame.loading='eager';
-        if(reload){const prepared=parseHTML(frame.getAttribute('srcdoc'),{source:this.metadata.source},{allowScripts:false,includeMetadata:true});frame.setAttribute('sandbox','allow-same-origin');frame.removeAttribute('src');frame.setAttribute('srcdoc',quietNested(prepared.html));}
+        if(reload){
+          const quiet=quietNested(parseHTML(html,{source:this.metadata.source},{allowScripts:false,includeMetadata:true}).html),source=deaf?hideHints(quiet,{closedRoots:true}):quiet;
+          covered=source!==quiet;frame.setAttribute('sandbox','allow-same-origin');frame.removeAttribute('src');frame.setAttribute('srcdoc',source);
+        }
         else if(ready())finish();
       });
       for(const node of [this.doc.documentElement,this.doc.body])for(const [key,value] of Object.entries({margin:'0',padding:'0',width:'100%',height:'100%',overflow:'hidden'}))node.style.setProperty(key,value,'important');
       for(const [key,value] of Object.entries({position:'fixed',inset:'0',width:'100%',height:'100%',border:'0',margin:'0',padding:'0',display:'block'}))frame.style.setProperty(key,value,'important');
-      this.doc=frame.contentDocument;this.nativeScroll=true;
+      this.doc=frame.contentDocument;this.nativeScroll=true;if(covered)showSource(this.doc,true);
     }
   }
   waitForBookContent() {

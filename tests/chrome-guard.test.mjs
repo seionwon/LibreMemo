@@ -142,6 +142,7 @@ test('a browser that does not start is reported with what it wrote',async()=>{
 test('every test browser is started with the flag that keeps its page running when the display sleeps',async()=>{
   const flags=browserArguments('/tmp/profile');
   assert.ok(flags.includes('--disable-backgrounding-occluded-windows'));
+  assert.ok(flags.includes('--disable-renderer-backgrounding'),'workers without a visible page keep an ordinary priority');
   assert.ok(flags.includes('--headless=new'));
   assert.ok(flags.includes('--user-data-dir=/tmp/profile'));
   assert.equal(flags.at(-1),'about:blank');
