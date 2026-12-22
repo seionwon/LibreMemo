@@ -108,6 +108,6 @@ export function openEbookNote(reader,{hash,text}){
   const doc=reader.host.ownerDocument,card=doc.createElement('div'),body=doc.createElement('p'),actions=doc.createElement('div'),close=doc.createElement('button'),open=doc.createElement('button');
   card.className='ebook-note-card';card.setAttribute('role','dialog');card.setAttribute('aria-label',t('주석 내용'));card.setAttribute('data-librememo-ui','');
   body.textContent=text;close.type=open.type='button';close.textContent=t('닫기');open.textContent=t('본문에서 보기');
-  close.onclick=()=>closeEbookNote(reader);open.onclick=()=>{closeEbookNote(reader);reader.linkHistory||=[];reader.linkHistory.push({top:reader.scrollTop,left:reader.scrollLeft});reader.jumpToHash(hash);reader.updateReadingControls();};
+  close.onclick=()=>closeEbookNote(reader);open.onclick=()=>{closeEbookNote(reader);reader.jumpToHash(hash);reader.updateReadingControls();};
   actions.append(open,close);card.append(body,actions);reader.host.append(card);reader.noteCard=card;close.focus();
 }

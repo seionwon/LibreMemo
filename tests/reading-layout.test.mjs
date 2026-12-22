@@ -5,7 +5,8 @@ import {normalizePreferences} from '../public/src/preferences.js';
 import {parseHTML,serializeHTML} from '../public/src/document.js';
 import {APP_FILES} from '../public/src/distribution.js';
 import {installDOM,documentFor} from './dom.mjs';
-import {ebookNoteTarget} from '../public/src/reading-layout-panel.js';
+import {ebookNoteTarget,openEbookNote} from '../public/src/reading-layout-panel.js';
+import {Reader} from '../public/src/reader.js';
 installDOM();
 test('the default is continuous with margins, and bad stored values cannot escape the ranges',()=>{
   assert.equal(DEFAULT_READING_LAYOUT.flow,'continuous');assert.equal(DEFAULT_READING_LAYOUT.enabled,true);assert.ok(DEFAULT_READING_LAYOUT.margin>0);
@@ -46,6 +47,13 @@ test('only short note links open as a note; chapters and ordinary links navigate
   const doc=documentFor('<html><body><article data-ebook><section class="ebook-section" id="s2"><h2 id="h">장</h2><p><sup><a id="a" href="#n1">1</a></sup> <a id="b" href="#h">다음 장</a> <a id="c" href="#s2">2</a> <a id="d" href="#gone">3</a></p><aside><p id="n1">각주 본문</p></aside></section></article></body></html>');
   assert.deepEqual(ebookNoteTarget(doc,doc.getElementById('a')),{hash:'#n1',text:'각주 본문'});
   for(const id of ['b','c','d'])assert.equal(ebookNoteTarget(doc,doc.getElementById(id)),null);
+});
+test('from the place of a note, one press on 「뒤로」 leads back to the text',async()=>{
+  const app=documentFor('<html><body><div id="host"></div></body></html>'),doc=documentFor('<html><body><article data-ebook><p id="n1">각주 본문</p></article></body></html>'),r=Object.create(Reader.prototype);
+  Object.defineProperties(r,{scrollTop:{value:300,writable:true},scrollLeft:{value:0,writable:true}});
+  Object.assign(r,{doc,host:app.getElementById('host'),linkHistory:[],callbacks:{},jump(){r.scrollTop=5000;},rememberPosition(){},updateReadingControls(){}});
+  openEbookNote(r,{hash:'#n1',text:'각주 본문'});r.host.querySelector('button').onclick();
+  assert.equal(r.scrollTop,5000);assert.equal(r.linkHistory.length,1);assert.equal(await r.back(),true);assert.equal(r.scrollTop,300);assert.equal(await r.back(),false);
 });
 
 test('auto-scroll pauses on reading input, resumes, changes speed and stops; the bar follows',async()=>{

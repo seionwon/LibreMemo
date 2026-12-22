@@ -20,8 +20,8 @@ export const BROWSER_TEST_FILES = [
   'browser-annotation-jump', 'browser-annotation-picking', 'browser-annotation-review',
   'browser-app-1', 'browser-app-2', 'browser-app-3', 'browser-app-4',
   'browser-branding', 'browser-device-sync', 'browser-export', 'browser-format-parity', 'browser-harness', 'browser-help',
-  'browser-images-subtitles', 'browser-library-folders', 'browser-listening-frame', 'browser-mobile', 'browser-office', 'browser-pdf',
-  'browser-security', 'browser-tts', 'browser-updates', 'browser-youtube-notes',
+  'browser-images-subtitles', 'browser-library-folders', 'browser-links', 'browser-listening-frame', 'browser-mobile', 'browser-office',
+  'browser-pdf', 'browser-scroll-boxes', 'browser-security', 'browser-tts', 'browser-updates', 'browser-youtube-notes',
 ].map(name => `tests/${name}.integration.mjs`);
 
 export function browserTestConcurrency(cores = availableParallelism(), asked = process.env.LIBREMEMO_BROWSER_TEST_CONCURRENCY) {

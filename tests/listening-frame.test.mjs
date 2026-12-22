@@ -31,6 +31,7 @@ test('nothing that could run is left in a page before it moves to a frame that a
     <object data="x"></object><embed src="x"><base href="https://a.invalid/">
     <iframe id="both" sandbox="allow-scripts allow-same-origin" src="x" allow="camera" srcdoc="<p>x</p>"></iframe><iframe id="none" srcdoc="<p>x</p>"></iframe><iframe id="scripts" sandbox="allow-scripts" srcdoc="<p>x</p>"></iframe>
     <a id="link" href="JavaScript:run()">x</a><a id="old" href="vbscript:run()">x</a><a id="fine" href="#part" title="javascript: is a word here">x</a>
+    <math><mrow id="formula" href="javascript:run()"><mi>x</mi></mrow><mrow id="place" href="#part"><mi>y</mi></mrow></math>
     <form action="javascript:run()"><button formaction="javascript:run()" onclick="run()" onfocus="run()" autofocus>x</button></form><p id="empty" onclick="">kept</p>`,
     '<meta http-equiv=" Refresh " content="0;url=x"><meta charset="utf-8">');
   const own=doc.getElementById('own'),data=doc.getElementById('data');
@@ -45,6 +46,7 @@ test('nothing that could run is left in a page before it moves to a frame that a
   assert.deepEqual(left.filter(text=>/ on\w+=./.test(text)||/ (?!title)\S+=\s*(?:java\s*script|vbscript):/i.test(text)||/autofocus|href=(?!#part)/.test(text)),['animate values=javascript:run()'],'an animation that has lost what it was to change');
   assert.equal(doc.querySelector('#animated animate').hasAttribute('attributeName'),false);assert.equal(doc.getElementById('moving').getAttribute('attributeName'),'cx');
   assert.equal(doc.getElementById('fine').getAttribute('href'),'#part');assert.equal(doc.getElementById('fine').getAttribute('title'),'javascript: is a word here');
+  assert.equal(doc.getElementById('formula').hasAttribute('href'),false);assert.equal(doc.getElementById('place').getAttribute('href'),'#part','a link in a formula leads somewhere, too');
 });
 
 test('shadow roots are cleaned as well, one inside the other',()=>{

@@ -3,10 +3,11 @@ import {t} from './i18n.js';
 // See docs/tts-source.md for provenance and the iframe/lifecycle adapters.
 import {currentSection,textIndex,resolveTextAnchor,rangeFromOffsets} from './document.js';
 import {PAGE_BOTTOM} from './reading-layout.js';
+import {parentOf} from './utils.js';
 
 // The imported HTML can itself contain an application shell. Read its prose pane,
 // never its navigation, including navigation nested inside <main>.
-const READING_CHROME = 'nav, aside, [role="navigation"], [role="complementary"], [role="menu"], [role="menubar"], [role="toolbar"], #librememo-annotation-layer, .toc, #toc, .sidebar, #sidebar, .book-toc, #book-toc, .book-sidebar, #book-sidebar, .table-of-contents, #table-of-contents, [data-toc], [data-sidebar]';
+const READING_CHROME = 'nav, aside, [role="navigation"], [role="complementary"], [role="menu"], [role="menubar"], [role="toolbar"], #librememo-annotation-layer, [data-librememo-box-layer], .toc, #toc, .sidebar, #sidebar, .book-toc, #book-toc, .book-sidebar, #book-sidebar, .table-of-contents, #table-of-contents, [data-toc], [data-sidebar]';
 export function isReadAloudChrome(element) { return !!element?.closest(READING_CHROME); }
 export function readAloudRoot(doc) {
   const selectors=['[data-tts-root]', '[data-book-content]', '.wm-doc', 'main, [role="main"]', '#main-content, #book-content, .main-content, .book-content', 'article'];
@@ -477,7 +478,7 @@ export function createReadAloud(reader) {
   // A code BOX (pre) stays silent — reading a whole listing aloud is noise. INLINE code is NOT
   // skipped: it is part of the sentence ("현재 src에 있다면" must not lose the word), so only a
   // <code> that sits inside a <pre> is rejected (see acceptNode).
-  var SKIP = 'script, style, noscript, button, input, textarea, select, [hidden], #librememo-annotation-layer, [data-memo-panel], [data-tts-skip], pre, .toc, .mstts-player, .wm-nav-btn, .wm-pdf-float, .office-slide > h2, .office-page > h2';
+  var SKIP = 'script, style, noscript, button, input, textarea, select, [hidden], #librememo-annotation-layer, [data-librememo-box-layer], [data-memo-panel], [data-tts-skip], pre, .toc, .mstts-player, .wm-nav-btn, .wm-pdf-float, .office-slide > h2, .office-page > h2';
   // A skipped island may still hold the one thing that IS prose (a widget's finished piece),
   // marked [data-tts-keep]. The NEAREST marker decides — same rule as the in-app player, kept in
   // sync with it.
@@ -486,7 +487,7 @@ export function createReadAloud(reader) {
     // Folded text is not on screen: reading it leaves the voice with no highlight and nothing for
     // the view to follow. Every closed <details> around the element hides it, except from inside
     // that <details>' own <summary> (same rule as MemoSuite's players).
-    for (var folded = el.closest('details:not([open])'); folded; folded = folded.parentElement && folded.parentElement.closest('details:not([open])')) {
+    for (var folded = el.closest('details:not([open])'); folded; folded = parentOf(folded) && parentOf(folded).closest('details:not([open])')) {
       var summary = null;
       for (var child = folded.firstElementChild; child; child = child.nextElementSibling) if (child.localName === 'summary') { summary = child; break; }
       if (!(summary && summary.contains(el))) return true;
@@ -1010,7 +1011,7 @@ export function createReadAloud(reader) {
   }
   function innerScrollTop(root) {
     var sum = 0;
-    for (var n = root; n && n !== D.body && n !== D.documentElement; n = n.parentElement) sum += Number(n.scrollTop) || 0;
+    for (var n = root; n && n !== D.body && n !== D.documentElement; n = parentOf(n)) sum += Number(n.scrollTop) || 0;
     return sum;
   }
   function readingPosition() {
@@ -1211,7 +1212,16 @@ export function createReadAloud(reader) {
     reserve = Math.max(0, Math.min(Math.floor(bounds.height * 0.35), reserve));
     return {reserve:reserve, halfLead:cssLineH > rectH ? (cssLineH - rectH) * 0.5 : 0};
   }
+  // A sentence in a box that scrolls by itself is brought into sight there first.
+  function revealInBox(sent) {
+    var s = posAt(idx.parts, sent.start, false);
+    if (!s || !reader.innerBox?.(s.node)) return;
+    var range = D.createRange();
+    range.setStart(s.node, s.offset); range.setEnd(s.node, Math.min(s.offset + 1, s.node.data.length));
+    reader.revealNestedScroll(range);
+  }
   function followSentence(sent, fromView) {
+    if (!(reader.pager && reader.pager.active)) revealInBox(sent);
     var rects = sentenceRects(sent, idx);
     if (!rects.length) return;
     var bounds = visibleViewBounds(ROOT), viewH = bounds.height;

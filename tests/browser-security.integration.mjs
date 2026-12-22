@@ -202,7 +202,7 @@ test('real Chrome: Pages-only scripts hear a press on a drawing or a formula, an
       ['shape',drawing(`<g id="shape">${shape}</g>`)],['shape-button',drawing(`<g id="shape-button" role="button">${shape}</g>`)],
       ['shape-hash',drawing(`<a id="shape-hash" href="#far">${shape}</a>`),'jumps'],['older-hash',drawing(`<a id="older-hash" xlink:href="#far">${shape}</a>`),'jumps'],
       ['shape-code',drawing(`<a id="shape-code" xlink:href="javascript:ran('shape-code')">${shape}</a>`),'runs'],['older-outside',drawing(`<a id="older-outside" xlink:href="https://older.invalid/">${shape}</a>`),'opens'],
-      ['formula',formula('id="formula"')],['formula-hash',formula('id="formula-hash" href="#far"'),'jumps'],['formula-outside',formula('id="formula-outside" href="https://formula.invalid/"')],
+      ['formula',formula('id="formula"')],['formula-hash',formula('id="formula-hash" href="#far"'),'jumps'],['formula-outside',formula('id="formula-outside" href="https://formula.invalid/"'),'opens unheard'],
       ['area-hash',image('area-hash','#far'),'jumps'],['empty','<a id="empty" href="">empty</a>'],['inside','<a href="https://around.invalid/"><span id="inside" role="button">inside</span></a>','opens'],
       ['code',`<a id="code" href="javascript:ran('co%64e')">code</a>`,'runs'],['refused',`<a id="refused" href="javascript:ran('refused')" onclick="return false">refused</a>`],['last','<button id="last">last</button>']];
     const source='<!doctype html><html><head><meta charset="utf-8"><title>Presses</title><style>body{font:22px/1.6 sans-serif;margin:24px}</style></head><body><h1 id="case">presses.html</h1>'+things.map(([,markup])=>`<p>${markup}</p>`).join('')+'<p id="heard"></p><div style="height:2400px"></div><h2 id="far">Far</h2>'+
@@ -213,15 +213,22 @@ test('real Chrome: Pages-only scripts hear a press on a drawing or a formula, an
     };
     const wanted=[];let outside=0;
     for(const [id,,does] of things){
-      const before=await press(id);wanted.push(id);if(does==='runs')wanted.push('ran:'+id);
+      const before=await press(id);if(does==='runs')wanted.push(id,'ran:'+id);else if(does!=='opens unheard')wanted.push(id);
       await page.waitFor(`${DOC}?.getElementById('heard')?.textContent===${JSON.stringify(wanted.join(' '))}`,8000);
       if(does==='jumps')await page.waitFor(`${DOC}.defaultView.scrollY>${before+800}`,5000);
-      if(does==='opens'){outside++;await page.waitFor(`opened.length===${outside}`,5000);await page.evaluate(`document.querySelector('.tab.document .tab-select').click()`);await page.waitFor(`${FRAME}?.style.visibility==='visible'`);}
+      if(does?.startsWith('opens')){outside++;await page.waitFor(`opened.length===${outside}`,5000);await page.evaluate(`document.querySelector('.tab.document .tab-select').click()`);await page.waitFor(`${FRAME}?.style.visibility==='visible'`);}
     }
-    assert.deepEqual(await page.evaluate('opened'),['https://older.invalid/','https://around.invalid/']);
-    // Without scripts, too, a link with an empty address leaves the document where it is.
-    await openFile(page,'<!doctype html><html><head><meta charset="utf-8"><title>Empty</title></head><body><h1 id="case">empty.html</h1><p><a id="empty" href="">empty</a></p><p><a id="spaces" href="  ">spaces</a></p></body></html>','empty.html');
-    for(const id of ['empty','spaces']){await press(id);await wait(500);assert.equal(await page.evaluate(`${DOC}?.querySelector('#case')?.textContent`),'empty.html','the document is still there after a press on '+id);}
+    assert.deepEqual(await page.evaluate('opened'),['https://older.invalid/','https://formula.invalid/','https://around.invalid/']);
+    // Without scripts, too, each kind of link leads to its place and back, or opens a tab, and an empty address leaves the document where it is.
+    const quiet=[...things.filter(([,,does])=>does==='jumps'),['quiet-outside',formula('id="quiet-outside" href="https://quiet.invalid/"'),'opens'],['nowhere','<a id="nowhere" href="#nowhere">nowhere</a>'],['empty','<a id="empty" href="">empty</a>'],['spaces','<a id="spaces" href="  ">spaces</a>']];
+    await openFile(page,'<!doctype html><html><head><meta charset="utf-8"><title>Quiet</title></head><body><h1 id="case">quiet.html</h1>'+quiet.map(([,markup])=>`<p>${markup}</p>`).join('')+'<div style="height:2400px"></div><h2 id="far">Far</h2></body></html>','quiet.html');
+    for(const [id,,does] of quiet){
+      const before=await press(id);
+      if(does==='jumps'){await page.waitFor(`${DOC}.defaultView.scrollY>${before+800}`,5000);await page.click('.document-host:not([hidden]) [data-action=reading-back]');await page.waitFor(`Math.abs(${DOC}.defaultView.scrollY-${before})<2`,5000);}
+      else if(does){await page.waitFor(`opened.length===${outside+1}`,5000);assert.equal(await page.evaluate('opened.at(-1)'),'https://quiet.invalid/');await page.evaluate(`[...document.querySelectorAll('.tab.document')].find(tab=>tab.textContent.includes('Quiet')).querySelector('.tab-select').click()`);await page.waitFor(`${FRAME}?.style.visibility==='visible'`);}
+      else await wait(400);
+      assert.equal(await page.evaluate(`${DOC}?.querySelector('#case')?.textContent`),'quiet.html','the document is still there after a press on '+id);
+    }
     assert.deepEqual(browser.errors,[]);
   }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });

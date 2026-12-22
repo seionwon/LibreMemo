@@ -28,7 +28,7 @@ const DATA_SCRIPT=/^application\/(?:json|octet-stream)$/i;
 const DROPPED=new Set(['object','embed','applet','frame','frameset','base']);
 const ADDRESSES=new Set(['href','xlink:href','src','action','formaction','data','from','to','by']);
 const RUNNING=/^(?:javascript|vbscript):/i;
-const HTML='http://www.w3.org/1999/xhtml',MATHML='http://www.w3.org/1998/Math/MathML';
+const HTML='http://www.w3.org/1999/xhtml';
 // The attributes and the contents of `node` go to `stand`, which takes its place. (setAttribute refuses some of the names
 // that a parser accepts, so the attributes themselves are copied.)
 function takeOver(node,stand) {
@@ -60,7 +60,7 @@ export function disarm(root,roots=[root]) {
     for(let i=attributes.length-1;i>=0;i--){
       const {name,value}=attributes[i];
       if(/^on/i.test(name)?value.trim():name==='autofocus'
-        ||ADDRESSES.has(name)&&(RUNNING.test(value.replace(/[\u0000-\u0020]/g,''))||node.namespaceURI===MATHML)
+        ||ADDRESSES.has(name)&&RUNNING.test(value.replace(/[\u0000-\u0020]/g,''))
         // An animation can give a link a new address after it has been checked.
         ||/^attributename$/i.test(name)&&/^(?:xlink:)?href$/i.test(value.trim()))node.removeAttribute(name);
     }

@@ -480,6 +480,14 @@ test('bottom toolbar line reserve scales with zoom so zoomed playback still move
   a.player.dispose();
 });
 
+test('a sentence in a box that scrolls by itself is first brought into sight there, except in page-by-page reading',()=>{
+  for(const active of [false,true]){
+    const a=fixture(),second=a.doc.querySelectorAll('main p')[1],shown=[];
+    Object.assign(a.reader,{innerBox:node=>second.contains(node)?second:null,revealNestedScroll:range=>shown.push(range.startContainer.data),pager:{active,top:0,end:2000,win:{innerHeight:600},next:()=>true,go(){}}});
+    a.play();a.spoken.at(-1).onend();a.spoken.at(-1).onend();assert.equal(a.spoken.length,3);
+    assert.deepEqual(shown,active?[]:['두 번째 문장입니다.']);a.player.dispose();
+  }
+});
 test('paged reading keeps the last row of a page free too and moves on after the second-to-last row',()=>{
   const lines=Array.from({length:40},(_,i)=>`<p>쪽 줄 ${i} 본문입니다.</p>`).join('');
   const a=fixture({html:`<html><body><main>${lines}</main></body></html>`});

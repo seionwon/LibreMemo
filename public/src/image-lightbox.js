@@ -1,11 +1,11 @@
-import { clamp } from './utils.js';
+import { clamp, parentOf } from './utils.js';
 import { t } from './i18n.js';
 
 export const LIGHTBOX_MIN_SCALE = 0.5;
 export const LIGHTBOX_MAX_SCALE = 8;
 
 const EXCLUDED_ANCESTORS = '[data-librememo-ui],#librememo-annotation-layer,[data-librememo-id],[data-librememo-toc-sidebar],[data-librememo-native-sidebar],[data-librememo-doc-topbar],#reader-nav,.reader-head,nav,header,a[href],button,input,textarea,select,summary,label,[role="button"],[data-pdf-page],.katex,.katex-display,.MathJax,mjx-container';
-const PAGE_WRAPPER_SELECTOR = '.office-page,.office-slide,.djvu-scan,.ebook-fixed-page';
+const PAGE_DRAWING_SELECTOR = '.office-page > svg,.office-slide > svg,.djvu-scan > svg,.ebook-fixed-page > svg';
 const SVG_GRAPHIC_SELECTOR = 'path,circle,ellipse,rect,polygon,polyline,line,image,text,use,g,foreignObject';
 const SAFE_SVG_DROP_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'audio', 'video']);
 const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action']);
@@ -48,9 +48,9 @@ export function zoomableFigureAt(target) {
 
   let svg = el.closest?.('svg');
   if (!svg) return null;
-  while (svg.parentElement?.closest?.('svg')) svg = svg.parentElement.closest('svg');
+  for (let up = parentOf(svg); up; up = parentOf(up)) if (up.localName === 'svg') svg = up;
   if (svg.id === 'librememo-annotation-layer' || svg.closest?.(EXCLUDED_ANCESTORS)) return null;
-  if (svg.parentElement?.matches?.(PAGE_WRAPPER_SELECTOR)) return null;
+  if (svg.matches?.(PAGE_DRAWING_SELECTOR)) return null;
   if (svg.querySelector?.('foreignObject [data-office-text]')) return null;
   if (!svg.querySelector?.(SVG_GRAPHIC_SELECTOR)) return null;
   const figure = svg.closest?.('figure') || null;
@@ -106,7 +106,7 @@ function isOpaqueColor(color) {
 function resolvedSourceBackground(node) {
   const win = node?.ownerDocument?.defaultView;
   if (!win?.getComputedStyle) return '';
-  for (let cur = node; cur && cur.nodeType === 1; cur = cur.parentElement) {
+  for (let cur = node; cur; cur = parentOf(cur)) {
     const bg = win.getComputedStyle(cur).backgroundColor;
     if (isOpaqueColor(bg)) return bg;
   }

@@ -4,6 +4,10 @@ export const $$ = (selector, root = document) => [...root.querySelectorAll(selec
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const uid = () => crypto.randomUUID();
 export const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+// A form answers to the names of its fields: with an input called "parentElement" in it, form.parentElement is that input, and a
+// climb from an element to the top of the document would never end. The platform's own property cannot be taken over that way.
+const parentProperty = typeof Node === 'undefined' ? null : Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement')?.get;
+export const parentOf = node => parentProperty ? parentProperty.call(node) : node.parentElement;
 export function isSecurityWarning(message){return /악성\s*코드.*(?:포함|감지)|malicious\s+(?:code|file)|(?:contains|detected|blocked).*malware/i.test(String(message).replace(/\s+/g,' '));}
 export function filename(title) { return (title || t('웹 페이지')).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/\.+$/g, '').slice(0, 100).trim() + '.html'; }
 export function normalizeURL(input) {

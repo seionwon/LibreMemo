@@ -54,6 +54,29 @@ test('wheel at an inner panel boundary continues to the native document root',()
   assert.equal(prevented,true);assert.deepEqual(section.moves,[]);assert.deepEqual(root.moves,[[{left:0,top:30,behavior:'instant'}]]);
 });
 
+test('one movement of the wheel stays with what it began on, although the page brings a box under the pointer',()=>{
+  const {reader,root,window}=scrollingReader(true),panel={nodeType:1,isConnected:true,parentElement:reader.doc.body,scrollHeight:900,clientHeight:300,scrollTop:100,scrollLeft:0,moves:[],scrollBy(...args){this.moves.push(args);}};
+  reader.doc.body.isConnected=true;window.getComputedStyle=node=>({overflowY:node===panel?'auto':'visible',overflowX:'visible'});
+  const turn=(target,timeStamp,clientY=100)=>{reader.forwardWheel({deltaX:0,deltaY:30,deltaMode:0,target,timeStamp,clientX:100,clientY,preventDefault(){}});return [root.moves.length,panel.moves.length];};
+  assert.deepEqual(turn(reader.doc.body,1000),[1,0]);assert.deepEqual(turn(panel,1200),[2,0]);assert.deepEqual(turn(panel,1400),[3,0]);
+  assert.deepEqual(turn(panel,1800),[3,1],'after a pause');assert.deepEqual(turn(reader.doc.body,1900),[3,2]);
+  assert.deepEqual(turn(reader.doc.body,1950,140),[4,2],'after the pointer has moved');
+  turn(panel,3000);panel.isConnected=false;assert.deepEqual(turn(reader.doc.body,3100),[5,3],'after its box is gone');
+});
+test('a slanted movement over a wide table moves the page as well, a sideways one only the table',()=>{
+  const {reader,root,window}=scrollingReader(true),table={nodeType:1,parentElement:reader.doc.body,scrollHeight:200,clientHeight:200,scrollWidth:2400,clientWidth:900,scrollTop:0,scrollLeft:100,moves:[],scrollBy(...args){this.moves.push(args);}};
+  window.getComputedStyle=node=>({overflowY:node===table?'auto':'visible',overflowX:node===table?'auto':'visible'});
+  reader.scrollDocumentBy(table,3,60);assert.equal(table.moves.length,1);assert.deepEqual(root.moves,[[{left:0,top:60,behavior:'instant'}]]);
+  reader.scrollDocumentBy(table,60,3);assert.equal(table.moves.length,2);assert.equal(root.moves.length,1);
+});
+test('beside the box in which the document is read, the wheel moves the page first and then that box',()=>{
+  const {reader,root}=scrollingReader(true),main={scrollBy(...args){this.moves.push(args);},moves:[]};root.scrollHeight=660;
+  reader.findAnnotationScrollHost=()=>main;reader.scrollDocumentBy(reader.doc.body,0,30);assert.deepEqual([root.moves.length,main.moves.length],[1,0]);
+  root.scrollTop=60;reader.scrollDocumentBy(reader.doc.body,0,30);assert.deepEqual([root.moves.length,main.moves.length],[1,1],'the page is at its end');
+  reader.scrollDocumentBy(reader.doc.body,0,-30);assert.deepEqual([root.moves.length,main.moves.length],[2,1],'and goes back first');
+  root.scrollTop=0;reader.scrollDocumentBy(reader.doc.body,0,-30);assert.deepEqual([root.moves.length,main.moves.length],[2,2]);
+});
+
 const touch=(identifier,x,y)=>({identifier,clientX:x,clientY:y});
 function touches(reader,points,target=reader.doc.body){
   return {touches:points,target,cancelable:true,prevented:false,preventDefault(){this.prevented=true;},stopPropagation(){}};

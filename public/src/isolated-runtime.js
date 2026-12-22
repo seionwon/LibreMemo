@@ -2,7 +2,8 @@ import {t} from './i18n.js';
 import {SCRIPT_CSP,restoreSourceReadingControls,sanitizeRuntimeHTML,serializeBookSource} from './document.js';
 import {cleanSourceStorage} from './model.js';
 import {muteHints,unmuteHints,NO_LOOKUPS} from './connection-hints.js';
-import {plainLook} from './listening-frame.js';
+import {needsListeningFrame,plainLook} from './listening-frame.js';
+import {parentOf} from './utils.js';
 
 const ID='data-librememo-runtime-id',MAX_HTML=64*1024*1024;
 const validId=value=>typeof value==='string'&&/^r\d{1,12}$/.test(value);
@@ -13,19 +14,45 @@ export function needsIsolatedRuntime(doc) {
   }
   return false;
 }
-const locator=node=>{const path=[];for(let n=node;n?.parentElement;n=n.parentElement)path.unshift([...n.parentElement.children].indexOf(n));return {tag:node?.localName,id:node?.id,anchor:node?.getAttribute?.('data-librememo-anchor'),path};};
+// ---- Links. The three functions that follow are also sent to the runner as text, so they use nothing from outside. ----
+/** The address of a link. An older drawing keeps it in xlink:href, and an animation in a drawing can put another one in its place. */
+export function linkAddress(link) {return String(link.href?.animVal||(link.getAttribute('href')??link.getAttribute('xlink:href')??'')).trim();}
+/**
+ * The link that a press belongs to, if any. `way` is the way of the event, from the pressed element up (event.composedPath()).
+ * The innermost link counts. A picture can have areas with links, and any part of a formula can be one. What has an effect of
+ * its own keeps the press, although it stands in a link: a box to tick or its label, a button that sends or clears a form, and
+ * the line that opens a <details>. Chrome and Safari agree on that (measured 2026-12-22). `runsCode` knows the links whose
+ * address was taken out of the shown copy.
+ */
+export function pressedLink(way,runsCode) {
+  const box=/^(?:checkbox|radio)$/;
+  for(const node of way){
+    const name=node.localName;
+    if(name==='summary'||name==='label'&&box.test(node.control?.type)||(name==='input'||name==='button')&&(box.test(node.type)||node.form&&/^(?:submit|reset|image)$/.test(node.type)))return null;
+    if((name==='a'||name==='area'||/MathML$/.test(node.namespaceURI))&&(node.hasAttribute('href')||node.hasAttribute('xlink:href')||node.href?.animVal||runsCode?.(node)))return node;
+  }
+  return null;
+}
+/** The code in a javascript: address, read as Chrome reads it: bytes, then UTF-8. A "%" that belongs to no byte stays as it is. */
+export function linkCode(address) {
+  let text='';try{text=new URL(address).href;}catch{/* Not an address */}
+  if(!text.startsWith('javascript:'))return '';
+  const bytes=text.slice(11).replace(/%([\da-f]{2})/gi,(whole,hex)=>String.fromCharCode(parseInt(hex,16)));
+  try{return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(bytes,letter=>letter.charCodeAt(0)));}catch{return bytes;}
+}
+const locator=node=>{const path=[];for(let n=node,up;n&&(up=parentOf(n));n=up)path.unshift([...up.children].indexOf(n));return {tag:node?.localName,id:node?.id,anchor:node?.getAttribute?.('data-librememo-anchor'),path};};
 const locate=(doc,key)=>{let node=key.id?doc.getElementById(key.id):null;if(!node&&/^(?:body|(?:n|js)\d+)$/.test(key.anchor))node=doc.querySelector('[data-librememo-anchor="'+key.anchor+'"]');if(!node){node=doc.documentElement;for(const index of key.path)node=node?.children[index];}return node?.localName===key.tag?node:null;};
 // A parent's content patch already contains its descendants. Share ancestor
 // checks within this batch instead of comparing every changed node pair.
-export function runtimeMutationRoots(entries) {
+export function runtimeMutationRoots(entries,above=parentOf) {
   const content=new Set(entries.filter(([,kind])=>kind==='content').map(([node])=>node)),covered=new WeakMap();
   return entries.filter(([node])=>{
     if(!node.isConnected||node.closest('script,template'))return false;
-    let parent=node.parentElement,inside=false;const path=[];
+    let parent=above(node),inside=false;const path=[];
     while(parent){
       if(content.has(parent)){inside=true;break;}
       if(covered.has(parent)){inside=covered.get(parent);break;}
-      path.push(parent);parent=parent.parentElement;
+      path.push(parent);parent=above(parent);
     }
     for(const ancestor of path)covered.set(ancestor,inside);
     return !inside;
@@ -70,15 +97,19 @@ function openScriptRoom(host) {
 
 // This function is serialized into the opaque child before ANY source script.
 // No app settings, annotations, tokens, storage handles or executable RPC enter it.
-function bootstrap(channel,preferences,mutationRoots) {
+function bootstrap(channel,preferences,safari,mutationRoots,linkAddress,pressedLink,linkCode) {
   const ID='data-librememo-runtime-id',MAX=64*1024*1024,send=parent.postMessage.bind(parent),ids=new WeakMap(),nodes=new Map();
   window.name='librememo-runtime-'+channel;
+  // As parentOf() in utils.js: a form answers to the names of its fields, the platform's own property does not.
+  const parentElement=Object.getOwnPropertyDescriptor(Node.prototype,'parentElement').get,parentOf=node=>parentElement.call(node);
   // No content policy covers WebRTC. This is the only guard where the runner has no room of its own (openScriptRoom).
   for(const name of ['RTCPeerConnection','webkitRTCPeerConnection'])try{Object.defineProperty(window,name,{value:undefined});}catch{}
   // Hidden execution frames do not receive rendering opportunities. Source
   // books still need a cancellable animation callback to finish lazy chapters.
   window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
   window.cancelAnimationFrame=id=>clearTimeout(id);
+  // document.open() takes away every listener of the page, and these with them. They are kept for a document that writes itself.
+  const listen=EventTarget.prototype.addEventListener,ears=[],hear=(...ear)=>{ears.push(ear);listen.apply(window,ear);};
   let serial=0,started=false,timer=0,appliedInput=0;const dirty=new Map(),controls=new Map(),controlNodes=new Set(),removed=new Set();
   let storageTimer=0;
   const storage=(entries=[],persist=false)=>{const values=new Map(entries),changed=()=>{if(persist&&!storageTimer)storageTimer=setTimeout(()=>{storageTimer=0;send({channel,type:'storage',entries:[...values]},'*');},30);};return {get length(){return values.size;},key:i=>[...values.keys()][i]??null,getItem:key=>values.get(String(key))??null,setItem:(key,value)=>{key=String(key);value=String(value);if(values.get(key)===value)return;const next=new Map(values);next.set(key,value);if(key.length>1000||next.size>256||[...next].reduce((sum,[k,v])=>sum+k.length+v.length,0)>262144)throw new DOMException('문서 설정 저장 한도를 넘었습니다.','QuotaExceededError');values.set(key,value);changed();},removeItem:key=>{if(values.delete(String(key)))changed();},clear:()=>{if(values.size){values.clear();changed();}}};};
@@ -87,9 +118,11 @@ function bootstrap(channel,preferences,mutationRoots) {
   for(const key of ['localStorage','sessionStorage'])try{Object.defineProperty(window,key,{value:storage(key==='localStorage'?preferences:[],key==='localStorage')});}catch{}
   const key=node=>{if(!ids.has(node)){const id='r'+(++serial);ids.set(node,id);nodes.set(id,node);if(['input','textarea','select'].includes(node.localName))controlNodes.add(node);}return ids.get(node);};
   const inert=node=>node?.closest?.('script,template');
-  const html=node=>{
+  // The shown copy loses its javascript: addresses. The reader still has to know that a press on such a link is one.
+  const runsCode=node=>(node.localName==='a'||node.localName==='area'||/MathML$/.test(node.namespaceURI))&&/^javascript:/i.test(linkAddress(node).replace(/[\t\n\r]/g,''));
+  const html=(node,code=[])=>{
     const clone=node.cloneNode(true),from=[node,...node.querySelectorAll('*')],to=[clone,...clone.querySelectorAll('*')];
-    for(let i=0;i<from.length;i++){to[i].setAttribute(ID,key(from[i]));if(from[i].localName==='input'&&!/^(?:file|password)$/i.test(from[i].type)){to[i].setAttribute('value',from[i].value);if(/^(?:checkbox|radio)$/i.test(from[i].type)){if(from[i].checked)to[i].setAttribute('checked','');else to[i].removeAttribute('checked');}}if(from[i].localName==='textarea')to[i].textContent=from[i].value;if(from[i].localName==='option'){if(from[i].selected)to[i].setAttribute('selected','');else to[i].removeAttribute('selected');}}
+    for(let i=0;i<from.length;i++){to[i].setAttribute(ID,key(from[i]));if(runsCode(from[i]))code.push(key(from[i]));if(from[i].localName==='input'&&!/^(?:file|password)$/i.test(from[i].type)){to[i].setAttribute('value',from[i].value);if(/^(?:checkbox|radio)$/i.test(from[i].type)){if(from[i].checked)to[i].setAttribute('checked','');else to[i].removeAttribute('checked');}}if(from[i].localName==='textarea')to[i].textContent=from[i].value;if(from[i].localName==='option'){if(from[i].selected)to[i].setAttribute('selected','');else to[i].removeAttribute('selected');}}
     // Volume/image payloads already exist in the non-executable source reader.
     // Never copy them on every chapter, and never send annotation metadata.
     for(const script of clone.querySelectorAll('script'))if(script.id!=='book-manifest')script.remove();
@@ -103,7 +136,8 @@ function bootstrap(channel,preferences,mutationRoots) {
   const recordNavigation=value=>{if(started&&navigationEnabled&&!navigationSuppressed){pendingNavigation=value;schedule();}};
   const rememberSilentHash=href=>{silentHashes.push(href);if(silentHashes.length>128)silentHashes.shift();};
   const setHashSilently=hash=>{const before=location.href;location.hash=hash;if(location.href!==before)rememberSilentHash(location.href);};
-  addEventListener('hashchange',event=>{
+  hear('hashchange',event=>{
+    if(event.isTrusted){if(moving)moving=false;else placed();}
     const index=silentHashes.indexOf(event.newURL);
     if(index>=0){silentHashes.splice(index,1);return;}
     if(event.newURL===location.href)recordNavigation({hash:location.hash});
@@ -114,19 +148,41 @@ function bootstrap(channel,preferences,mutationRoots) {
       // A fragment in srcdoc otherwise resolves against the app's base URL,
       // which native history correctly refuses to rewrite from this origin.
       const ownURL=typeof url==='string'&&url.startsWith('#')?location.href.split('#')[0]+url:url;
-      const result=arguments.length>2?original(state,title,ownURL):original(state,title);
+      const result=arguments.length>2?original(state,title,ownURL):original(state,title);if(method==='pushState')placed();
       if(location.hash)recordNavigation({hash:location.hash});return result;
+    };
+  }
+  // The history is the one of the whole tab, and Safari would lead the app itself back to the page before it (measured
+  // 2026-12-22). There a document moves among places of its own only. Nowhere does it start again: its scripts would be lost.
+  const entries=history.length,go=history.go.bind(history);let places=0,ahead=0,moving=false;
+  const placed=()=>{places++;ahead=0;};
+  history.go=steps=>{
+    const by=Math.trunc(steps)||0;if(!by||safari&&(by<0?Math.min(places,history.length-entries)<-by:ahead<by))return;
+    places+=by;ahead-=by;moving=true;go(by);
+  };
+  history.back=()=>history.go(-1);history.forward=()=>history.go(1);
+  // A document can write itself anew once it is loaded. After the app has shown it, that would take the shown one away.
+  const open=document.open;
+  for(const name of ['open','write','writeln']){
+    const original=document[name];
+    document[name]=function(...args){
+      if(document.readyState!=='loading'){
+        if(started)return name==='open'?document:undefined;
+        open.call(document);for(const ear of ears)listen.apply(window,ear);
+        if(name==='open')return document;
+      }
+      return original.apply(document,args);
     };
   }
   const scrollIntoView=Element.prototype.scrollIntoView;
   if(scrollIntoView)Element.prototype.scrollIntoView=function(...args){const result=scrollIntoView.apply(this,args);recordNavigation({target:key(this)});return result;};
   const publish=()=>{
     timer=0;
-    if(!started){if(!document.body)return;const snapshot=html(document.documentElement);if(snapshot.length>MAX){emit({type:'error',message:'문서의 실행 결과가 안전한 표시 한도(64MB)를 넘었습니다.'});return;}emit({type:'initial',html:snapshot,assets:[...document.querySelectorAll('script[id^="book-asset-"]')].map(node=>node.id)});started=true;lastSection=document.getElementById('reader-content')?.dataset.section||'';dirty.clear();return;}
+    if(!started){if(!document.body)return;const code=[],snapshot=html(document.documentElement,code);if(snapshot.length>MAX){emit({type:'error',message:'문서의 실행 결과가 안전한 표시 한도(64MB)를 넘었습니다.'});return;}emit({type:'initial',html:snapshot,code,assets:[...document.querySelectorAll('script[id^="book-asset-"]')].map(node=>node.id)});started=true;lastSection=document.getElementById('reader-content')?.dataset.section||'';dirty.clear();return;}
     const entries=[...dirty];dirty.clear();
-    const roots=mutationRoots(entries);
+    const roots=mutationRoots(entries,parentOf);
     const patches=[];let length=0;
-    for(const [node,kind] of roots){const value=kind==='attributes'?{id:key(node),kind,tag:node.localName,attributes:[...node.attributes].map(a=>[a.name,a.value]),revision:appliedInput}:{id:key(node),kind,html:html(node)};length+=value.html?.length||JSON.stringify(value.attributes).length;if(length>MAX){emit({type:'error',message:'문서 변경의 크기가 안전한 표시 한도(64MB)를 넘었습니다.'});return;}patches.push(value);}
+    for(const [node,kind] of roots){const code=[],value=kind==='attributes'?{id:key(node),kind,tag:node.localName,attributes:[...node.attributes].map(a=>[a.name,a.value]),revision:appliedInput}:{id:key(node),kind,html:html(node,code),code};length+=value.html?.length||JSON.stringify(value.attributes).length;if(length>MAX){emit({type:'error',message:'문서 변경의 크기가 안전한 표시 한도(64MB)를 넘었습니다.'});return;}patches.push(value);}
     let emittedControls=0;
     for(const node of [...controlNodes]){
       if(!node.isConnected){controlNodes.delete(node);continue;}
@@ -153,6 +209,61 @@ function bootstrap(channel,preferences,mutationRoots) {
     }
     if(immediate){clearTimeout(timer);publish();}else schedule();
   }).observe(document,{subtree:true,childList:true,characterData:true,attributes:true});
+  // ---- Presses ----
+  // No link may take this hidden frame elsewhere, because the scripts of the document would end with it. A hash would lead to
+  // the app itself (srcdoc has its base address), and where a policy refuses an address, Chrome puts an error page here. So a
+  // link gets its press as one of the right mouse button: no browser follows that, and everything else in the link works as
+  // ever. The page sees an ordinary press. What the link does is done here, once every handler has had its say, those on
+  // window included. (Chrome and Safari, measured 2026-12-22.)
+  const click=HTMLElement.prototype.click,dispatch=EventTarget.prototype.dispatchEvent,sent=new WeakSet();
+  const COPIED=['bubbles','cancelable','composed','detail','screenX','screenY','clientX','clientY','ctrlKey','shiftKey','altKey','metaKey'];
+  // The way of a press that starts at this element, through shadow trees too.
+  const wayOf=node=>{let way=[];listen.call(node,'librememo-way',event=>{way=event.composedPath();event.stopImmediatePropagation();},{capture:true,once:true});dispatch.call(node,new Event('librememo-way',{composed:true}));return way;};
+  const sendForm=(form,submitter=null)=>{
+    if(!form?.isConnected)return;
+    if(typeof form.checkValidity==='function'&&!form.noValidate&&!form.checkValidity())return;
+    dispatch.call(form,typeof SubmitEvent==='function'?new SubmitEvent('submit',{bubbles:true,cancelable:true,...(submitter?{submitter}:{})}):new Event('submit',{bubbles:true,cancelable:true}));
+  };
+  // Press this element. `given` is the press that a script of the page has made itself. Returns false when a handler prevented it.
+  const press=(node,given)=>{
+    // A second press can be on its way while the first one switches its button off.
+    if(node.matches(':disabled'))return false;
+    const way=given&&!given.bubbles?[node]:wayOf(node),link=pressedLink(way),init={bubbles:true,cancelable:true,composed:true};
+    if(given)for(const name of COPIED)init[name]=given[name];
+    const event=new PointerEvent('click',{...init,view:window,pointerId:-1,button:link?2:0});sent.add(event);
+    if(link)Object.defineProperties(event,{button:{value:0},which:{value:1}});
+    const button=link?null:way.find(item=>(item.localName==='button'||item.localName==='input')&&item.form&&/^(?:submit|image)$/.test(item.type)),form=button?.form;
+    let submitted=false;const note=()=>{submitted=true;};
+    listen.call(window,'submit',note,true);
+    try{dispatch.call(node,event);}finally{removeEventListener('submit',note,true);}
+    // A script that made the press looks at its own event afterwards.
+    if(event.defaultPrevented){given?.preventDefault();return false;}
+    // The sandbox keeps a form from being sent. Chrome then leaves out the submit event as well, so the scripts get one from here.
+    if(form&&!submitted&&button.isConnected&&!button.matches(':disabled'))sendForm(form,button);
+    // The handlers may have given the link another address.
+    const followed=pressedLink(way);if(followed)follow(followed);
+    return true;
+  };
+  const follow=link=>{
+    const address=linkAddress(link);
+    if(address.startsWith('#')){
+      setHashSilently(address);
+      // "#" alone is a way up only if no handler wants it for something else, and one in a script from the network never got here to say so.
+      if(address!=='#')recordNavigation({hash:location.hash});
+      else if(![...document.scripts].some(script=>script.src&&!/^(?:data|blob):/i.test(script.src)))recordNavigation({hash:address});
+      return;
+    }
+    // Chrome leaves out the code of an address in a sandboxed frame, so it runs in the way the other scripts of the document do.
+    // An address that says itself that it leaves the page stays without effect.
+    const code=linkCode(address);if(!code||LEAVES.test(code))return;
+    const script=document.createElement('script');script.textContent=code;document.documentElement.append(script);script.remove();
+  };
+  const LEAVES=/\blocation(?:\s*\.\s*(?:href|pathname|search|host|hostname|port|protocol))?\s*=(?!=)|\blocation\s*\.\s*(?:assign|replace|reload)\b|\bopen\s*\([^;]*_self/;
+  // The scripts of a page press links as well.
+  HTMLElement.prototype.click=function(){if(pressedLink(wayOf(this)))press(this);else click.call(this);};
+  EventTarget.prototype.dispatchEvent=function(event){return event instanceof MouseEvent&&event.type==='click'&&!event.button&&!sent.has(event)&&this instanceof Element&&pressedLink(event.bubbles?wayOf(this):[this])?press(this,event):dispatch.call(this??window,event);};
+  // What is left are the presses that the browser makes, such as the one a label passes on to its field. They follow no link.
+  hear('click',event=>{if(event instanceof MouseEvent&&!sent.has(event)&&pressedLink(event.composedPath()))event.preventDefault();},true);
   const command=value=>{
     if(value?.channel!==channel)return;
     if(value?.type==='sidebar'&&typeof value.open==='boolean'){
@@ -195,13 +306,7 @@ function bootstrap(channel,preferences,mutationRoots) {
     if(!['click','input','change','toggle','submit'].includes(value.type)||!/^r\d{1,12}$/.test(value.id))return;
     const node=nodes.get(value.id);if(!node?.isConnected)return;
     if(value.type==='toggle'&&node.localName==='details'){if(Number.isSafeInteger(value.revision)&&value.revision>=0)appliedInput=Math.max(appliedInput,value.revision);if(node.open!==!!value.open)node.open=!!value.open;return;}
-    const dispatchFormSubmit=(form,submitter=null)=>{
-      if(!form?.isConnected)return;
-      if(typeof form.checkValidity==='function'&&!form.noValidate&&!form.checkValidity())return;
-      const event=typeof SubmitEvent==='function'?new SubmitEvent('submit',{bubbles:true,cancelable:true,...(submitter?{submitter}:{})}):new Event('submit',{bubbles:true,cancelable:true});
-      form.dispatchEvent(event);
-    };
-    if(value.type==='submit'&&node.localName==='form'){navigationEnabled=true;pendingNavigation=null;dispatchFormSubmit(node);schedule();return;}
+    if(value.type==='submit'&&node.localName==='form'){navigationEnabled=true;pendingNavigation=null;sendForm(node);schedule();return;}
     if(value.type==='input'||value.type==='change'){
       if(!['input','textarea','select'].includes(node.localName)||typeof value.value!=='string'||value.value.length>200000)return;
       if(Number.isSafeInteger(value.revision)&&value.revision>=0)appliedInput=Math.max(appliedInput,value.revision);
@@ -225,56 +330,26 @@ function bootstrap(channel,preferences,mutationRoots) {
     // No eval, arbitrary property access, network/file request or parent callback.
     if(value.type==='click'){
       const silent=value.navigate===false,before=location.href;navigationEnabled=!silent;pendingNavigation=null;if(silent)navigationSuppressed++;
-      const submitForm=(!node.disabled&&!node.matches?.(':disabled')&&((node.localName==='button'&&/^submit$/i.test(node.type||'submit'))||(node.localName==='input'&&/^submit$/i.test(node.type))))?node.form:null;
-      let clickPrevented=false;
-      const trackClick=event=>{if(event.defaultPrevented)clickPrevented=true;};
-      if(submitForm)document.addEventListener('click',trackClick,false);
-      try{
-        // A drawing or a formula has no click() of its own, but its scripts wait for the same event.
-        if(typeof node.click==='function')node.click();else node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,composed:true,view:window}));
-        // sandbox="allow-scripts" blocks native form submission before firing
-        // submit, so dispatch the JS submit event directly without widening the
-        // sandbox or permitting network form-action submission.
-        if(submitForm&&!clickPrevented&&node.isConnected&&!node.disabled&&!node.matches?.(':disabled'))dispatchFormSubmit(submitForm,node);
-      }finally{
-        if(submitForm)document.removeEventListener('click',trackClick,false);
+      try{press(node);}finally{
         if(silent){navigationSuppressed--;if(location.href!==before&&!silentHashes.includes(location.href))rememberSilentHash(location.href);}
         if(typeof dirty!=='undefined'&&dirty.get(node)!=='content')dirty.set(node,'attributes');
         schedule();
       }
     }
   };
-  // The address of the link that a press on this element follows, if any. An older drawing keeps it in xlink:href, and any part
-  // of a formula can be a link. A button inside a link has a purpose of its own.
-  const addressAt=node=>{
-    for(;node?.getAttribute&&!['button','input','select','textarea','summary','label'].includes(node.localName);node=node.parentElement)if(['a','area'].includes(node.localName)||/MathML$/.test(node.namespaceURI)){
-      const href=node.getAttribute('href')??node.getAttribute('xlink:href');if(href!==null)return href.trim();
-    }
-    return null;
-  };
-  // No link takes this hidden frame elsewhere, because the scripts of the document would end with it. A hash belongs to the
-  // document (srcdoc has the base URL of the app), and the app itself opens the addresses outside of it. Chrome leaves out the
-  // code of a javascript: address in a sandboxed frame, so it is run here in the way the other scripts of the document are.
-  addEventListener('click',event=>{
-    const href=event.defaultPrevented?null:addressAt(event.target);if(href===null)return;
-    event.preventDefault();if(href.startsWith('#')){setHashSilently(href);recordNavigation({hash:location.hash});return;}
-    const code=/^javascript:([^]+)/i.exec(href.replace(/[\t\n\r]/g,''))?.[1];if(!code)return;
-    const script=document.createElement('script');try{script.textContent=decodeURIComponent(code);}catch{script.textContent=code;}
-    document.documentElement.append(script);script.remove();
-  });
   let commandPort;
-  addEventListener('message',event=>{
+  hear('message',event=>{
     const value=event.data;if(commandPort||event.source!==parent&&event.source!==parent.parent||value?.channel!==channel||value.type!=='connect'||!event.ports[0])return;
     commandPort=event.ports[0];commandPort.onmessage=message=>command(message.data);
   });
-  addEventListener('DOMContentLoaded',()=>setTimeout(publish,0),{once:true});
+  hear('DOMContentLoaded',()=>setTimeout(publish,0),{once:true});
   if(document.readyState!=='loading')schedule();
 }
 
 /** Source code runs in an opaque origin. Only inert, sanitized DOM comes back. */
 export class IsolatedRuntime {
   constructor({host,doc,source,storage=[],onStorage=()=>{},onNavigate=()=>{},onScroll=()=>{},onPatch=()=>{},onError=()=>{}}) {
-    this.host=host;this.doc=doc;this.source=source;this.storage=cleanSourceStorage(storage);this.onStorage=onStorage;this.onNavigate=onNavigate;this.onScroll=onScroll;this.onPatch=onPatch;this.onError=onError;this.channel=crypto.randomUUID();this.queue=Promise.resolve();this.disposed=false;this.listeners=[];this.nodes=new Map();this.attributes=new Map();this.controlRevisions=new Map();this.inputRevision=0;
+    this.host=host;this.doc=doc;this.source=source;this.storage=cleanSourceStorage(storage);this.onStorage=onStorage;this.onNavigate=onNavigate;this.onScroll=onScroll;this.onPatch=onPatch;this.onError=onError;this.channel=crypto.randomUUID();this.queue=Promise.resolve();this.disposed=false;this.listeners=[];this.nodes=new Map();this.attributes=new Map();this.controlRevisions=new Map();this.inputRevision=0;this.code=new Set();
   }
   async start() {
     const opening=openScriptRoom(this.host).then(room=>{if(this.disposed)room?.remove();else this.room=room;return room;});
@@ -290,7 +365,7 @@ export class IsolatedRuntime {
     // Keep it in the viewport so Chrome does not throttle book timers. Inert,
     // transparent and outside pointer/tab interaction, it never becomes UI.
     frame.inert=true;frame.style.cssText=HIDDEN_FRAME;
-    const script='('+bootstrap.toString()+')('+JSON.stringify(this.channel)+','+JSON.stringify(this.storage).replaceAll('<','\\u003c')+','+runtimeMutationRoots.toString()+');';
+    const script='('+bootstrap.toString()+')('+[JSON.stringify(this.channel),JSON.stringify(this.storage).replaceAll('<','\\u003c'),needsListeningFrame(),runtimeMutationRoots,linkAddress,pressedLink,linkCode].join(',')+');';
     const policy=SCRIPT_CSP.replace("frame-src 'self'","frame-src 'none'");
     // A sandboxed Blob URL cannot reliably change its fragment in Chrome.
     // Stream immutable source bytes INSIDE an opaque srcdoc instead; no full
@@ -355,7 +430,7 @@ export class IsolatedRuntime {
       for(const node of payloads)if(!assets||!/^book-asset-\d{1,10}$/.test(node.id)||assets.has(node.id))this.doc.body.append(node);
       this.copyAttributes(this.doc.documentElement,next.documentElement);this.copyAttributes(this.doc.body,next.body);this.copyAttributes(this.doc.head,next.head);
       this.doc.documentElement.setAttribute('data-librememo-isolated-runtime','');
-      this.index(this.doc.documentElement);
+      this.index(this.doc.documentElement);this.noteCode(value.code);
       this.onPatch();
       clearTimeout(this.timer);const done=this.resolve;this.resolve=this.reject=null;done();return;
     }
@@ -371,6 +446,7 @@ export class IsolatedRuntime {
         if(patch.tag!==target.localName||!/^[a-z][a-z0-9-]{0,63}$/.test(patch.tag)||!Array.isArray(patch.attributes)||patch.attributes.length>200)continue;
         const temp=new DOMParser().parseFromString('<html><head></head><body></body></html>','text/html'),special=['html','head','body'].includes(patch.tag),node=special?(patch.tag==='html'?temp.documentElement:temp[patch.tag]):temp.createElement(patch.tag);if(!special)temp.body.append(node);
         for(const pair of patch.attributes)if(Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'))try{node.setAttribute(pair[0],unmuteHints(pair[1]));}catch{}
+        if(['href','xlink:href'].some(name=>/^\s*javascript:/i.test((node.getAttribute(name)||'').replace(/[\t\n\r]/g,''))))this.noteCode([patch.id]);
         node.setAttribute(ID,patch.id);
         const safeDoc=sanitizeRuntimeHTML(temp.documentElement.outerHTML),safe=special?(patch.tag==='html'?safeDoc.documentElement:safeDoc[patch.tag]):safeDoc.body.firstElementChild;if(safe)this.copyAttributes(target,safe,patch.revision);
       }else if(patch.kind==='content'&&typeof patch.html==='string'&&patch.html.length<=MAX_HTML){
@@ -381,11 +457,14 @@ export class IsolatedRuntime {
         const owned=[...target.children].filter(n=>n.hasAttribute('data-librememo-ui')||/^librememo-/.test(n.id)||n.localName==='script'&&/^book-(?:volume|asset)-\d+$/.test(n.id));
         for(const root of target.children)if(!owned.includes(root))for(const node of [root,...root.querySelectorAll('['+ID+']')]){const id=node.getAttribute(ID);if(this.nodes.get(id)===node){this.nodes.delete(id);this.attributes.delete(id);this.controlRevisions.delete(id);}}
         this.copyAttributes(target,replacement);target.replaceChildren(...[...replacement.childNodes].map(node=>this.doc.importNode(node,true)),...owned);
-        this.index(target);
+        this.index(target);this.noteCode(patch.code);
       }
     }
     this.onPatch();
   }
+  noteCode(ids) {if(Array.isArray(ids)&&ids.length<=100000)for(const id of ids)if(validId(id))this.code.add(id);}
+  /** Is this a link whose address is code? The shown copy has lost the address; the runner still follows it. */
+  runsCode=node=>this.code.has(node.getAttribute(ID))&&!node.hasAttribute('href')&&!node.hasAttribute('xlink:href');
   index(root) {for(const node of [root,...root.querySelectorAll('['+ID+']')]){const id=node.getAttribute(ID);if(validId(id)){this.nodes.set(id,node);if(!this.attributes.has(id))this.attributes.set(id,new Map([...node.attributes].map(a=>[a.name,a.value])));}}}
   copyAttributes(target,source,revision=null) {
     // App-owned marks/layout/runtime state are never author-controlled RPC.
@@ -444,21 +523,18 @@ export class IsolatedRuntime {
     for(const type of ['input','change'])add(this.doc,type,event=>{const node=sourceTarget(event);if(node&&['input','textarea','select'].includes(node.localName)){const id=node.getAttribute(ID),revision=++this.inputRevision;this.controlRevisions.set(id,revision);const checkable=node.localName==='input'&&/^(?:checkbox|radio)$/i.test(node.type);if(checkable&&/^radio$/i.test(node.type)&&node.name){const scope=node.form||this.doc;for(const peer of scope.querySelectorAll('input[type="radio"]')){if(peer.name!==node.name||(peer.form||null)!==(node.form||null))continue;const peerId=peer.getAttribute(ID);if(validId(peerId))this.controlRevisions.set(peerId,revision);}}this.send({type,id,value:node.value,...(checkable?{checked:!!node.checked}:{}),revision});}});
     add(this.doc,'submit',event=>{event.preventDefault();const node=sourceTarget(event);if(node?.localName==='form')this.send({type:'submit',id:node.getAttribute(ID)});});
     add(this.doc,'click',event=>{
-      const node=sourceTarget(event);let control=node?.closest('button,summary,a,[role="button"],input[type="button"],input[type="submit"]');
-      if(!control){
-        // Books also delegate navigation from ordinary div/span/list nodes.
-        // Keep the actual source target so its original bubbling path runs.
-        if(event.defaultPrevented||node?.closest('[data-librememo-ui],[data-librememo-id],[data-librememo-mark],[data-librememo-search],input,textarea,select,option,label'))return;
-        control=node;
-      }
-      if(!control||!validId(control.getAttribute(ID)))return;
-      const href=control.getAttribute('href');
+      const node=sourceTarget(event),control=node?.closest('button,summary,a,[role="button"],input[type="button"],input[type="submit"]');
+      // Books also delegate navigation from ordinary div/span/list nodes. The source node that was really pressed gets the
+      // press, so its original bubbling path runs.
+      if(!node||!control&&(event.defaultPrevented||node.closest('[data-librememo-ui],[data-librememo-id],[data-librememo-mark],[data-librememo-search],input,textarea,select,option,label')))return;
+      // A box to tick keeps its press inside a link, too. The input event tells the scripts of its new state.
+      const box=node.closest('input,label');if(box&&control!==box&&control?.contains(box)&&/^(?:checkbox|radio)$/.test((box.control||box).type))return;
       // Executable hrefs/handlers are stripped from the visible copy. Their
       // original source anchor can still run through this inert click command.
-      if(control.localName==='a'&&href&&!href.startsWith('#'))return;
-      if(control.localName==='summary')return; // Native details toggle below carries exact state.
+      const href=control?.getAttribute('href');if(control?.localName==='a'&&href&&!href.startsWith('#'))return;
+      if(control?.localName==='summary')return; // Native details toggle below carries exact state.
       const navigate=!event.defaultPrevented;
-      event.preventDefault();this.send({type:'click',id:control.getAttribute(ID),...(navigate?{}:{navigate:false})});
+      event.preventDefault();this.send({type:'click',id:node.getAttribute(ID),...(navigate?{}:{navigate:false})});
     },false);
     add(this.doc,'toggle',event=>{const node=sourceTarget(event);if(node?.localName==='details')this.setDetailsOpen(node,node.open);});
     add(this.doc.defaultView,'hashchange',()=>this.send({type:'hash',hash:this.doc.defaultView.location.hash}));

@@ -7,10 +7,10 @@ import { PdfReader } from './pdf-reader.js';
 import {bookmarkTextAnchor,captureBookmarkLocations,findBookmarkText} from './bookmark-location.js';
 import { SearchIndexCache } from './search-index.js';
 import {addBookSearchField} from './book-search-field.js';
-import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
+import { IsolatedRuntime,needsIsolatedRuntime,linkAddress,pressedLink } from './isolated-runtime.js';
 import { hideHints, showSource, quietNested, NO_LOOKUPS } from './connection-hints.js';
 import { needsListeningFrame, moveToListeningFrame } from './listening-frame.js';
-import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning } from './utils.js';
+import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning, parentOf } from './utils.js';
 import { History, TEXT_TOOLS, DRAW_TOOLS, FILL_TOOLS, READING_FONTS, READING_FONT_FAMILIES, MONO_READING_FONTS, normalizeReadingFontFamily } from './model.js';
 import { DEFAULT_PREFERENCES } from './preferences.js';
 import { loadHangulFonts } from './hangul-fonts.js';
@@ -19,19 +19,13 @@ import { DEFAULT_READING_LAYOUT, ReadingPager, normalizeReadingLayout, pageNumbe
 import { normalizeSettings, presetFit, SETTING_LABELS } from './viewer-presets.js';
 import { closeReadingLayoutPanel, closeEbookNote, openEbookNote, ebookNoteTarget, syncAutoScrollBar, toggleReadingLayoutPanel } from './reading-layout-panel.js';
 import { zoomableFigureAt, openImageLightbox, closeImageLightbox } from './image-lightbox.js';
-import { LAYER_ID, LOCAL_CSP, BOOK_FORMATS, formatBookVolumeSummary, normalizeBookSearchEmptyMessage, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, serializeCleanHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
+import { LAYER_ID, BOX_LAYER, READER_STYLES, READER_PARTS, LOCAL_CSP, BOOK_FORMATS, formatBookVolumeSummary, normalizeBookSearchEmptyMessage, parseHTML, savedMainFrame, prepareLoadedHTML, cleanAnnotations, textIndex, selectionAnchor, resolveTextAnchor, wrapOffsets, rangeFromOffsets, sentenceOffsets, serializeHTML, serializeCleanHTML, inspectBookDocument, drawingTargetQuote, describeDrawingTarget, currentSection, bookmarkAnchorTarget, orderSourceFontButtons } from './document.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+// The main drawing layer, and those of the boxes that scroll by themselves.
+const LAYERS = `#${LAYER_ID},[${BOX_LAYER}]`, LAYER_STYLE = 'position:absolute;top:0;left:0;z-index:2147483000;pointer-events:none;overflow:visible;';
 const TOC_WIDTH_KEY = 'librememo-doc-toc-width-v1', TOC_EXPANDED_WIDTH_KEY = 'librememo-doc-toc-expanded-width-v1', TOC_MIN = 8, TOC_STRIP_SNAP = 48, TOC_MAX = 640, TOC_DEFAULT = 260;
 const svg = (doc, tag, attrs = {}) => { const node = doc.createElementNS(NS, tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value)); return node; };
-// A picture can have areas with links, and an older drawing keeps the address in xlink:href. A click on
-// one that is not caught takes the reader's own frame elsewhere, and the open document disappears.
-const linkHref = link => (link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '').trim();
-function linkAt(target) {
-  let link = target?.closest?.('a,area');
-  while (link && !link.hasAttribute('href') && !link.hasAttribute('xlink:href')) link = link.parentElement?.closest('a,area');
-  return link || null;
-}
 function penPath(points) {
   const coords = point => point.x.toFixed(2)+','+point.y.toFixed(2);
   const first = coords(points[0]);
@@ -102,11 +96,7 @@ export class Reader {
             const blockNavigation = event => {
               if (event.type !== 'click' && event.key !== 'Enter') return;
               const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
-              const link = linkAt(target);
-              if (link) {
-                const href = linkHref(link);
-                if (!href.startsWith('#') && !/^javascript:/i.test(href)) event.preventDefault();
-              } else if (target?.closest?.('form')) event.preventDefault();
+              if (this.linkAt(event) || target?.closest?.('form')) event.preventDefault();
             };
             this.doc.addEventListener('click',blockNavigation,true);this.doc.addEventListener('keydown',blockNavigation,true);
             const prepared = await prepareLoadedHTML(this.doc, this.metadata, () => this.disposed, {serialize:false,freshAnnotations:!!parsed.freshAnnotations});
@@ -229,7 +219,7 @@ export class Reader {
     });
   }
   baseEditorStyle() {
-    return 'article[data-office-slides]>.office-slide>h2,article[data-office-pages]>.office-page>h2{display:none!important}html[data-librememo-drawing] #librememo-annotation-layer,html[data-librememo-drawing] #librememo-annotation-layer *{pointer-events:none!important}html[data-librememo-picking] [data-librememo-mark],html[data-librememo-picking] [data-librememo-mark] *{cursor:pointer!important}html[data-librememo-picking] [data-librememo-hit]{pointer-events:stroke!important;cursor:pointer!important}html[data-librememo-picking="select"] #librememo-annotation-layer,html[data-librememo-picking="select"] [data-librememo-id],html[data-librememo-picking="select"] [data-librememo-hit]{touch-action:none!important}html[data-librememo-picking="select"] :is(figure img,figure svg,article[data-librememo-image]>img,#reader-content img,#reader-content svg):not([data-pdf-raster]):not([data-librememo-ui]){cursor:zoom-in}html[data-librememo-picking="select"] :is(a[href],button,.katex,.MathJax,mjx-container,[data-librememo-ui],[data-pdf-page]) :is(img,svg){cursor:inherit}[data-librememo-preview],[data-librememo-preview] *{pointer-events:none!important}[data-librememo-drag-source]{opacity:.25!important;pointer-events:none!important}html[data-librememo-moving],html[data-librememo-moving][data-librememo-picking] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}' + this.layoutEditorStyle() + this.textMarkingStyle() + this.readerUIScaleStyle();
+    return 'article[data-office-slides]>.office-slide>h2,article[data-office-pages]>.office-page>h2{display:none!important}html[data-librememo-drawing] #librememo-annotation-layer,html[data-librememo-drawing] #librememo-annotation-layer *,html[data-librememo-drawing] [data-librememo-box-layer] *{pointer-events:none!important}html[data-librememo-picking] [data-librememo-mark],html[data-librememo-picking] [data-librememo-mark] *{cursor:pointer!important}html[data-librememo-picking] [data-librememo-hit]{pointer-events:stroke!important;cursor:pointer!important}html[data-librememo-picking="select"] #librememo-annotation-layer,html[data-librememo-picking="select"] [data-librememo-id],html[data-librememo-picking="select"] [data-librememo-hit]{touch-action:none!important}html[data-librememo-picking="select"] :is(figure img,figure svg,article[data-librememo-image]>img,#reader-content img,#reader-content svg):not([data-pdf-raster]):not([data-librememo-ui]){cursor:zoom-in}html[data-librememo-picking="select"] :is(a[href],button,.katex,.MathJax,mjx-container,[data-librememo-ui],[data-pdf-page]) :is(img,svg){cursor:inherit}[data-librememo-preview],[data-librememo-preview] *{pointer-events:none!important}[data-librememo-drag-source]{opacity:.25!important;pointer-events:none!important}html[data-librememo-moving],html[data-librememo-moving][data-librememo-picking] *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}' + this.layoutEditorStyle() + this.textMarkingStyle() + this.readerUIScaleStyle();
   }
   readerUIScaleStyle(){
     return `[data-librememo-doc-topbar]{zoom:var(--librememo-reader-ui-scale,1);width:var(--librememo-reader-ui-width,100%)!important;translate:var(--librememo-reader-ui-left,0px) 0px;overflow-x:auto!important;scrollbar-width:none;white-space:nowrap}
@@ -272,7 +262,9 @@ export class Reader {
   layoutEditorStyle() {
     // Keep the source book's responsive #reader-menu visibility; forcing flex
     // makes this drawer button reappear on desktop, where it has no effect.
-    return `${this.nativeScroll ? '' : 'html{overflow:hidden!important;height:auto!important;min-height:0!important;scroll-behavior:auto!important}body{touch-action:pan-x pan-y;height:auto!important;min-height:0!important}'}html[data-librememo-drawing] *{cursor:crosshair!important;user-select:none!important;touch-action:none!important}html[data-librememo-drawing] aside,html[data-librememo-drawing] aside *,html[data-librememo-drawing] nav,html[data-librememo-drawing] nav *,html[data-librememo-drawing] header,html[data-librememo-drawing] header *,html[data-librememo-drawing] .toc,html[data-librememo-drawing] .toc *,html[data-librememo-drawing] #toc,html[data-librememo-drawing] #toc *,html[data-librememo-drawing] [data-librememo-toc-sidebar],html[data-librememo-drawing] [data-librememo-toc-sidebar] *,html[data-librememo-drawing] [data-librememo-doc-topbar],html[data-librememo-drawing] [data-librememo-doc-topbar] *{cursor:auto!important;touch-action:auto!important}html[data-librememo-drawing] aside a,html[data-librememo-drawing] aside button,html[data-librememo-drawing] aside summary,html[data-librememo-drawing] nav a,html[data-librememo-drawing] nav button,html[data-librememo-drawing] nav summary,html[data-librememo-drawing] .toc a,html[data-librememo-drawing] .toc button,html[data-librememo-drawing] .toc summary,html[data-librememo-drawing] #toc a,html[data-librememo-drawing] #toc button,html[data-librememo-drawing] #toc summary,html[data-librememo-drawing] [data-librememo-toc-sidebar] a,html[data-librememo-drawing] [data-librememo-toc-sidebar] button,html[data-librememo-drawing] [data-librememo-toc-sidebar] summary,html[data-librememo-drawing] [data-librememo-doc-topbar] button,html[data-librememo-drawing] [data-librememo-doc-topbar] select{cursor:pointer!important}[data-librememo-scroll-host]{position:relative!important}html[data-librememo-toc-resizing],html[data-librememo-toc-resizing] body{cursor:col-resize!important;user-select:none!important;-webkit-user-select:none!important}[data-librememo-sidebar-grid]{grid-template-columns:var(--librememo-toc-grid-columns)!important;transition:none!important}[data-librememo-toc-sidebar],[data-librememo-toc-item],[data-librememo-sidebar-flex]{width:var(--librememo-toc-width)!important;min-width:var(--librememo-toc-width)!important;max-width:var(--librememo-toc-width)!important;box-sizing:border-box!important;transition:none!important}[data-librememo-sidebar-flex]{flex:0 0 var(--librememo-toc-width)!important}[data-librememo-toc-sidebar]{overflow-x:hidden!important}[data-librememo-toc-item-strip]{width:8px!important;min-width:8px!important;max-width:8px!important;flex:0 0 8px!important;padding-left:0!important;padding-right:0!important;overflow:hidden!important;box-sizing:border-box!important}[data-librememo-toc-strip]{width:8px!important;min-width:8px!important;max-width:8px!important;flex:0 0 8px!important;padding-left:0!important;padding-right:0!important;overflow:hidden!important;box-sizing:border-box!important;cursor:col-resize!important;user-select:none!important;pointer-events:auto!important}[data-librememo-toc-strip]>:not([data-librememo-toc-resizer]):not([data-librememo-toc-resizer-bound]){opacity:0!important;visibility:hidden!important;pointer-events:none!important}[data-librememo-toc-strip] [data-librememo-toc-resizer],[data-librememo-toc-strip] [data-librememo-toc-resizer-bound]{left:0!important;width:8px!important;min-width:8px!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important}[data-librememo-toc-resizer],[data-librememo-toc-resizer-bound]{cursor:col-resize!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;transition:none!important}[data-librememo-topbar-grid]{grid-template-rows:var(--librememo-topbar-grid-rows)!important}[data-librememo-topbar-pad]{padding-top:var(--lm-reader-row,24px)!important}[data-librememo-topbar-offset]{top:var(--lm-reader-row,24px)!important}[data-librememo-doc-topbar],[data-librememo-doc-topbar-item]{height:var(--lm-reader-row,24px)!important;min-height:var(--lm-reader-row,24px)!important;max-height:var(--lm-reader-row,24px)!important;padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;box-sizing:border-box!important;align-items:center!important}[data-librememo-doc-topbar] *{padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;min-height:0!important;box-sizing:border-box!important}[data-librememo-doc-topbar]>div,[data-librememo-doc-topbar]>nav{height:100%!important;max-height:var(--lm-reader-row,24px)!important;align-items:center!important}[data-librememo-doc-topbar] h1,[data-librememo-doc-topbar] h2,[data-librememo-doc-topbar] h3,[data-librememo-doc-topbar] strong,[data-librememo-doc-topbar] [class*="title"]{font-size:calc(13 * var(--lm-font-reader,1px))!important;line-height:calc(22 * var(--lm-font-reader,1px))!important;white-space:nowrap!important}[data-librememo-doc-topbar] button,[data-librememo-doc-topbar] [role="button"],[data-librememo-doc-topbar] input{height:var(--lm-reader-control,20px)!important;min-height:var(--lm-reader-control,20px)!important;max-height:var(--lm-reader-control,20px)!important;padding-top:0!important;padding-bottom:0!important;font-size:calc(12 * var(--lm-font-reader,1px))!important;line-height:calc(18 * var(--lm-font-reader,1px))!important;border-radius:4px!important;align-items:center!important;justify-content:center!important}[data-librememo-doc-topbar] select{height:var(--lm-reader-control,20px)!important;min-height:var(--lm-reader-control,20px)!important;max-height:var(--lm-reader-control,20px)!important;padding-top:0!important;padding-bottom:0!important;font-size:calc(12 * var(--lm-font-reader,1px))!important;line-height:calc(18 * var(--lm-font-reader,1px))!important;border-radius:4px!important}[data-librememo-doc-topbar] button:not(#reader-menu),[data-librememo-doc-topbar] [role="button"]:not(#reader-menu),[data-librememo-doc-topbar] input:not(#reader-menu){display:inline-flex!important}[data-librememo-doc-topbar] svg{width:14px!important;height:14px!important}`;
+    // Where a document asks for smooth scrolling, a second step of the reader would stop the first one at its beginning: the reading
+    // place was not found again, and the way back led nowhere.
+    return `${this.nativeScroll ? '*{scroll-behavior:auto!important}' : 'html{overflow:hidden!important;height:auto!important;min-height:0!important;scroll-behavior:auto!important}body{touch-action:pan-x pan-y;height:auto!important;min-height:0!important}'}html[data-librememo-drawing] *{cursor:crosshair!important;user-select:none!important;touch-action:none!important}html[data-librememo-drawing] aside,html[data-librememo-drawing] aside *,html[data-librememo-drawing] nav,html[data-librememo-drawing] nav *,html[data-librememo-drawing] header,html[data-librememo-drawing] header *,html[data-librememo-drawing] .toc,html[data-librememo-drawing] .toc *,html[data-librememo-drawing] #toc,html[data-librememo-drawing] #toc *,html[data-librememo-drawing] [data-librememo-toc-sidebar],html[data-librememo-drawing] [data-librememo-toc-sidebar] *,html[data-librememo-drawing] [data-librememo-doc-topbar],html[data-librememo-drawing] [data-librememo-doc-topbar] *{cursor:auto!important;touch-action:auto!important}html[data-librememo-drawing] aside a,html[data-librememo-drawing] aside button,html[data-librememo-drawing] aside summary,html[data-librememo-drawing] nav a,html[data-librememo-drawing] nav button,html[data-librememo-drawing] nav summary,html[data-librememo-drawing] .toc a,html[data-librememo-drawing] .toc button,html[data-librememo-drawing] .toc summary,html[data-librememo-drawing] #toc a,html[data-librememo-drawing] #toc button,html[data-librememo-drawing] #toc summary,html[data-librememo-drawing] [data-librememo-toc-sidebar] a,html[data-librememo-drawing] [data-librememo-toc-sidebar] button,html[data-librememo-drawing] [data-librememo-toc-sidebar] summary,html[data-librememo-drawing] [data-librememo-doc-topbar] button,html[data-librememo-drawing] [data-librememo-doc-topbar] select{cursor:pointer!important}[data-librememo-scroll-host]{position:relative!important}html[data-librememo-toc-resizing],html[data-librememo-toc-resizing] body{cursor:col-resize!important;user-select:none!important;-webkit-user-select:none!important}[data-librememo-sidebar-grid]{grid-template-columns:var(--librememo-toc-grid-columns)!important;transition:none!important}[data-librememo-toc-sidebar],[data-librememo-toc-item],[data-librememo-sidebar-flex]{width:var(--librememo-toc-width)!important;min-width:var(--librememo-toc-width)!important;max-width:var(--librememo-toc-width)!important;box-sizing:border-box!important;transition:none!important}[data-librememo-sidebar-flex]{flex:0 0 var(--librememo-toc-width)!important}[data-librememo-toc-sidebar]{overflow-x:hidden!important}[data-librememo-toc-item-strip]{width:8px!important;min-width:8px!important;max-width:8px!important;flex:0 0 8px!important;padding-left:0!important;padding-right:0!important;overflow:hidden!important;box-sizing:border-box!important}[data-librememo-toc-strip]{width:8px!important;min-width:8px!important;max-width:8px!important;flex:0 0 8px!important;padding-left:0!important;padding-right:0!important;overflow:hidden!important;box-sizing:border-box!important;cursor:col-resize!important;user-select:none!important;pointer-events:auto!important}[data-librememo-toc-strip]>:not([data-librememo-toc-resizer]):not([data-librememo-toc-resizer-bound]){opacity:0!important;visibility:hidden!important;pointer-events:none!important}[data-librememo-toc-strip] [data-librememo-toc-resizer],[data-librememo-toc-strip] [data-librememo-toc-resizer-bound]{left:0!important;width:8px!important;min-width:8px!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important}[data-librememo-toc-resizer],[data-librememo-toc-resizer-bound]{cursor:col-resize!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important;transition:none!important}[data-librememo-topbar-grid]{grid-template-rows:var(--librememo-topbar-grid-rows)!important}[data-librememo-topbar-pad]{padding-top:var(--lm-reader-row,24px)!important}[data-librememo-topbar-offset]{top:var(--lm-reader-row,24px)!important}[data-librememo-doc-topbar],[data-librememo-doc-topbar-item]{height:var(--lm-reader-row,24px)!important;min-height:var(--lm-reader-row,24px)!important;max-height:var(--lm-reader-row,24px)!important;padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;box-sizing:border-box!important;align-items:center!important}[data-librememo-doc-topbar] *{padding-top:0!important;padding-bottom:0!important;margin-top:0!important;margin-bottom:0!important;min-height:0!important;box-sizing:border-box!important}[data-librememo-doc-topbar]>div,[data-librememo-doc-topbar]>nav{height:100%!important;max-height:var(--lm-reader-row,24px)!important;align-items:center!important}[data-librememo-doc-topbar] h1,[data-librememo-doc-topbar] h2,[data-librememo-doc-topbar] h3,[data-librememo-doc-topbar] strong,[data-librememo-doc-topbar] [class*="title"]{font-size:calc(13 * var(--lm-font-reader,1px))!important;line-height:calc(22 * var(--lm-font-reader,1px))!important;white-space:nowrap!important}[data-librememo-doc-topbar] button,[data-librememo-doc-topbar] [role="button"],[data-librememo-doc-topbar] input{height:var(--lm-reader-control,20px)!important;min-height:var(--lm-reader-control,20px)!important;max-height:var(--lm-reader-control,20px)!important;padding-top:0!important;padding-bottom:0!important;font-size:calc(12 * var(--lm-font-reader,1px))!important;line-height:calc(18 * var(--lm-font-reader,1px))!important;border-radius:4px!important;align-items:center!important;justify-content:center!important}[data-librememo-doc-topbar] select{height:var(--lm-reader-control,20px)!important;min-height:var(--lm-reader-control,20px)!important;max-height:var(--lm-reader-control,20px)!important;padding-top:0!important;padding-bottom:0!important;font-size:calc(12 * var(--lm-font-reader,1px))!important;line-height:calc(18 * var(--lm-font-reader,1px))!important;border-radius:4px!important}[data-librememo-doc-topbar] button:not(#reader-menu),[data-librememo-doc-topbar] [role="button"]:not(#reader-menu),[data-librememo-doc-topbar] input:not(#reader-menu){display:inline-flex!important}[data-librememo-doc-topbar] svg{width:14px!important;height:14px!important}`;
   }
   setupEditorTocVars(customVars = this.tocCustomVars, defaultWidth = this.tocDefaultWidth || TOC_DEFAULT) {
     const editorStyle = this.doc?.getElementById('librememo-editor-style');
@@ -552,6 +544,11 @@ export class Reader {
       root.addEventListener('touchcancel', () => {this.focusTap = null; this.lastFocusTap = null;}, {capture:true,passive:true});
     }
     this.viewport.addEventListener('scroll',()=>this.updateReadingControls(),{passive:true});
+    // Whatever a press sets off, the frame of the document stays where it is. The listeners below take care of every link that
+    // they can see, but a closed shadow tree and the copies that <use> makes hide theirs.
+    const navigation = this.doc.defaultView?.navigation;
+    navigation?.addEventListener('navigate', event => { if (!event.destination.sameDocument) event.preventDefault(); });
+    this.doc.addEventListener('pointerdown', event => { this.pressStart = event.pointerType === 'touch' ? null : {x: event.screenX, y: event.screenY}; }, true);
     this.doc.addEventListener('click', event => {
       if(this.showEbookNote(event))return;
       if(this.suppressAnnotationClick&&event.detail!==0&&performance.now()<this.suppressAnnotationClick){this.suppressAnnotationClick=0;event.preventDefault();event.stopImmediatePropagation();return;}
@@ -561,7 +558,11 @@ export class Reader {
       if (this.tocResizeJustEnded || this.isTocResizerNode(target)) { this.tocResizeJustEnded = false; event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation?.(); return; }
       const annotationId = this.annotationIdAt(target);
       if (annotationId && this.tool === 'select') { event.preventDefault(); event.stopPropagation(); this.selectedId = annotationId; this.callbacks.onSelect?.(this.selectedId); return; }
-      if (this.tool === 'select' && !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !String(this.doc.getSelection?.() || '').trim()) {
+      const link = this.linkAt(event);this.pressedAt = target;
+      // Dragging over the words of a link marks them, and at the end of it the browser reports a click. Nobody pressed the link.
+      if (link && event.detail !== 0 && this.pressStart && Math.hypot(event.screenX - this.pressStart.x, event.screenY - this.pressStart.y) >= 4 && (this.tool !== 'select' || String(this.doc.getSelection?.() || '').trim())) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+      // A picture in a link is part of the link.
+      if (!link && this.tool === 'select' && !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !String(this.doc.getSelection?.() || '').trim()) {
         const figure = zoomableFigureAt(target);
         if (figure) {
           event.preventDefault();
@@ -581,12 +582,11 @@ export class Reader {
           }
         }
       }
-      const link = linkAt(target);
       if (!link) return;
-      const href = linkHref(link);
+      const href = linkAddress(link);
       if (!href || href.startsWith('#') || (this.metadata.execution?.allowScripts && /^javascript:/i.test(href))) return;
       event.preventDefault();
-      if (this.tool !== 'select' && !this.isInsideTocOrTopbar(link)) return;
+      if (this.tool !== 'select' && !this.isInsideTocOrTopbar(target)) return;
       let hash = '';
       if (this.metadata.source) { try { const current = new URL(this.metadata.source); const dest = new URL(href); if (current.origin === dest.origin && current.pathname === dest.pathname && current.search === dest.search) hash = dest.hash; } catch { /* non-web links aren't opened by the app */ } }
       if (hash && hash.length > 1) this.jumpToHash(hash);
@@ -600,25 +600,17 @@ export class Reader {
       if (!target) return;
       const summary = target.closest?.('summary');
       const details = summary ? (summary.parentElement?.localName === 'details' ? summary.parentElement : summary.closest?.('details')) : null;
-      const link = target.closest?.('a[href]');
-      const href = link ? (link.getAttribute('href') || '').trim() : '';
-      // An empty address means the page itself. Following it would put an empty page in the place of the open document.
-      const pressed = linkAt(target);
-      if (pressed && !linkHref(pressed)) event.preventDefault();
+      const link = this.linkAt(event);
+      const href = link ? linkAddress(link) : '';
+      // No address may be followed by the browser. An empty one means the page itself, and in a web archive or in pasted text
+      // even "#part" means the page of the app. A copy made by <use> hides its link, and Safari does not ask before it follows
+      // an empty address in one (an older Safari never asks), so such a press sets off nothing there.
+      if (link || target.localName === 'use' && (!navigation || needsListeningFrame()) && !target.closest('label,button,summary')) event.preventDefault();
       const container = details ? null : ((stateBefore?.container?.isConnected ? stateBefore.container : null) || this.findTocSubContainer(target));
-      if (link && !link.closest('[data-librememo-ui]') && href.startsWith('#') && !pagePrevented) {
-        if (href === '#') {
-          if (!summary && !pagePrevented) event.preventDefault();
-        } else {
-          let id; try { id = decodeURIComponent(href.slice(1)); } catch { id = href.slice(1); }
-          const hashTarget = id ? (this.doc.getElementById(id) || [...this.doc.querySelectorAll('a[name]')].find(a => a.name === id)) : null;
-          if (hashTarget && hashTarget !== container) {
-            event.preventDefault();
-            if (this.tool === 'select' || this.isInsideTocOrTopbar(link)) this.jumpToHash(href);
-          } else if (hashTarget === container && !pagePrevented) {
-            event.preventDefault();
-          }
-        }
+      if (link && !target.closest?.('[data-librememo-ui]') && href.startsWith('#') && !pagePrevented) {
+        // A link in a shadow tree lies where the element with that tree lies, which is the target here.
+        const inBar = this.isInsideTocOrTopbar(target);
+        if (href === '#' ? this.leadsUp(target) : container == null || this.hashTarget(href) !== container) { if (this.tool === 'select' || inBar) this.jumpToHash(href); }
       }
       if (details && summary && !target.closest?.('input,select,textarea')) {
         const isOpenNow = Boolean(details.open || details.hasAttribute?.('open'));
@@ -652,8 +644,15 @@ export class Reader {
     }, false);
     (this.nativeScroll ? this.doc : this.viewport).addEventListener('scroll', event => {
       const target = event?.target;
-      if (this.nativeScroll && target?.nodeType === 1 && target !== this.doc.documentElement && !this.isInsideTocOrTopbar(target) && !/^(?:pre|code|table|ul|ol|nav|aside)$/i.test(target.localName || '') && target.scrollTop > 0 && (!this.scrollHostEl || target === this.doc.body || target.contains?.(this.scrollHostEl)) && (target === this.doc.body || (target.clientWidth >= 160 && target.clientHeight >= 100))) {
-        if (this.scrollHostEl !== target) { this.scrollHostEl = target; this.scrollHostChecked = true; this.renderDrawingLayer(); }
+      if (this.nativeScroll && target?.nodeType === 1 && target !== this.scrollHostEl && target !== this.doc.documentElement && !this.isInsideTocOrTopbar(target) && !/^(?:pre|code|table|ul|ol|nav|aside)$/i.test(target.localName || '') && target.scrollTop > 0 && (!this.scrollHostEl || target === this.doc.body || target.contains?.(this.scrollHostEl)) && (target === this.doc.body || target.clientWidth >= 160 && target.clientHeight >= 100 && this.leadsPage(target))) {
+        this.scrollHostEl = target; this.renderDrawingLayer();
+      }
+      // A table that moves sideways has no layer of its own, which would cut off a circle around its last row. The strokes on it
+      // are laid on their cells again instead.
+      const inside = target?.nodeType === 1 && !this.layingAgain && target !== this.layer?.parentNode && !this.boxLayers?.has(target) ? this.metadata.annotations.filter(a => target.contains(this.laidDrawings?.get(a)?.element || null)) : [];
+      if (inside.length) {
+        this.layingAgain = true;
+        this.doc.defaultView.requestAnimationFrame(() => {this.layingAgain = false; if (!this.gesture && !this.annotationDrag) this.renderDrawingLayer(new Set(inside));});
       }
       this.pager?.scrolled();this.scheduleReadingProgress();
       clearTimeout(this.positionTimer);
@@ -740,7 +739,7 @@ export class Reader {
     return -1;
   }
   gridItem(parent, node) {
-    for (let item = node; item && item !== parent; item = item.parentElement) if (item.parentElement === parent) return item;
+    for (let item = node; item && item !== parent; item = parentOf(item)) if (parentOf(item) === parent) return item;
     return null;
   }
   documentMainTrack(parent, sidebarItem, tracks, layout, resizerItem = null) {
@@ -871,7 +870,7 @@ export class Reader {
       }
     }
     const chain = [];
-    for (let node = sidebar; node && node !== layoutParent && node !== this.doc.body; node = node.parentElement) {
+    for (let node = sidebar; node && node !== layoutParent && node !== this.doc.body; node = parentOf(node)) {
       chain.push(node);
       if (node === sidebarItem) break;
     }
@@ -1156,7 +1155,7 @@ export class Reader {
   goToReadingPercent(percent) {
     if(!this.supportsReadingLayout())return false;
     const win=this.doc.defaultView,height=Math.max(0,(this.pager?.contentBottom()??0)+win.scrollY-win.innerHeight);
-    this.linkHistory||=[];this.linkHistory.push({top:this.scrollTop,left:this.scrollLeft});if(this.linkHistory.length>128)this.linkHistory.shift();
+    this.keepPlace();
     if(this.pager)this.pager.history=[];win.scrollTo(win.scrollX,height*Math.min(100,Math.max(0,percent))/100);this.updateReadingControls();return true;
   }
   readingPercent() {
@@ -1270,12 +1269,12 @@ export class Reader {
     const {nodes,current}=this.readingHeadingState(),index=current+direction,target=nodes[index];
     if(!target||index<0)return false;
     this.cancelAnnotationJump?.();this.annotationJumpGeneration=(this.annotationJumpGeneration||0)+1;
-    this.linkHistory ||= [];this.linkHistory.push({top:this.scrollTop,left:this.scrollLeft,heading:this.readingHeadingCursor?.node});if(this.linkHistory.length>128)this.linkHistory.shift();
+    this.keepPlace({heading:this.readingHeadingCursor?.node});
     this.jump(target,{align:'start'});
     this.readingHeadingCursor={node:target,top:this.scrollTop};
     this.rememberPosition();this.updateReadingControls();this.callbacks.onView?.();return true;
   }
-  readingFontScale() { return Number.isFinite(this.metadata.view?.fontScale)?clamp(this.metadata.view.fontScale,.6,3.2):1; }
+  readingFontScale() { return !this.layingCopy&&Number.isFinite(this.metadata.view?.fontScale)?clamp(this.metadata.view.fontScale,.6,3.2):1; }
   supportsReadingFontFamily() {
     if(this.pdf||!this.doc?.body)return false;
     if(this.doc.querySelector('article[data-librememo-image]'))return false;
@@ -2137,7 +2136,7 @@ export class Reader {
     const input=[...sidebar.querySelectorAll('input')].find(node=>!node.closest('[data-librememo-ui]')&&/책\s*전체\s*검색/.test((node.getAttribute('placeholder')||'')+' '+(node.getAttribute('aria-label')||'')));
     if(!input)return;
     let unit=input;
-    for(let parent=input.parentElement;parent&&parent!==sidebar;parent=parent.parentElement){
+    for(let parent=input.parentElement;parent&&parent!==sidebar;parent=parentOf(parent)){
       const search=parent.matches('form,label,[role="search"]')||/search|find/i.test((parent.id||'')+' '+(parent.className||''));
       if(parent.querySelector('#reader-tree,[data-librememo-doc-sidebar-ui]')||(!search&&parent.querySelector('details,summary,h1,h2,h3,.nav-head')))break;
       if(search)unit=parent;
@@ -2317,7 +2316,7 @@ export class Reader {
     const win=this.doc.defaultView;
     if(win.CSS?.highlights&&win.Highlight)win.CSS.highlights.set('librememo-book-search',new win.Highlight(range));
     else this.bookSearchMarks=this.searchCache().mutate(index,()=>wrapOffsets(this.doc,match.start,match.end,{'data-librememo-search':'','data-librememo-book-search-hit':''},'background:#f0a85b80;outline:2px solid #df9057;border-radius:2px;color:inherit',index));
-    if(move){this.revealNestedScroll(range);const rect=range.getBoundingClientRect(),origin=this.layerOrigin();this.scrollTop=Math.max(0,(rect.top-origin.top+rect.height/2)*this.zoom-this.viewport.clientHeight/2);this.scrollLeft=Math.max(0,(rect.left-origin.left+rect.width/2)*this.zoom-this.viewport.clientWidth/2);}
+    if(move)this.showTarget(range);
     this.documentBookSearchStatus.textContent=t('이 장에서 {position} / {total}',{position:hit.position+1,total:matches.length+(matches.length===3000?'+':'')});
     for(const button of this.documentBookSearchResults.querySelectorAll('[data-book-search-step]'))button.disabled=matches.length<2;
     return true;
@@ -2783,12 +2782,16 @@ export class Reader {
     // own wheel event or uses a custom root scroller.
     if (event.ctrlKey) return;
     const scale=event.deltaMode===1?16:event.deltaMode===2?this.viewport.clientHeight:1;
-    const left=event.deltaX*scale,top=event.deltaY*scale;
-    this.scrollDocumentBy(event.target,left,top);
+    const left=event.deltaX*scale,top=event.deltaY*scale,{timeStamp:at,clientX:x,clientY:y}=event,last=this.wheelFrom;
+    // One movement stays with what it began on, as in a browser. Otherwise every box that comes under the pointer while the page
+    // moves would catch it.
+    const target=last?.target.isConnected&&at-last.at<300&&Math.hypot(x-last.x,y-last.y)<8?last.target:event.target;
+    this.wheelFrom={target,at,x,y};
+    this.scrollDocumentBy(target,left,top);
     event.preventDefault();
   }
   scrollDocumentBy(target,left,top,{touch=false}={}) {
-    for(let node=target;node?.nodeType===1;node=node.parentElement){
+    for(let node=target;node?.nodeType===1;node=parentOf(node)){
       if (node===this.doc.documentElement) break;
       if (node===this.doc.body && this.doc.scrollingElement===this.doc.documentElement) {
         const htmlStyle=this.doc.defaultView.getComputedStyle(this.doc.documentElement);
@@ -2804,11 +2807,15 @@ export class Reader {
       if (canVertical || canHorizontal) {
         node.scrollBy?.({left,top,behavior:'instant'});
         if (!node.scrollBy) { node.scrollLeft+=left;node.scrollTop+=top; }
-        return;
+        // A finger hardly ever moves straight down. What a wide table takes of that sideways does not hold back the page.
+        if (canVertical || Math.abs(left) >= Math.abs(top)) return;
+        left=0;
       }
     }
     if(this.nativeScroll) {
-      const root=this.findAnnotationScrollHost()||this.doc.scrollingElement||this.doc.documentElement||this.doc.body;
+      // Beside the main box the page goes first, as in a browser. Where it stands still, the main box moves.
+      const host=this.findAnnotationScrollHost(),page=host&&this.pageScroller(),at=page?.element.scrollTop;
+      const root=host&&!(page.range>1&&(top<0&&at>0||top>0&&at<page.range-1))?host:this.doc.scrollingElement||this.doc.documentElement||this.doc.body;
       root.scrollBy?.({left,top,behavior:'instant'});
       if (!root.scrollBy) { root.scrollLeft+=left;root.scrollTop+=top; }
     } else this.viewport.scrollBy({left:left*(touch?this.zoom:1),top:top*(touch?this.zoom:1),behavior:'instant'});
@@ -2844,7 +2851,7 @@ export class Reader {
       // touch-action is fixed when a gesture begins. Cancelling a pen stroke
       // cannot restore native panning halfway through that gesture.
       const target=event.touches[0]?.target||event.target;
-      const manual=!this.nativeScroll||TEXT_TOOLS.includes(this.tool)||DRAW_TOOLS.includes(this.tool)||['note','text'].includes(this.tool)||!!this.annotationDrag||[event.target,...event.touches].some(t=>(t.target||t).closest?.('#'+LAYER_ID+',[data-librememo-id],[data-librememo-hit]'));
+      const manual=!this.nativeScroll||TEXT_TOOLS.includes(this.tool)||DRAW_TOOLS.includes(this.tool)||['note','text'].includes(this.tool)||!!this.annotationDrag||[event.target,...event.touches].some(t=>(t.target||t).closest?.(LAYERS+',[data-librememo-id],[data-librememo-hit]'));
       this.touchScroll={target,manual};
       this.cancelTextMarkGesture();this.cancelAnnotationDrag();this.cancelDrawingGesture();this.stopMiddleScroll();
       this.callbacks.onSelectionDismiss?.();
@@ -2953,7 +2960,7 @@ export class Reader {
       this.dynamicRoots?.clear();
       // A clock or a small generated paragraph must not rescan a 50,000-page book.
       const rootSet=new Set(roots);
-      const unique=roots.filter(root=>{for(let parent=root.parentElement;parent;parent=parent.parentElement)if(rootSet.has(parent))return false;return true;});
+      const unique=roots.filter(root=>{for(let parent=parentOf(root);parent;parent=parentOf(parent))if(rootSet.has(parent))return false;return true;});
       // Reserve IDs supplied by scripts before assigning any new IDs, including
       // when an already anchored paragraph arrives after the initial load.
       for (const root of unique) {
@@ -3018,8 +3025,8 @@ export class Reader {
   }
   sentenceIndex(point) {
     const doc=this.doc,block=element=>!!element&&(element.matches('p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,figcaption,td,th,caption,pre')||/^(block|flow-root|list-item|table-cell|flex|grid)$/.test(doc.defaultView?.getComputedStyle?.(element)?.display||''));
-    let root=point.node.parentElement;while(root!==doc.body&&root.parentElement&&!block(root))root=root.parentElement;
-    let first=point.node;while(first.parentNode!==root)first=first.parentNode;
+    let root=point.node.parentElement;while(root!==doc.body&&parentOf(root)&&!block(root))root=parentOf(root);
+    let first=point.node;while(parentOf(first)!==root)first=parentOf(first);
     let last=first;while(first.previousSibling&&!(first.previousSibling.nodeType===1&&block(first.previousSibling)))first=first.previousSibling;
     while(last.nextSibling&&!(last.nextSibling.nodeType===1&&block(last.nextSibling)))last=last.nextSibling;
     const index={text:'',nodes:[]};
@@ -3157,44 +3164,100 @@ export class Reader {
   }
   rootScrollTop() { return this.doc?.defaultView?.scrollY || this.doc?.scrollingElement?.scrollTop || this.doc?.documentElement?.scrollTop || 0; }
   rootScrollLeft() { return this.doc?.defaultView?.scrollX || this.doc?.scrollingElement?.scrollLeft || this.doc?.documentElement?.scrollLeft || 0; }
+  overflowOf(el, axis = 'Y') {
+    const style = el && (this.doc.defaultView?.getComputedStyle?.(el) || el.style);
+    return style?.['overflow' + axis] || style?.getPropertyValue?.('overflow-' + axis.toLowerCase()) || style?.overflow || style?.getPropertyValue?.('overflow') || '';
+  }
+  // What moves the whole page and how far: the window, or a body that scrolls in its place. Without a doctype the body stands for
+  // the window. A page that is not allowed to scroll at all is `locked`, unless the reader itself turns it page by page.
+  pageScroller() {
+    const {documentElement:html, body} = this.doc, win = this.doc.defaultView, root = this.doc.scrollingElement || html;
+    const outer = html.hasAttribute?.('data-librememo-paged') ? '' : this.overflowOf(html), inner = this.overflowOf(body), still = value => /hidden|clip/i.test(value), moves = value => /auto|scroll|overlay/i.test(value);
+    const filled = el => el.scrollHeight > el.clientHeight + 1, moved = (win?.scrollY || 0) > 0;
+    const bodyMoves = root !== body && (still(outer) || !filled(root) && !moved) && (moves(inner) && (filled(body) || body.scrollTop > 0) || body.scrollTop > 0 && !moved);
+    const element = bodyMoves ? body : root, held = still(outer) || still(inner) && !moves(outer);
+    return {element, bodyMoves, locked:still(outer) || still(inner), range:held && !bodyMoves ? 0 : Math.max(0, element.scrollHeight - element.clientHeight) || 0, width:element.clientWidth || win?.innerWidth || 0, height:element.clientHeight || win?.innerHeight || 0};
+  }
+  isMostOfPage(pane, page = this.pageScroller()) {
+    const r = pane.getBoundingClientRect?.();
+    return !(r?.width > 0 && r.height > 0 && page.height > 0) || r.height >= (page.height + page.range) * .4 && r.width >= page.width * .3;
+  }
+  // A box is the main one where the page stands still. Where the page scrolls too, the box has to be most of it and hold more to
+  // read: a log, a table or a list in the middle of a text is not where the text is read.
+  leadsPage(pane, page = this.pageScroller()) {
+    return page.range <= 1 || pane.scrollHeight - pane.clientHeight >= page.range && this.isMostOfPage(pane, page);
+  }
+  isScrollPane(node, unfilled = false) {
+    if (!node || node.nodeType !== 1 || node === this.doc.body || node === this.doc.documentElement) return false;
+    if (node.id === LAYER_ID || node.hasAttribute?.('data-librememo-ui') || /^(?:aside|nav|header|footer|pre|code|table|ul|ol|dl|details|figure|blockquote)$/i.test(node.localName || '')) return false;
+    const st = this.doc.defaultView?.getComputedStyle?.(node) || node.style, prop = name => st?.[name] || st?.getPropertyValue?.(name) || '';
+    if (!st || !/auto|scroll|overlay/i.test(st.overflowY || prop('overflow-y') || prop('overflow'))) return false;
+    if (prop('display') === 'none' || prop('visibility') === 'hidden') return false;
+    if (this.isInsideTocOrTopbar(node)) return false;
+    if (this.tocResize?.sidebar && (node.contains?.(this.tocResize.sidebar) || (this.tocResize.sidebarItem && node.contains?.(this.tocResize.sidebarItem)))) return false;
+    if (this.topbarNode && node.contains?.(this.topbarNode)) return false;
+    if (!(node.scrollHeight > node.clientHeight + 1 || node.scrollTop > 0 || unfilled)) return false;
+    const r = node.getBoundingClientRect?.();
+    return !(r && (r.width > 0 || r.height > 0) && (r.width < 160 || r.height < 80));
+  }
+  // The box that the document is read in, or null when that is the page itself.
   findAnnotationScrollHost() {
     if (!this.doc?.body || typeof this.doc.querySelectorAll !== 'function') return null;
-    const win = this.doc.defaultView;
-    const getStyle = el => win?.getComputedStyle?.(el) || el?.style || null;
-    const prop = (st, camel, kebab) => st?.[camel] || st?.getPropertyValue?.(kebab) || '';
-    const overflowY = (el, st = getStyle(el)) => prop(st, 'overflowY', 'overflow-y') || prop(st, 'overflow', 'overflow');
-    const htmlStyle = getStyle(this.doc.documentElement);
-    const bodyStyle = getStyle(this.doc.body);
-    const rootLocked = /hidden|clip/i.test(overflowY(this.doc.documentElement, htmlStyle)) || /hidden|clip/i.test(overflowY(this.doc.body, bodyStyle)) || !!this.tocResize;
-    const isScrollablePane = (node, allowUnfilled = false) => {
-      if (!node || node.nodeType !== 1 || node === this.doc.body || node === this.doc.documentElement) return false;
-      if (node.id === LAYER_ID || node.hasAttribute?.('data-librememo-ui') || /^(?:aside|nav|header|footer|pre|code|table|ul|ol|dl|details|figure|blockquote)$/i.test(node.localName || '')) return false;
-      const st = getStyle(node);
-      if (!st || !/auto|scroll|overlay/i.test(overflowY(node, st))) return false;
-      if (prop(st, 'display', 'display') === 'none' || prop(st, 'visibility', 'visibility') === 'hidden') return false;
-      if (this.isInsideTocOrTopbar(node)) return false;
-      if (this.tocResize?.sidebar && (node.contains?.(this.tocResize.sidebar) || (this.tocResize.sidebarItem && node.contains?.(this.tocResize.sidebarItem)))) return false;
-      if (this.topbarNode && node.contains?.(this.topbarNode)) return false;
-      if (!(node.scrollHeight > node.clientHeight + 1 || node.scrollTop > 0 || (allowUnfilled && rootLocked))) return false;
-      const r = node.getBoundingClientRect?.();
-      if (r && (r.width > 0 || r.height > 0) && (r.width < 160 || r.height < 80)) return false;
-      return true;
-    };
-    if (this.scrollHostEl?.isConnected && this.scrollHostEl !== this.doc.body && this.scrollHostEl !== this.doc.documentElement) {
-      if (isScrollablePane(this.scrollHostEl, true)) return this.scrollHostEl;
+    const page = this.pageScroller(), unfilled = page.locked || !!this.tocResize, kept = this.scrollHostEl;
+    const leads = node => this.isScrollPane(node, unfilled) && this.leadsPage(node, page);
+    if (kept?.isConnected && kept !== this.doc.body && kept !== this.doc.documentElement && leads(kept)) return kept;
+    if (!this.knownWithoutPane(unfilled)) {
+      // The first one that is most of the page, or else the first of all.
+      let first = null;
+      const pane = this.searchInnerPane(node => leads(node) && (this.isMostOfPage(node, page) || (first ||= node, false))) || first;
+      if (pane) return this.scrollHostEl = pane;
+      this.rememberWithoutPane(unfilled);
     }
-    if (!this.knownWithoutPane(rootLocked)) {
-      const pane = this.searchInnerPane(node => isScrollablePane(node, true));
-      if (pane) { this.scrollHostEl = pane; return pane; }
-      this.rememberWithoutPane(rootLocked);
+    return this.scrollHostEl = page.bodyMoves ? this.doc.body : null;
+  }
+  // The box with the main drawing layer, or null when that lies over the whole page. A layer in a small box could not be seen
+  // anywhere else, so such a box gets one of its own (boxLayer) for what is drawn in it.
+  drawingHost() {
+    const host = this.findAnnotationScrollHost();
+    return !host || host === this.doc.body || this.isMostOfPage(host) ? host : null;
+  }
+  // The box around this node, inside the one with the main layer, that moves up and down by itself, by more than about a line.
+  innerBox(node, host = this.drawingHost()) {
+    let el = node?.nodeType === 1 ? node : node && parentOf(node);
+    for (let picture = el?.closest?.('svg'); picture; picture = parentOf(picture)?.closest('svg')) el = picture;
+    for (; el && el !== host && el !== this.doc.body && el !== this.doc.documentElement; el = parentOf(el)) {
+      if (el.scrollHeight - el.clientHeight > 24 && /auto|scroll|overlay/i.test(this.overflowOf(el))) return el;
     }
-    const htmlCanScroll = !/hidden|clip/i.test(overflowY(this.doc.documentElement, htmlStyle)) && (this.doc.documentElement.scrollHeight > this.doc.documentElement.clientHeight + 1 || (win?.scrollY || 0) > 0);
-    if (!htmlCanScroll && (/auto|scroll|overlay/i.test(overflowY(this.doc.body, bodyStyle)) && (this.doc.body.scrollHeight > this.doc.body.clientHeight + 1 || this.doc.body.scrollTop > 0) || (this.doc.body.scrollTop > 0 && !(win?.scrollY > 0)))) {
-      this.scrollHostEl = this.doc.body;
-      return this.doc.body;
-    }
-    this.scrollHostEl = null;
     return null;
+  }
+  // Whether a box around this node has moved it out of sight to the left or right.
+  outOfSight(node, host) {
+    let r;
+    for (let el = parentOf(node); el && el !== host && el !== this.doc.body && el !== this.doc.documentElement; el = parentOf(el)) {
+      if (!(el.scrollWidth > el.clientWidth + 1) || !/auto|scroll|overlay/i.test(this.overflowOf(el, 'X'))) continue;
+      const box = el.getBoundingClientRect(); r ||= node.getBoundingClientRect();
+      if (r.right <= box.left || r.left >= box.right) return true;
+    }
+    return false;
+  }
+  // The box with the layer for strokes on this node, or null for the whole page.
+  layerHost(node, host = this.drawingHost()) { return this.innerBox(this.fixedPageContainer(node) || node, host) || host; }
+  drawingOrigin(node) { return this.layerOrigin(this.layerHost(node)); }
+  layerIn(box) { return box && box !== this.layer?.parentNode ? this.boxLayer(box) : this.layer; }
+  boxLayer(box) {
+    this.boxLayers ||= new Map();
+    let layer = this.boxLayers.get(box);
+    if (layer?.parentNode !== box) {
+      layer = svg(this.doc, 'svg', {[BOX_LAYER]:'', width:1, height:1, 'aria-label':t('LibreMemo 주석'), style:LAYER_STYLE});
+      layer.dataset.librememoUi = ''; box.append(layer); this.boxLayers.set(box, layer); this.placeLayerIn(box);
+      this.drawingContentKey = this.drawingLayoutKey = null;
+    }
+    return layer;
+  }
+  // The layer starts at the corner of its box only if the box has a position of its own.
+  placeLayerIn(box) {
+    const style = this.doc.defaultView?.getComputedStyle?.(box) || box.style, position = style?.position || style?.getPropertyValue?.('position');
+    if (!position || position === 'static') box.setAttribute('data-librememo-scroll-host', '');
   }
   searchInnerPane(test) {
     const seen = new Set();
@@ -3270,14 +3333,12 @@ export class Reader {
     };
   }
   ensureAnnotationLayerHost() {
-    const scrollHost = this.findAnnotationScrollHost();
+    const scrollHost = this.drawingHost();
     for (const prev of this.doc?.querySelectorAll?.('[data-librememo-scroll-host]') || []) {
-      if (prev !== scrollHost) prev.removeAttribute('data-librememo-scroll-host');
+      if (prev !== scrollHost && !this.boxLayers?.has(prev)) prev.removeAttribute('data-librememo-scroll-host');
     }
     if (scrollHost) {
-      const st = this.doc.defaultView?.getComputedStyle?.(scrollHost) || scrollHost?.style;
-      const pos = st?.position || st?.getPropertyValue?.('position');
-      if (!pos || pos === 'static') scrollHost.setAttribute('data-librememo-scroll-host', '');
+      this.placeLayerIn(scrollHost);
       if (scrollHost !== this.doc.body && this.observedScrollHost !== scrollHost) {
         if (this.observedScrollHost) this.resizeObserver?.unobserve?.(this.observedScrollHost);
         this.observedScrollHost = scrollHost;
@@ -3290,7 +3351,7 @@ export class Reader {
     if(this.pdf)return this.pdf.logicalTop*this.zoom;
     if (!this.nativeScroll) return this.viewport.scrollTop;
     const host = this.findAnnotationScrollHost();
-    return ((host ? host.scrollTop : 0) || this.rootScrollTop()) * this.zoom;
+    return (host ? host.scrollTop || 0 : this.rootScrollTop()) * this.zoom;
   }
   set scrollTop(value) {
     if(this.pdf){this.pdf.setLogicalTop(value/this.zoom);return;}
@@ -3304,7 +3365,7 @@ export class Reader {
   get scrollLeft() {
     if (!this.nativeScroll) return this.viewport.scrollLeft;
     const host = this.findAnnotationScrollHost();
-    return this.viewport.scrollLeft + ((host ? host.scrollLeft : 0) || this.rootScrollLeft()) * this.zoom;
+    return this.viewport.scrollLeft + (host ? host.scrollLeft || 0 : this.rootScrollLeft()) * this.zoom;
   }
   set scrollLeft(value) {
     if (this.nativeScroll) {
@@ -3399,7 +3460,7 @@ export class Reader {
       const index=this.searchCache().get(),resolved=resolveTextAnchor(index,anchor);if(!resolved||!text?.trim())return false;
       const range = rangeFromOffsets(this.doc, resolved.start, resolved.end,index); if (!range) return false;
       const rect = range.getBoundingClientRect(), element = range.startContainer.parentElement;
-      const position = this.elementAnchor(element, true), origin = this.layerOrigin();
+      const position = this.elementAnchor(element, true), origin = this.drawingOrigin(element);
       // The quote and paragraph let 「새 판으로 주석/북마크 옮기기」 find this note in a later edition.
       this.commit([...this.metadata.annotations, this.annotation(type, {anchor:position.key, anchorTarget:position.target, textAnchor:this.sectionAnchor(anchor), points:[{x:(rect.left - origin.left - position.x)/position.width,y:(rect.top - origin.top - position.y)/position.height}], text:text.trim()})]);
     } else this.commit([...this.metadata.annotations, this.annotation(type, {textAnchor:this.sectionAnchor(anchor)})]);
@@ -3419,10 +3480,10 @@ export class Reader {
   undo() { if (this.history.canUndo) { this.metadata.annotations = this.history.undo(); this.render(); this.callbacks.onChange?.(); this.callbacks.onView?.(); } }
   redo() { if (this.history.canRedo) { this.metadata.annotations = this.history.redo(); this.render(); this.callbacks.onChange?.(); this.callbacks.onView?.(); } }
   remove(id) { this.commit(this.metadata.annotations.filter(a => a.id !== id)); if (this.selectedId === id) this.selectedId = null; }
-  point(event,origin=this.layerOrigin()) {
+  point(event,origin=this.drawingOrigin(event.target)) {
     return {x:event.clientX - origin.left, y:event.clientY - origin.top};
   }
-  anchorBox(element, origin = this.layerOrigin()) {
+  anchorBox(element, origin = this.drawingOrigin(element)) {
     const scrollHost = origin.scrollHost;
     if (scrollHost && (!element || element === this.doc.body || element === this.doc.documentElement || element === scrollHost || element.contains?.(scrollHost))) {
       const r = scrollHost.getBoundingClientRect?.() || {width:1, height:1};
@@ -3432,6 +3493,12 @@ export class Reader {
         width:Math.max(1, scrollHost.scrollWidth || scrollHost.clientWidth || r.width),
         height:Math.max(1, scrollHost.scrollHeight || scrollHost.clientHeight || r.height),
       };
+    }
+    // A box that scrolls counts with all that is in it, so a stroke on it keeps its place when the box moves.
+    const scrolls = axis => /auto|scroll|overlay/i.test(this.overflowOf(element, axis));
+    if (element !== this.doc.body && (element.scrollHeight > element.clientHeight + 1 && scrolls('Y') || element.scrollWidth > element.clientWidth + 1 && scrolls('X'))) {
+      const inside = this.layerOrigin(element);
+      return {x:inside.left - origin.left, y:inside.top - origin.top, width:Math.max(1, element.scrollWidth), height:Math.max(1, element.scrollHeight)};
     }
     const r = element.getBoundingClientRect();
     return {
@@ -3492,6 +3559,11 @@ export class Reader {
     const node = target?.nodeType === 1 ? target : target?.parentElement;
     if (!node || !this.doc?.body?.contains(node) || this.isInsideTocOrTopbar(node)) return null;
     if (this.pdf) return node.closest?.('.librememo-pdf-page') || null;
+    const container = this.documentContainer(node), box = container && !this.fixedPageContainer(node) ? this.innerBox(node) : null;
+    // What starts in a box that scrolls by itself stays in it, because the box would cut it off.
+    return box && !box.contains(container) ? box : container;
+  }
+  documentContainer(node) {
     if (this.doc.querySelector('article[data-office-slides]')) return node.closest?.('.office-slide') || null;
     if (this.doc.querySelector('article[data-office-pages][data-rhwp]')) {
       return node.closest?.('.office-page > svg') || (node.closest?.('.office-page') && !node.closest('.office-page').querySelector?.(':scope > svg') ? node.closest('.office-page') : null);
@@ -3513,9 +3585,9 @@ export class Reader {
     }
     if (this.doc.getElementById('reader-content')) return node.closest?.('#reader-content') || null;
     if (this.doc.querySelector('main,[role="main"],article')) return node.closest?.('main,[role="main"],article') || null;
-    return this.findAnnotationScrollHost() || this.doc.body;
+    return this.drawingHost() || this.doc.body;
   }
-  drawingBounds(container, anchor = null, origin = this.layerOrigin()) {
+  drawingBounds(container, anchor = null, origin = this.drawingOrigin(container)) {
     const r = container?.getBoundingClientRect?.();
     if (r && r.width > 0 && r.height > 0) {
       return {x:r.left - origin.left, y:r.top - origin.top, width:r.width, height:r.height, measured:true};
@@ -3524,6 +3596,11 @@ export class Reader {
       return {x:anchor.x, y:anchor.y, width:anchor.width, height:anchor.height, measured:false};
     }
     return null;
+  }
+  // All of the container that can hold strokes. Of one that scrolls, or holds the box that does, this includes what is out of sight.
+  drawingArea(container, origin) {
+    const box = origin.scrollHost;
+    return box && container?.contains(box) ? {...this.anchorBox(box, origin), measured:true} : this.drawingBounds(container, null, origin);
   }
   clampDrawingPoint(point, bounds, type = this.tool, width = this.width) {
     if (!bounds || !(bounds.width > 0 && bounds.height > 0)) return point;
@@ -3536,19 +3613,19 @@ export class Reader {
     };
   }
   elementAnchor(target, describe = false, point = null) {
-    const origin = this.layerOrigin();
-    const scrollHost = origin.scrollHost;
     const node = target?.nodeType === 1 ? target : target?.parentElement;
+    const origin = this.drawingOrigin(node);
+    const scrollHost = origin.scrollHost;
     const fixed = this.fixedPageContainer(node);
     let element = fixed || node?.closest?.('[data-djvu-page]') || null;
     if (!element) {
       const svgRoot = node?.closest?.('svg');
-      if (svgRoot && !svgRoot.closest?.('#' + LAYER_ID + ',[data-librememo-ui]')) {
+      if (svgRoot && !svgRoot.closest?.(LAYERS + ',[data-librememo-ui]')) {
         element = svgRoot.hasAttribute?.('data-librememo-anchor') ? svgRoot : (svgRoot.closest?.('[data-librememo-anchor]') || svgRoot);
       }
     }
     if (!element) element = node?.closest?.('[data-librememo-anchor]') || scrollHost || this.doc.body;
-    if (element.closest?.('#' + LAYER_ID) || (element.namespaceURI === NS && element.localName !== 'svg')) {
+    if (element.closest?.(LAYERS) || (element.namespaceURI === NS && element.localName !== 'svg')) {
       element = fixed || this.drawableContainer(node) || scrollHost || this.doc.body;
     }
     const inlineTags = ['span','a','b','strong','em','i','u','s','del','ins','small','sub','sup','mark','ruby','rt','rp','code','kbd','samp','var','cite','dfn','abbr','time','q','bdi','bdo','font','br','wbr'];
@@ -3586,7 +3663,7 @@ export class Reader {
           if (!child || child.id === LAYER_ID || child.hasAttribute?.('data-librememo-ui') || inlineTags.includes(child.localName) || /^(?:script|style|link|meta|template|noscript|nav|aside)$/i.test(child.localName || '')) continue;
           if (!child.hasAttribute?.('data-librememo-anchor') && !child.dataset?.librememoAnchor) continue;
           const r = child.getBoundingClientRect?.();
-          if (!r || r.width <= 0 || r.height <= 0) continue;
+          if (!r || r.width <= 0 || r.height <= 0 || this.innerBox(child, element)) continue; // A box that scrolls keeps its own strokes.
           const left = r.left - origin.left, right = left + r.width, top = r.top - origin.top, bottom = top + r.height;
           if (point.x < left - 48 || point.x > right + 48) continue;
           const dy = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
@@ -3676,8 +3753,8 @@ export class Reader {
   }
   annotationDragTarget(event) {
     const top=this.doc.elementFromPoint?.(event.clientX,event.clientY);
-    if(!top||this.isInteractiveControl(top)||(top.closest?.('[data-librememo-ui]')&&!top.closest?.('#'+LAYER_ID)))return null;
-    return [...(this.doc.elementsFromPoint?.(event.clientX,event.clientY)||[top])].find(node=>!node.closest?.('#'+LAYER_ID+',[data-librememo-ui]')&&!this.isInsideTocOrTopbar(node))||null;
+    if(!top||this.isInteractiveControl(top)||(top.closest?.('[data-librememo-ui]')&&!top.closest?.(LAYERS)))return null;
+    return [...(this.doc.elementsFromPoint?.(event.clientX,event.clientY)||[top])].find(node=>!node.closest?.(LAYERS+',[data-librememo-ui]')&&!this.isInsideTocOrTopbar(node))||null;
   }
   annotationDragTextOffset(drag,event) {
     if(!this.annotationDragTarget(event))return null;
@@ -3688,10 +3765,10 @@ export class Reader {
   }
   /** The memo box or free text under the pointer, found by position: other tools turn annotation picking off. */
   noteAtPoint(event) {
-    const layer=this.doc?.getElementById(LAYER_ID);if(!layer)return null;
-    for(const node of [...layer.querySelectorAll('g[data-librememo-id]:not([data-librememo-preview])')].reverse()){
-      const rect=node.getBoundingClientRect();
-      if(rect.width&&event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom){
+    const under=rect=>rect.width&&event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom;
+    for(const node of [...this.doc?.querySelectorAll(LAYERS)||[]].flatMap(layer=>[...layer.querySelectorAll('g[data-librememo-id]:not([data-librememo-preview])')]).reverse()){
+      const layer=node.closest(`[${BOX_LAYER}]`);
+      if(under(node.getBoundingClientRect())&&(!layer||under(layer.parentNode.getBoundingClientRect()))){ // A box hides what does not fit in it.
         const id=node.getAttribute('data-librememo-id');
         if(this.metadata.annotations.some(a=>a.id===id&&['note','text'].includes(a.type)))return id;
       }
@@ -3702,7 +3779,8 @@ export class Reader {
     const source=this.metadata.annotations.find(a=>a.id===id);
     if(!source||!this.annotationInSection(source)||this.isInteractiveControl(event.target))return false;
     if(!this.layer?.isConnected)this.renderDrawingLayer();
-    const drag={pointerId:event.pointerId,source,annotation:structuredClone(source),section:currentSection(this.doc),start:this.point(event),moved:false,delta:{x:0,y:0}};
+    const box=TEXT_TOOLS.includes(source.type)?this.drawingHost():this.strokeBox(source);
+    const drag={pointerId:event.pointerId,source,annotation:structuredClone(source),section:currentSection(this.doc),box,start:this.point(event,this.layerOrigin(box)),moved:false,delta:{x:0,y:0}};
     if(this.pdf&&source.pdfRects){drag.pdf=true;}
     else if(TEXT_TOOLS.includes(source.type)){
       drag.index=this.searchCache().get();drag.resolved=resolveTextAnchor(drag.index,source.textAnchor);
@@ -3731,7 +3809,7 @@ export class Reader {
     if(!this.preview){this.preview=svg(this.doc,'g',{'data-librememo-preview':''});this.layer.append(this.preview);}
     this.preview.replaceChildren();if(!next)return;
     if(drag.pdf){this.pdf.previewText(next,this.preview);return;}
-    const origin=this.layerOrigin(),a=drag.annotation,range=rangeFromOffsets(this.doc,next.textAnchor.start,next.textAnchor.end,drag.index);
+    const origin=this.layerOrigin(drag.box),a=drag.annotation,range=rangeFromOffsets(this.doc,next.textAnchor.start,next.textAnchor.end,drag.index);
     for(const rect of range?.getClientRects?.()||[]){
       if(!rect.width||!rect.height)continue;
       const x=rect.left-origin.left,y=rect.top-origin.top;
@@ -3742,9 +3820,9 @@ export class Reader {
     const drag=this.annotationDrag;if(!drag||drag.pointerId!==event.pointerId)return false;
     event.preventDefault();event.stopPropagation();
     if(this.disposed||this.tool!=='select'&&!drag.anyTool||drag.section!==currentSection(this.doc)){this.cancelAnnotationDrag();return true;}
-    const point=this.point(event);let dx=point.x-drag.start.x,dy=point.y-drag.start.y;
+    const origin=this.layerOrigin(drag.box),point=this.point(event,origin);let dx=point.x-drag.start.x,dy=point.y-drag.start.y;
     if(drag.geometry&&drag.container){
-      const bounds=this.drawingBounds(drag.container);
+      const bounds=this.drawingBounds(drag.container,null,origin);
       if(bounds?.measured&&drag.geometry.points.length){
         const rawPad=['area','note','text'].includes(drag.annotation.type)?0:Math.max(0,(Number(drag.annotation.width)||0)*(drag.annotation.type==='pen'?drag.geometry.scale||1:1)/2);
         const padX=Math.min(rawPad,Math.max(0,bounds.width/2-.5)),padY=Math.min(rawPad,Math.max(0,bounds.height/2-.5));
@@ -3764,7 +3842,7 @@ export class Reader {
       for(const node of drag.sources)node.setAttribute('data-librememo-drag-source','');
       this.selection=null;this.doc.getSelection?.()?.removeAllRanges();
       try{this.doc.documentElement.setPointerCapture?.(event.pointerId);}catch{/* Document listeners still handle an available pointer. */}
-      if(drag.geometry){this.preview=this.drawAnnotation(drag.annotation,false,drag.geometry);this.preview.removeAttribute('data-librememo-id');this.preview.setAttribute('data-librememo-preview','');this.layer.append(this.preview);}
+      if(drag.geometry){this.preview=this.drawAnnotation(drag.annotation,false,drag.geometry);this.preview.removeAttribute('data-librememo-id');this.preview.setAttribute('data-librememo-preview','');this.layerIn(drag.box).append(this.preview);}
     }
     this.callbacks.onAnnotationInput?.();
     if(drag.geometry)this.preview.setAttribute('transform',`translate(${drag.delta.x} ${drag.delta.y})`);
@@ -3773,15 +3851,21 @@ export class Reader {
   }
   movedDrawingAnnotation(drag,event) {
     let target=this.annotationDragTarget(event);if(!target)return null;
+    const from=this.layerOrigin(drag.box),moved=drag.geometry.points.map(p=>({x:p.x+drag.delta.x,y:p.y+drag.delta.y})),xs=moved.map(p=>p.x+from.left),ys=moved.map(p=>p.y+from.top);
+    // A box that scrolls takes in only what fits there. Anything larger stays on the page around it.
+    for(let box=this.innerBox(target);box&&box!==drag.box;box=this.innerBox(target)){
+      const r=box.getBoundingClientRect();if(Math.min(...xs)>=r.left&&Math.max(...xs)<=r.right&&Math.min(...ys)>=r.top&&Math.max(...ys)<=r.bottom)break;
+      target=parentOf(box);
+    }
     let container=this.drawableContainer(target);
     if(!container){
       if(!drag.container)return null;
       target=this.resolveDrawingTarget(drag.annotation)||drag.container;
       container=drag.container;
     }
-    const origin=this.layerOrigin(),rawPoint=event&&Number.isFinite(event.clientX)?this.point(event):null,box=this.elementAnchor(target,true,rawPoint),bounds=this.drawingBounds(container,box,origin);
+    const origin=this.drawingOrigin(target),rawPoint=event&&Number.isFinite(event.clientX)?this.point(event,origin):null,box=this.elementAnchor(target,true,rawPoint),bounds=this.drawingBounds(container,box,origin);
     const scale=drag.geometry.scale||1,strokeWidth=(Number(drag.annotation.width)||0)*(drag.annotation.type==='pen'?scale:1);
-    const points=drag.geometry.points.map(p=>this.clampDrawingPoint({x:p.x+drag.delta.x,y:p.y+drag.delta.y},bounds?.measured?bounds:null,drag.annotation.type,strokeWidth));
+    const points=moved.map(p=>this.clampDrawingPoint({x:p.x+from.left-origin.left,y:p.y+from.top-origin.top},bounds?.measured?bounds:null,drag.annotation.type,strokeWidth));
     const next={...drag.annotation,anchor:box.key,anchorTarget:box.target};let width=box.width,height=box.height;
     if(this.pdf)next.pdfPage=Number(box.key.slice(1));
     if(next.type==='pen'&&box.fontSize){
@@ -3895,8 +3979,8 @@ export class Reader {
       if(event.isPrimary===false)return;
       const container = this.drawableContainer(event.target);
       if (!container) return;
-      const scrollHost = this.findAnnotationScrollHost();
-      if (!this.layer?.isConnected || (scrollHost && this.layer.parentElement !== scrollHost)) this.renderDrawingLayer();
+      const host = this.drawingHost(), scrollHost = this.layerHost(event.target, host);
+      if (!this.layer?.isConnected || this.layer.parentElement !== (host || this.doc.body)) this.renderDrawingLayer();
       const origin = this.layerOrigin(scrollHost);
       const rawPoint = this.point(event,origin);
       const anchor = this.elementAnchor(event.target,true,rawPoint);
@@ -3926,7 +4010,8 @@ export class Reader {
       this.preview=this.drawAnnotation(this.annotation(gesture.type,{points:gesture.points}),true);
       this.preview?.setAttribute('data-librememo-preview','');
     }
-    if(this.preview&&this.preview.parentNode!==this.layer)this.layer.append(this.preview);
+    const layer=this.preview&&this.layerIn(gesture.scrollHost);
+    if(layer&&this.preview.parentNode!==layer)layer.append(this.preview);
   }
   pointerMove(event) {
     if(this.touchScroll&&event.pointerType==='touch')return;
@@ -3972,8 +4057,7 @@ export class Reader {
         const penBasis = g.type === 'pen' && g.anchor.fontSize ? {width:g.anchor.width,height:g.anchor.height,fontSize:g.anchor.fontSize} : null;
         const next = this.annotation(g.type, {anchor:g.anchor.key, anchorTarget:g.anchor.target, points, ...(penBasis ? {penBasis} : {})});
         if(penBasis && this.doc){
-          const origin=this.layerOrigin(),element=this.resolveDrawingTarget(next);
-          const textAnchor=this.capturePenTextAnchor(element,clampedPoints,g.anchor,origin);
+          const textAnchor=this.capturePenTextAnchor(this.resolveDrawingTarget(next),clampedPoints,g.anchor,origin);
           if(textAnchor)penBasis.textAnchor=textAnchor;
         }
         if (g.type === 'pen' && this.penTTL > 0) {
@@ -4006,7 +4090,7 @@ export class Reader {
     this.searchIndexCache?.invalidate();this.searchMarks=[];this.bookSearchMarks=[];
     cleanAnnotations(this.doc); this.selectedId = null;
     const style = this.doc.createElement('style'); style.id = 'librememo-annotation-style';
-    style.textContent = '[data-librememo-mark]{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration-skip-ink:none}[data-rhwp-gap]>[data-librememo-mark]{display:inline-block;width:100%}'; this.doc.head.append(style);
+    style.textContent = '[data-librememo-layer-box]{position:relative}[data-librememo-mark]{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration-skip-ink:none}[data-rhwp-gap]>[data-librememo-mark]{display:inline-block;width:100%}'; this.doc.head.append(style);
     const textAnnotations=this.pdf?[]:this.metadata.annotations.filter(a=>TEXT_TOOLS.includes(a.type));
     const index=textAnnotations.length?textIndex(this.doc):null;
     const section = currentSection(this.doc);
@@ -4029,19 +4113,18 @@ export class Reader {
   drawingGeometry(annotation, textIndexes = null,layout=null) {
     if (!this.annotationInSection(annotation,layout?.section??currentSection(this.doc))) return {points:[],scale:1};
     if (!annotation.anchor) return {points:annotation.points,scale:1};
-    const origin = layout?.origin||this.layerOrigin();
-    const scrollHost = origin.scrollHost;
     const element = this.resolveDrawingTarget(annotation,layout);
     // A delayed/absent paragraph is not the whole page. Keep its saved data,
     // and draw only once that actual target exists and has a rendered box.
     if (!element) return {points:[],scale:1};
     let metrics=layout?.boxes.get(element);
     if(metrics===undefined){
-      const visible=element.getClientRects?.().length!==0&&(!scrollHost||scrollHost.contains(element)||element===this.doc.body||element===this.doc.documentElement||element.contains(scrollHost));
-      metrics=visible?{box:this.anchorBox(element,origin)}:null;layout?.boxes.set(element,metrics);
+      const main=layout?layout.origin.scrollHost:this.drawingHost(),host=this.layerHost(element,main),origin=layout&&host===main?layout.origin:this.layerOrigin(host);
+      const visible=element.getClientRects?.().length!==0&&(!host||host.contains(element)||element===this.doc.body||element===this.doc.documentElement||element.contains(host))&&!this.outOfSight(element,host);
+      metrics=visible?{origin,box:this.anchorBox(element,origin)}:null;layout?.boxes.set(element,metrics);
     }
     if(!metrics)return {points:[],scale:1};
-    const box = metrics.box;
+    const {box,origin} = metrics, scrollHost = origin.scrollHost;
     if ((element === this.doc.body || element === scrollHost || element.matches?.('main,article[data-office-slides],article[data-office-pages]')) && this.doc.querySelector('article[data-office-slides] > .office-slide, article[data-office-pages] > .office-page')) {
       const slides = [...this.doc.querySelectorAll('article[data-office-slides] > .office-slide')];
       const pages = slides.length ? slides : [...this.doc.querySelectorAll('article[data-office-pages] > .office-page')].map(p => p.querySelector?.(':scope > [data-djvu-page], :scope > svg') || p);
@@ -4104,7 +4187,7 @@ export class Reader {
           if(!cached && Math.abs(scale-1)<1e-6){
             const initialPoints=annotation.points.map(p=>({x:box.x+p.x*basis.width*scale,y:box.y+p.y*basis.height*scale}));
             const textAnchor=this.capturePenTextAnchor(element,initialPoints,box,origin,scale,getIndex());
-            cached={basis:textAnchor?{...basis,textAnchor}:basis,scale};this.legacyPenTextBases.set(annotation.points,cached);
+            cached={basis:textAnchor?{...basis,textAnchor}:basis,scale};if(!this.layingCopy)this.legacyPenTextBases.set(annotation.points,cached);
           }
           if(cached){basis=cached.basis;textChanged=Math.abs(scale-cached.scale)>1e-6;}
         }
@@ -4137,7 +4220,7 @@ export class Reader {
             y: useLineY ? (box.y + p.y * basis.height * scale + dy) : (box.y + cy0 * box.height + (p.y - cy0) * basis.height * Math.min(scale, box.height / Math.max(1, basis.height))),
           }));
           const container = this.drawableContainer(element);
-          const bounds = container ? this.drawingBounds(container, null, origin) : null;
+          const bounds = container ? this.drawingArea(container, origin) : null;
           if (bounds?.measured) {
             const rawPad = Math.max(0, (Number(annotation.width) || 0) * scale / 2);
             const padX = Math.min(rawPad, Math.max(0, bounds.width / 2 - .5));
@@ -4164,6 +4247,12 @@ export class Reader {
       scale:1,
     };
   }
+  // The box with the layer that this stroke belongs to, or null for the whole page.
+  strokeElement(annotation, layout = null) { return annotation.anchor && !this.pdf ? this.resolveDrawingTarget(annotation, layout) : null; }
+  strokeBox(annotation, layout = null, element = this.strokeElement(annotation, layout)) {
+    const host = layout ? layout.origin.scrollHost : this.drawingHost();
+    return element ? this.layerHost(element, host) : host;
+  }
   absolutePoints(annotation) { return this.drawingGeometry(annotation).points; }
   annotationIdAt(target) {
     const node=(target?.nodeType===3?target.parentElement:target)?.closest?.('[data-librememo-id],[data-librememo-hit]');
@@ -4174,8 +4263,8 @@ export class Reader {
     const root=this.doc?.documentElement,tool=this.tool||'select';
     if(['select','eraser'].includes(tool)){if(root?.getAttribute?.('data-librememo-picking')!==tool)root?.setAttribute?.('data-librememo-picking',tool);}else root?.removeAttribute?.('data-librememo-picking');
     // Six screen pixels beyond either edge, independent of the reader zoom.
-    const style=this.layer?.style,padding=12/(this.zoom||1)+'px';
-    if(style&&style.getPropertyValue('--librememo-hit-padding')!==padding)style.setProperty('--librememo-hit-padding',padding);
+    const padding=12/(this.zoom||1)+'px';
+    for(const layer of [this.layer,...this.boxLayers?.values()||[]])if(layer?.style&&layer.style.getPropertyValue('--librememo-hit-padding')!==padding)layer.style.setProperty('--librememo-hit-padding',padding);
   }
   drawingHitArea(node,id) {
     if(!['path','rect','ellipse','circle'].includes(node.localName))return null;
@@ -4212,9 +4301,10 @@ export class Reader {
   paintTemporaryPen(entry) {
     const node=this.drawAnnotation(entry.annotation);
     entry.node?.remove();entry.node=node;
-    if(node){node.setAttribute('data-librememo-preview','');this.layer.append(node);}
+    if(node){node.setAttribute('data-librememo-preview','');this.layerIn(this.strokeBox(entry.annotation)).append(node);}
   }
-  renderDrawingLayer() {
+  // With `only`, the other strokes stay as they were laid last: a table that is moved asks for its own in every frame.
+  renderDrawingLayer(only=null) {
     if (!this.doc || this.disposed || this.preparing) return;
     this.cancelAnnotationDrag();
     // Keep one overlay: source Mutation/ResizeObservers must not see a removed
@@ -4226,17 +4316,23 @@ export class Reader {
     // These measurements are shared only within this synchronous pass. Never
     // retain boxes across reflow, zoom, chapter replacement or font changes.
     const layout=drawings.length?{...this.drawingTargetContext(),origin:this.layerOrigin(scrollHost),boxes:new WeakMap()}:null;
-    const textIndexes=new WeakMap(),geometry=drawings.map(a=>this.drawingGeometry(a,textIndexes,layout));
+    const textIndexes=new WeakMap(),before=only&&this.laidDrawings,laid=drawings.map(a=>{
+      const last=before&&!only.has(a)&&before.get(a);if(last)return last;
+      const element=this.strokeElement(a,layout);return {element,host:this.strokeBox(a,layout,element),geometry:this.drawingGeometry(a,textIndexes,layout)};
+    }),geometry=laid.map(({geometry})=>geometry);
+    this.laidDrawings=new WeakMap(drawings.map((a,i)=>[a,laid[i]]));
     let upgraded=false;
-    drawings.forEach((a,i)=>{
+    if(!this.layingCopy)drawings.forEach((a,i)=>{
       // Persist a legacy baseline only after a font change, so simply opening
       // an old file does not mark it edited. Reload/export then retain the scale.
       if(a.type==='pen' && geometry[i].basis && ((!a.penBasis && Math.abs(geometry[i].scale-1)>1e-6) || (!a.penBasis?.textAnchor && geometry[i].basis.textAnchor && geometry[i].textChanged))){a.penBasis={...geometry[i].basis};upgraded=true;}
     });
+    // What is drawn in a box that scrolls by itself has its layer there, and so it moves with the text and ends at the same edge.
+    const hosts=laid.map(({host})=>host),boxes=[...new Set(hosts)];
     const contentKey=JSON.stringify(drawings);
-    const layoutKey=JSON.stringify([this.readingFontScale(),geometry.map(({points,scale})=>({points,scale}))]);
+    const layoutKey=JSON.stringify([this.readingFontScale(),geometry.map(({points,scale},i)=>({points,scale,box:boxes.indexOf(hosts[i])}))]);
     if(!layer){
-      layer=svg(this.doc,'svg',{id:LAYER_ID,'aria-label':t('LibreMemo 주석'),style:'position:absolute;top:0;left:0;z-index:2147483000;pointer-events:none;overflow:visible;'});
+      layer=svg(this.doc,'svg',{id:LAYER_ID,'aria-label':t('LibreMemo 주석'),style:LAYER_STYLE});
       layer.dataset.librememoUi='';hostParent.append(layer);
       this.drawingContentKey=null;this.drawingLayoutKey=null;
     } else if (layer.parentElement!==hostParent) {
@@ -4244,17 +4340,24 @@ export class Reader {
       this.drawingContentKey=null;this.drawingLayoutKey=null;
     }
     this.layer=layer;
+    const layers=new Map(boxes.map(box=>[box,this.layerIn(box)]));
     this.syncAnnotationPicking();
     const width=scrollHost ? Math.max(1, scrollHost.clientWidth || this.doc.documentElement?.clientWidth || this.naturalWidth) : (this.nativeScroll ? this.doc.documentElement?.clientWidth || this.naturalWidth : this.naturalWidth);
     const height=(this.nativeScroll || scrollHost) ? 1 : this.naturalHeight || 800;
     if(layer.getAttribute('width')!==String(width))layer.setAttribute('width',String(width));
     if(layer.getAttribute('height')!==String(height))layer.setAttribute('height',String(height));
     if(contentKey!==this.drawingContentKey || layoutKey!==this.drawingLayoutKey){
-      layer.replaceChildren(...drawings.flatMap((a,i)=>{const node=this.drawAnnotation(a,false,geometry[i]);if(!node)return [];const hit=this.drawingHitArea(node,a.id);return hit?[node,hit]:[node];}));
+      for(const target of [layer,...this.boxLayers?.values()||[]])target.replaceChildren(...drawings.flatMap((a,i)=>{if(layers.get(hosts[i])!==target)return [];const node=this.drawAnnotation(a,false,geometry[i]);if(!node)return [];const hit=this.drawingHitArea(node,a.id);return hit?[node,hit]:[node];}));
+      // A memo on the last lines of a box needs room to be read to its end.
+      for(const [box,target] of layers)if(target!==layer){const area=drawings.some((a,i)=>hosts[i]===box&&['note','text'].includes(a.type))&&target.getBBox?.();target.setAttribute('height',String(area?Math.max(1,Math.ceil(area.y+area.height)):1));}
       this.drawingContentKey=contentKey;this.drawingLayoutKey=layoutKey;
     }
     if(this.temporaryPens)for(const entry of this.temporaryPens)this.paintTemporaryPen(entry);
-    if(this.gesture && this.preview && this.preview.parentNode!==layer)layer.append(this.preview);
+    const drawnIn=this.gesture&&this.preview&&this.layerIn(this.gesture.scrollHost);
+    if(drawnIn&&this.preview.parentNode!==drawnIn)drawnIn.append(this.preview);
+    for(const [box,target] of this.boxLayers||[])if(!target.firstElementChild&&box!==this.gesture?.scrollHost){
+      target.remove();if(box!==scrollHost)box.removeAttribute('data-librememo-scroll-host');this.boxLayers.delete(box);
+    }
     if(scrollHost){
       if(layer.style.left!=='0px')layer.style.left='0px';
       if(layer.style.top!=='0px')layer.style.top='0px';
@@ -4267,24 +4370,44 @@ export class Reader {
     }
     if(upgraded)this.callbacks?.onChange?.();
   }
-  html() { return serializeHTML(this.runtime?this.runtime.exportDocument():this.doc, this.metadata); }
+  html() {
+    const copy=()=>serializeHTML(this.runtime?this.runtime.exportDocument():this.doc,this.metadata),{doc}=this;
+    if(this.pdf||!this.nativeScroll||![this.layer,...this.boxLayers?.values()||[]].some(layer=>layer?.firstElementChild))return copy();
+    // A copy stands as the document itself does: with its own letters and widths, without the parts of the reader, and with every
+    // table at its beginning. So the strokes are laid for that first, and then for the reader again. Nothing of it is ever shown,
+    // so nothing in the document may start to move on the way there and back.
+    const styles=[...doc.querySelectorAll('#librememo-editor-style,style[data-librememo-preview],'+READER_STYLES)].filter(style=>!style.disabled);
+    const bare=doc.createElement('style'),still='*,::before,::after{transition:none!important;scroll-behavior:auto!important}';bare.setAttribute('data-librememo-ui','');
+    const moved=[...doc.querySelectorAll('*')].filter(el=>el.scrollLeft||el.scrollTop).map(el=>[el,el.scrollLeft,el.scrollTop]);
+    try{
+      bare.textContent=still+'[data-librememo-ui]:not(svg),'+READER_PARTS+'{display:none!important}';doc.head.append(bare);
+      for(const style of styles)style.disabled=true;for(const [el] of moved)el.scrollLeft=el.scrollTop=0;
+      this.layingCopy=true;this.renderDrawingLayer();bare.remove();return copy();
+    }finally{
+      this.layingCopy=false;bare.textContent=still;doc.head.append(bare);for(const style of styles)style.disabled=false;
+      for(const [el,left,top] of moved){el.scrollLeft=left;el.scrollTop=top;}
+      this.renderDrawingLayer();bare.remove();
+    }
+  }
   cleanHTML() { return serializeCleanHTML(this.runtime?this.runtime.exportDocument():this.doc); }
-  async back() { const p = this.linkHistory.pop(); if (!p) return false; this.scrollTop=p.top; this.scrollLeft=p.left;this.readingHeadingCursor=p.heading?{node:p.heading,top:this.scrollTop}:null; this.rememberPosition();this.updateReadingControls();this.callbacks.onView?.(); return true; }
+  // The place to come back to: in the main box, that of the page around it, and the target of the link before.
+  keepPlace(more={}) {
+    const host=this.nativeScroll?this.findAnnotationScrollHost():null,page=host&&host!==this.doc.body?this.pageScroller():null;
+    this.linkHistory||=[];this.linkHistory.push({top:this.scrollTop,left:this.scrollLeft,...more,...(page?.range>1?{page:page.element.scrollTop}:{}),...(this.targetHash?{hash:this.targetHash}:{})});if(this.linkHistory.length>128)this.linkHistory.shift();
+  }
+  // Styles for the target of a link (:target) go by the address of the frame: a note that is marked, a box that only shows then.
+  // Set in these two steps it announces no change, which scripts of the document would take for another press. An address without
+  // any # would load the page again.
+  setTarget(hash) {
+    const win=this.doc?.defaultView;if(!this.nativeScroll||this.pdf||!win?.location)return;
+    this.targetHash=hash;
+    try{const address=win.location.href.split('#')[0]+(hash||'#');win.history.replaceState(null,'',address);win.location.replace(address);}catch{/* Only how the target looks depends on it. */}
+  }
+  async back() { const p = this.linkHistory.pop(); if (!p) return false; if((p.hash||'')!==(this.targetHash||''))this.setTarget(p.hash||''); if(p.page!==undefined)this.pageScroller().element.scrollTop=p.page; this.scrollTop=p.top; this.scrollLeft=p.left;this.readingHeadingCursor=p.heading?{node:p.heading,top:this.scrollTop}:null; this.rememberPosition();this.updateReadingControls();this.callbacks.onView?.(); return true; }
   jump(target,{align='center'}={}) {
     if(this.pdf){void this.pdf.navigateNode(target).catch(error=>this.callbacks.onError?.(error));return;}
     const boxTarget=target?.matches?.('.office-page > h2, .office-slide > h2')?target.parentElement:target;
-    this.revealNestedScroll(boxTarget,{align});
-    if(align==='start'){
-      // TOC targets can be whole chapters. Align their beginning, rather than
-      // centring the height/width of a large section somewhere inside the pane.
-      this.scrollLeft=0;
-      const r=boxTarget.getBoundingClientRect();
-      if(this.nativeScroll)this.scrollTop=Math.max(0,(r.top-this.layerOrigin().top)*this.zoom-12);
-      else{
-        const frame=this.frame?.getBoundingClientRect?.(),view=this.viewport.getBoundingClientRect?.();
-        this.scrollTop=Math.max(0,frame&&view?this.scrollTop+frame.top+r.top*this.zoom-view.top-12:(r.top+this.rootScrollTop())*this.zoom-12);
-      }
-    }else{const r=boxTarget.getBoundingClientRect(),origin=this.layerOrigin();this.scrollTop=Math.max(0,(r.top-origin.top+r.height/2)*this.zoom-this.viewport.clientHeight/2);this.scrollLeft=Math.max(0,(r.left-origin.left+r.width/2)*this.zoom-this.viewport.clientWidth/2);}
+    this.showTarget(boxTarget,{align});
     if(this.plainReadingButtons){
       if(!this.readingHeadingNodes&&this.doc)this.readingHeadingState();
       const cursorNode=this.readingHeadingIndices?.has(target)?target:(this.readingHeadingIndices?.has(boxTarget)?boxTarget:(/^h[1-6]$/i.test(target?.localName)?target:null));
@@ -4293,25 +4416,37 @@ export class Reader {
   }
   jumpToHash(hash) {
     if(this.pdf&&/^#pdf-page-\d+$/.test(hash)){void this.pdf.go(Number(hash.slice(10)),0,{history:true}).catch(error=>this.callbacks.onError?.(error));return true;}
-    if(!hash||hash==='#')return false;
-    let id;try{id=decodeURIComponent(hash.slice(1));}catch{id=hash.slice(1);}
-    const target=this.doc.getElementById(id)||[...this.doc.querySelectorAll('a[name]')].find(a=>a.name===id);
-    if(!target)return false;
-    this.linkHistory.push({top:this.scrollTop,left:this.scrollLeft});if(this.linkHistory.length>128)this.linkHistory.shift();
-    this.jump(target,{align:'start'});this.updateReadingControls?.();this.callbacks?.onView?.();return true;
+    if(!hash)return false;
+    // As in a browser, "#" and "#top" lead to the top of the document where no element has that name.
+    const target=this.hashTarget(hash);if(!target&&!/^#(?:top)?$/i.test(hash)){this.setTarget(hash);return false;}
+    this.keepPlace();this.setTarget(hash);
+    if(target)this.jump(target,{align:'start'});
+    else{const box=this.findAnnotationScrollHost();this.scrollTop=0;this.scrollLeft=0;if(box&&box!==this.doc.body)this.pageScroller().element.scrollTop=0;}
+    this.updateReadingControls?.();this.callbacks?.onView?.();return true;
   }
+  /** The place that a hash names. */
+  hashTarget(hash) {
+    let id;try{id=decodeURIComponent(hash.slice(1));}catch{id=hash.slice(1);}
+    return id?this.doc.getElementById(id)||[...this.doc.querySelectorAll('a[name]')].find(a=>a.name===id)||null:null;
+  }
+  /** Is "#" meant as the way up here? In the line that opens a <details>, in the contents and in the top bar it is only a handle. */
+  leadsUp(node) {return !node.closest?.('summary')&&!this.isInsideTocOrTopbar(node);}
+  /** The link that a press belongs to. Its way also leads through open shadow trees. */
+  linkAt(event) {return pressedLink(event.composedPath(),this.runtime?.runsCode);}
   async navigateSourceHash(hash) {
     if(this.preparing||this.disposed||typeof hash!=='string'||!hash.startsWith('#')||hash.length>=2000)return false;
     let id;try{id=decodeURIComponent(hash.slice(1));}catch{id=hash.slice(1);}
     if(this.annotationBookPaths().has(id))return this.jumpOutlineSection(id);
-    const target=this.doc.getElementById(id)||[...this.doc.querySelectorAll('a[name]')].find(a=>a.name===id);
-    return this.navigateSourceTarget(target);
+    const target=this.hashTarget(hash);
+    if(target)return this.navigateSourceTarget(target,hash);
+    // Without a target, "#" and "#top" lead up, unless "#" is only a handle here. Any other address just ends the target before.
+    return (hash!=='#'||!this.pressedAt||this.leadsUp(this.pressedAt))&&this.jumpToHash(hash);
   }
-  navigateSourceTarget(target) {
+  navigateSourceTarget(target,hash=null) {
     if(this.pdf){return this.pdf.navigateNode(target).catch(error=>{this.callbacks?.onError?.(error);return false;});}
     if(this.preparing||this.disposed||target?.ownerDocument!==this.doc||!target.isConnected||!this.doc.body.contains(target)||this.isInsideTocOrTopbar(target)||target.closest('script,style,template,[data-librememo-ui]'))return false;
     this.cancelAnnotationJump?.();this.annotationJumpGeneration=(this.annotationJumpGeneration||0)+1;
-    this.linkHistory.push({top:this.scrollTop,left:this.scrollLeft});if(this.linkHistory.length>128)this.linkHistory.shift();
+    this.keepPlace();if(hash)this.setTarget(hash);
     this.jump(target,{align:'start'});this.updateReadingControls?.();this.callbacks?.onView?.();return true;
   }
   async jumpOutlineSection(section) {
@@ -4644,15 +4779,48 @@ export class Reader {
   revealNestedScroll(target,{align='center'}={}){
     // Sheets and HTML tables scroll inside the document. Moving only the page
     // leaves a hit in an off-screen column, even though its result was selected.
-    for(let node=(target.startContainer?.nodeType===1?target.startContainer:target.startContainer?.parentElement)||target.parentElement;node&&node!==this.doc.body&&node!==this.doc.documentElement;node=node.parentElement){
+    for(let node=target.startContainer?.nodeType===1?target.startContainer:parentOf(target.startContainer||target);node&&node!==this.doc.body&&node!==this.doc.documentElement;node=parentOf(node)){
       if(this.nativeScroll&&node===this.scrollHostEl)continue;
       const style=this.doc.defaultView?.getComputedStyle?.(node);if(!style)continue;
       const x=/auto|scroll/.test(style.overflowX)&&node.scrollWidth>node.clientWidth,y=/auto|scroll/.test(style.overflowY)&&node.scrollHeight>node.clientHeight;
       if(!x&&!y)continue;
-      const hit=target.getBoundingClientRect(),box=node.getBoundingClientRect();
+      const hit=target.getBoundingClientRect(),box=node.getBoundingClientRect(),gap=align==='start'?this.startGap(target,node)||12/this.zoom:0;
       if(x&&(hit.left<box.left||hit.right>box.right))node.scrollLeft=clamp(node.scrollLeft+hit.left+hit.width/2-box.left-node.clientWidth/2,0,node.scrollWidth-node.clientWidth);
-      if(y&&(align==='start'||hit.top<box.top||hit.bottom>box.bottom))node.scrollTop=clamp(node.scrollTop+hit.top-box.top-(node.clientTop||0)+(align==='start'?-12/this.zoom:hit.height/2-node.clientHeight/2),0,node.scrollHeight-node.clientHeight);
+      if(y&&(align==='start'||hit.top<box.top||hit.bottom>box.bottom))node.scrollTop=clamp(node.scrollTop+hit.top-box.top-(node.clientTop||0)+(align==='start'?-gap:hit.height/2-node.clientHeight/2),0,node.scrollHeight-node.clientHeight);
     }
+  }
+  // How far below the upper edge of a box, or of the window, the document wants a target to stop, mostly to keep it clear of a bar
+  // that stays there.
+  startGap(target,box){
+    const win=this.doc?.defaultView,style=node=>node?.nodeType===1&&win?.getComputedStyle?.(node)||{},padding=style(box||this.doc?.documentElement).scrollPaddingTop||'';
+    return (Number.parseFloat(style(target).scrollMarginTop)||0)+(Number.parseFloat(padding)||0)*(/%$/.test(padding)?(box?box.clientHeight:win.innerHeight)/100:1);
+  }
+  // Brings an element or a range of text into view: in the boxes around it, in the main box, and in the page.
+  showTarget(target,{align='center'}={}){
+    this.revealNestedScroll(target,{align});
+    const start=align==='start',host=this.nativeScroll?this.findAnnotationScrollHost():null,pane=host&&host!==this.doc.body?host:null;
+    // What keeps its place in the window, as a box that opens over the page does, is in view wherever the page is.
+    for(let node=target.startContainer?parentOf(target.startContainer):target;node&&node!==pane&&node!==this.doc?.body&&node!==this.doc?.documentElement;node=parentOf(node))if(this.doc?.defaultView?.getComputedStyle?.(node)?.position==='fixed')return;
+    if(!pane||pane.contains(target.startContainer||target)){
+      if(start){
+        // TOC targets can be whole chapters. Align their beginning, rather than
+        // centring the height/width of a large section somewhere inside the pane.
+        this.scrollLeft=0;
+        const r=target.getBoundingClientRect();
+        if(this.nativeScroll)this.scrollTop=Math.max(0,(r.top-this.layerOrigin().top)*this.zoom-(this.startGap(target,host)*this.zoom||12));
+        else{
+          const frame=this.frame?.getBoundingClientRect?.(),view=this.viewport.getBoundingClientRect?.();
+          this.scrollTop=Math.max(0,frame&&view?this.scrollTop+frame.top+r.top*this.zoom-view.top-12:(r.top+this.rootScrollTop())*this.zoom-12);
+        }
+      }else{
+        const r=target.getBoundingClientRect(),origin=this.layerOrigin(),height=pane?pane.clientHeight*this.zoom:this.viewport.clientHeight,width=pane?pane.clientWidth*this.zoom:this.viewport.clientWidth;
+        this.scrollTop=Math.max(0,(r.top-origin.top+r.height/2)*this.zoom-height/2);this.scrollLeft=Math.max(0,(r.left-origin.left+r.width/2)*this.zoom-width/2);
+      }
+    }
+    if(!pane)return;
+    // The page around the main box follows only if the target, or its first lines, would stay out of the window.
+    const {element,bodyMoves,range,height}=this.pageScroller(),r=target.getBoundingClientRect(),bottom=start?Math.min(r.bottom,r.top+40):r.bottom;
+    if(range>1&&(r.top<0||bottom>height))element.scrollTop+=start?r.top-(this.startGap(target,bodyMoves?element:null)||12/this.zoom):r.top+r.height/2-height/2;
   }
   async searchWhole(query,isCurrent=()=>true,onProgress=()=>{}){
     if(this.pdf)return this.pdf.searchWhole(query,isCurrent,onProgress);
@@ -4664,9 +4832,7 @@ export class Reader {
     if(this.pdf)return this.pdf.jumpWhole(result).catch(error=>this.callbacks.onError?.(error));
     for(const mark of this.wholeSearchMarks||[])if(mark.isConnected)mark.replaceWith(...mark.childNodes);
     const index=this.searchCache().get(),range=rangeFromOffsets(this.doc,result.start,result.end,index);if(!range)return false;
-    this.revealNestedScroll(range);
-    const rect=range.getBoundingClientRect(),origin=this.layerOrigin();this.scrollTop=Math.max(0,(rect.top-origin.top+rect.height/2)*this.zoom-this.viewport.clientHeight/2);
-    this.scrollLeft=Math.max(0,(rect.left-origin.left+rect.width/2)*this.zoom-this.viewport.clientWidth/2);
+    this.showTarget(range);
     this.wholeSearchMarks=this.searchCache().mutate(index,()=>wrapOffsets(this.doc,result.start,result.end,{'data-librememo-search':'','data-librememo-book-search-hit':''},'background:#f0a85b80;outline:2px solid #df9057;border-radius:2px;color:inherit',index));return true;
   }
   clearSearchHighlight() {
@@ -4703,9 +4869,7 @@ export class Reader {
     this.searchPosition=position;
     cache.mutate(null,()=>this.clearSearchHighlight(),false);const result=this.searchResults[this.searchPosition];
     const range=rangeFromOffsets(this.doc,result.start,result.end,index); if (!range) { this.callbacks?.onSearchChange?.(this); return false; }
-    this.revealNestedScroll(range);
-    const rect=range.getBoundingClientRect(), origin=this.layerOrigin(); this.scrollTop=Math.max(0,(rect.top-origin.top+rect.height/2)*this.zoom-this.viewport.clientHeight/2);
-    this.scrollLeft=Math.max(0,(rect.left-origin.left+rect.width/2)*this.zoom-this.viewport.clientWidth/2);
+    this.showTarget(range);
     this.searchMarks=cache.mutate(index,()=>wrapOffsets(this.doc,result.start,result.end,{'data-librememo-search':''},'background:#f0a85b80;outline:2px solid #df9057;border-radius:2px;color:inherit',index));
     this.callbacks?.onSearchChange?.(this);return true;
   }

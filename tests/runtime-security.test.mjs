@@ -3,10 +3,29 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {documentFor,installDOM} from './dom.mjs';
 import {savedMainFrame,parseHTML,sanitizeRuntimeHTML,LOCAL_CSP,SCRIPT_CSP} from '../public/src/document.js';
-import {IsolatedRuntime,needsIsolatedRuntime,privateRuntimeSource,runtimeMutationRoots} from '../public/src/isolated-runtime.js';
+import {IsolatedRuntime,linkAddress,linkCode,needsIsolatedRuntime,pressedLink,privateRuntimeSource,runtimeMutationRoots} from '../public/src/isolated-runtime.js';
 import {cleanSourceStorage} from '../public/src/model.js';
 import {Reader} from '../public/src/reader.js';
 installDOM();
+/** The runner is one function that travels as text. This takes a part out of it, from one line up to another. */
+const runnerPart=async(from,to='  let commandPort;')=>{
+  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8'),start=text.indexOf(from),end=text.indexOf(to,start);
+  assert.ok(start>0&&end>start,'the runner still has these lines: '+from+' and '+to);return text.slice(start,end);
+};
+const COMMAND='  const command=value=>{';
+/** The part of the runner that presses and obeys, in this document. LinkeDOM's events know only the ways that bubble; a browser knows them all. */
+const pressing=async(doc,nodes=new Map())=>{
+  class Event extends doc.defaultView.Event{composedPath(){const way=[];for(let node=this.target;node;node=node.parentNode)way.push(node);return way;}}
+  class MouseEvent extends Event{constructor(type,init={}){super(type,init);this.button=init.button??0;this.which=this.button+1;this.detail=init.detail??0;}}
+  const seen={hashes:[],navigations:[],native:[],code:[]},append=doc.documentElement.append.bind(doc.documentElement);
+  doc.documentElement.append=node=>{if(node.localName==='script')seen.code.push(node.textContent);append(node);};
+  Object.defineProperty(doc,'scripts',{get:()=>[...doc.querySelectorAll('script')],configurable:true});
+  const scope={document:doc,channel:'ch',nodes,navigationEnabled:false,pendingNavigation:null,navigationSuppressed:0,appliedInput:0,silentHashes:[],rememberSilentHash(){},schedule(){},location:{href:'about:srcdoc',hash:''},window:{addEventListener(){}},hear(){},removeEventListener(){},
+    listen(...rest){return this.addEventListener(...rest);},setHashSilently(hash){seen.hashes.push(hash);scope.location.hash=hash;},recordNavigation(value){seen.navigations.push(value.hash);},
+    Event,MouseEvent,PointerEvent:MouseEvent,SubmitEvent:undefined,Element:doc.documentElement.constructor,HTMLElement:{prototype:{click(){seen.native.push(this.id);}}},EventTarget:{prototype:{dispatchEvent(event){return this.dispatchEvent(event);}}},pressedLink,linkAddress,linkCode};
+  const {press,command}=new Function('scope','with(scope){'+await runnerPart('  // ---- Presses ----')+'\nreturn {press,command};}')(scope);
+  return {press,command,seen,MouseEvent};
+};
 test('runtime batches preserve independent changes and suppress descendants only under content replacements',()=>{
   const doc=documentFor('<html><body><article><p><b>Text</b></p><aside>Other</aside></article><footer>End</footer><template><i>Inert</i></template><script>inert</script></body></html>');
   const [article,p,b,aside,footer]=['article','p','b','aside','footer'].map(s=>doc.querySelector(s)),detached=doc.createElement('div');
@@ -168,9 +187,8 @@ test('reader and migration never give an imported document scripts together with
 });
 
 test('source drawer commands require the document channel and change only the fixed drawer state',async()=>{
-  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8'),start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);
   const doc=documentFor('<html><head></head><body><nav id="reader-nav"></nav><button id="reader-menu" aria-expanded="false"></button><p id="private">untouched</p></body></html>');let changes=0;
-  const command=new Function('document','channel','schedule',text.slice(start,end)+';return command;')(doc,'this-document',()=>changes++);
+  const command=new Function('document','channel','schedule',await runnerPart(COMMAND)+';return command;')(doc,'this-document',()=>changes++);
   command({channel:'another-document',type:'sidebar',open:true});assert.equal(doc.body.classList.contains('toc-open'),false);assert.equal(changes,0);
   for(const open of ['true',1,{},null])command({channel:'this-document',type:'sidebar',open});assert.equal(changes,0);
   command({channel:'this-document',type:'sidebar',open:true,selector:'#private',value:'must not run'});assert.equal(doc.body.classList.contains('toc-open'),true);assert.equal(doc.querySelector('#reader-menu').getAttribute('aria-expanded'),'true');assert.equal(doc.querySelector('#private').textContent,'untouched');assert.equal(changes,1);
@@ -212,8 +230,6 @@ test('radio and checkbox bindings forward checked state and bump sibling radio r
 });
 
 test('bootstrap command toggles checkable inputs once via click and writes text values through native prototype setters',async()=>{
-  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
-  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);
   const doc=documentFor('<html><head></head><body><form><input id="opt1" type="radio" name=":r0:" value="on"><input id="cb" type="checkbox" value="on"><input id="short" type="text" value=""></form></body></html>');
   const radio=doc.getElementById('opt1'),checkbox=doc.getElementById('cb'),short=doc.getElementById('short');
   let radioClicks=0,cbClicks=0,shortInputEvents=0,appliedInput=0,scheduled=0;
@@ -227,7 +243,7 @@ test('bootstrap command toggles checkable inputs once via click and writes text 
   short.addEventListener('input',()=>{shortInputEvents++;assert.notEqual(trackedValue,nativeValue,'native setter must bypass instance value tracker');});
   const nodes=new Map([['r1',radio],['r2',checkbox],['r3',short]]);
   const runner=new Function('document','channel','nodes','appliedInput','navigationEnabled','pendingNavigation','schedule','HTMLInputElement','HTMLTextAreaElement','HTMLSelectElement','Event',
-    text.slice(start,end)+';return {command,getApplied:()=>appliedInput};'
+    await runnerPart(COMMAND)+';return {command,getApplied:()=>appliedInput};'
   )(doc,'ch',nodes,appliedInput,false,null,()=>scheduled++,{prototype:FakeInputProto},{prototype:{}},{prototype:{}},doc.defaultView.Event);
 
   // Receiving both input and change for checked=true triggers click() exactly once.
@@ -247,39 +263,76 @@ test('bootstrap command toggles checkable inputs once via click and writes text 
 });
 
 test('a press on a drawing or a formula, which have no click() of their own, still sends the scripts a click',async()=>{
-  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
-  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);assert.ok(start>0&&end>start);
-  const doc=documentFor('<html><head></head><body><svg><g id="shape"></g></svg><p id="text">x</p></body></html>');
-  const heard=[],shape={nodeType:1,localName:'g',isConnected:true,disabled:undefined,matches:()=>false,dispatchEvent:event=>heard.push(event)},plain=doc.getElementById('text');let clicks=0;plain.click=()=>clicks++;
-  class MouseEvent{constructor(type,options){Object.assign(this,{type},options);}}
-  const runner=new Function('document','channel','nodes','navigationEnabled','pendingNavigation','navigationSuppressed','location','silentHashes','rememberSilentHash','schedule','MouseEvent','window',
-    text.slice(start,end)+';return command;'
-  )(doc,'ch',new Map([['r1',shape],['r2',plain]]),false,null,0,{href:'about:srcdoc'},[],()=>{},()=>{},MouseEvent,'the window');
-  runner({channel:'ch',type:'click',id:'r1'});runner({channel:'ch',type:'click',id:'r2'});
-  assert.deepEqual(heard.map(event=>({...event})),[{type:'click',bubbles:true,cancelable:true,composed:true,view:'the window'}]);assert.equal(clicks,1);
+  const doc=documentFor('<html><head></head><body><svg><g id="shape"></g></svg><p id="text">x</p></body></html>'),heard=[];
+  for(const id of ['shape','text'])doc.getElementById(id).addEventListener('click',event=>heard.push([id,event.bubbles,event.cancelable,event.button,event.which]));
+  const {command,seen}=await pressing(doc,new Map([['r1',doc.getElementById('shape')],['r2',doc.getElementById('text')]]));
+  command({channel:'ch',type:'click',id:'r1'});command({channel:'ch',type:'click',id:'r2'});command({channel:'another',type:'click',id:'r2'});
+  assert.deepEqual(heard,[['shape',true,true,0,1],['text',true,true,0,1]]);assert.deepEqual(seen,{hashes:[],navigations:[],native:[],code:[]});
 });
-test('bootstrap command dispatches JS submit events for sandboxed forms and submit buttons without widening sandbox',async()=>{
-  const text=await readFile(new URL('../public/src/isolated-runtime.js',import.meta.url),'utf8');
-  const start=text.indexOf('  const command=value=>{'),end=text.indexOf('  // The address of the link',start);
-  const doc=documentFor('<html><head></head><body><form id="quiz"><button id="sub" type="submit">제출</button><button id="plain" type="button">초기화</button></form></body></html>');
-  const form=doc.getElementById('quiz'),sub=doc.getElementById('sub'),plain=doc.getElementById('plain');
-  let submits=0,buttonClicks=0;
-  form.addEventListener('submit',e=>{e.preventDefault();submits++;});
-  sub.form=form;plain.form=form;
-  sub.click=()=>{buttonClicks++;sub.dispatchEvent(new doc.defaultView.Event('click',{bubbles:true,cancelable:true}));};
-  plain.click=()=>{buttonClicks++;plain.dispatchEvent(new doc.defaultView.Event('click',{bubbles:true,cancelable:true}));};
-  const nodes=new Map([['r1',form],['r2',sub],['r3',plain]]);
-  const runner=new Function('document','channel','nodes','appliedInput','navigationEnabled','pendingNavigation','navigationSuppressed','location','silentHashes','rememberSilentHash','schedule','Event',
-    text.slice(start,end)+';return command;'
-  )(doc,'ch',nodes,0,false,null,0,{href:'about:srcdoc'},[],()=>{},()=>{},doc.defaultView.Event);
 
-  runner({channel:'ch',type:'click',id:'r2'});
+test('bootstrap command dispatches JS submit events for sandboxed forms and submit buttons without widening sandbox',async()=>{
+  const doc=documentFor('<html><head></head><body><form id="quiz"><button id="sub" type="submit"><b id="word">제출</b></button><button id="plain" type="button">초기화</button></form></body></html>');
+  const form=doc.getElementById('quiz'),sub=doc.getElementById('sub'),plain=doc.getElementById('plain');let submits=0,buttonClicks=0;
+  form.addEventListener('submit',e=>{e.preventDefault();submits++;});sub.form=form;plain.form=form;for(const button of [sub,plain])button.addEventListener('click',()=>buttonClicks++);
+  const {command}=await pressing(doc,new Map([['r1',form],['r2',sub],['r3',plain],['r4',doc.getElementById('word')]]));
+
+  command({channel:'ch',type:'click',id:'r2'});
   assert.equal(buttonClicks,1);assert.equal(submits,1,'clicking a submit button dispatches form submit');
-  runner({channel:'ch',type:'click',id:'r3'});
+  command({channel:'ch',type:'click',id:'r3'});
   assert.equal(buttonClicks,2);assert.equal(submits,1,'type=button does not dispatch form submit');
-  runner({channel:'ch',type:'submit',id:'r1'});
+  command({channel:'ch',type:'submit',id:'r1'});
   assert.equal(submits,2,'direct submit command dispatches form submit');
+  command({channel:'ch',type:'click',id:'r4'});
+  assert.equal(buttonClicks,3);assert.equal(submits,3,'the words on a submit button belong to it');
+  const refuse=event=>event.preventDefault();sub.addEventListener('click',refuse);command({channel:'ch',type:'click',id:'r2'});sub.removeEventListener('click',refuse);
+  assert.equal(buttonClicks,4);assert.equal(submits,3,'a handler can keep the form from being submitted');
   sub.disabled=true;
-  runner({channel:'ch',type:'click',id:'r2'});
-  assert.equal(submits,2,'disabled submit button does not submit');
+  command({channel:'ch',type:'click',id:'r2'});
+  assert.equal(buttonClicks,4,'a second press that was on its way when the button went off is none');assert.equal(submits,3,'disabled submit button does not submit');
+});
+
+test('the runner itself does what a link does, after the last handler and only if none of them prevented the press',async()=>{
+  const links={far:'#far',code:'javascript:ran()',stopped:'#stopped',refused:'#refused',changed:'#old',up:'#',outside:'https://outside.invalid/',relative:'view.html',empty:'',
+    leaves:"javascript:location.href='view.html'",again:'javascript:window.location.reload()',here:"javascript:open('view.html','_self')",asks:"javascript:if(location.href==='x')ran()",part:"javascript:location.hash='far'"};
+  const wants={far:{hashes:['#far'],navigations:['#far']},code:{code:['ran()']},stopped:{hashes:['#stopped'],navigations:['#stopped']},changed:{hashes:['#new'],navigations:['#new']},up:{hashes:['#'],navigations:['#']},asks:{code:["if(location.href==='x')ran()"]},part:{code:["location.hash='far'"]}};
+  const doc=documentFor('<html><head></head><body>'+Object.entries(links).map(([id,href])=>`<p><a id="${id}" href="${href}"><b>${id}</b></a></p>`).join('')+'</body></html>'),nodes=new Map(),heard=[];
+  for(const id of Object.keys(links)){const link=doc.getElementById(id);nodes.set(id,link.querySelector('b'));link.addEventListener('click',event=>{heard.push(id);if(id==='stopped')event.stopPropagation();if(id==='refused')event.preventDefault();if(id==='changed')link.setAttribute('href','#new');});}
+  const {press,seen,MouseEvent}=await pressing(doc,nodes),taken=()=>{const now=structuredClone(seen);for(const list of Object.values(seen))list.length=0;return now;};
+  for(const id of Object.keys(links)){press(nodes.get(id));assert.deepEqual(heard.splice(0),[id]);assert.deepEqual(taken(),{hashes:[],navigations:[],native:[],code:[],...wants[id]},'the press on '+id);}
+  // A script from the network could want "#" for something of its own, and it never got here to say so.
+  const strange=doc.createElement('script');strange.src='https://scripts.invalid/menu.js';doc.body.append(strange);press(nodes.get('up'));assert.deepEqual(taken().navigations,[]);
+  // A script of the page that made the press itself sees on its own event that a handler prevented it.
+  for(const [id,prevented] of [['refused',true],['far',false]]){const own=new MouseEvent('click',{bubbles:true,cancelable:true});assert.equal(press(nodes.get(id),own),!prevented);assert.equal(own.defaultPrevented,prevented);}
+});
+
+test('in Safari a document moves among places of its own only, because the history before them belongs to the app',async()=>{
+  const part=await runnerPart('  // The history is the one of the whole tab','  // A document can write itself anew'),visit=safari=>{
+    const steps=[],history={length:5,go:by=>steps.push(by)},{placed,arrived}=new Function('history','safari',part+';return {placed,arrived(){if(moving)moving=false;else placed();}};')(history,safari);
+    return {history,steps,placed(){history.length++;placed();},arrived};
+  };
+  const page=visit(true);page.history.back();page.history.go(-2);page.history.forward();page.history.go(0);page.history.go();assert.deepEqual(page.steps,[]);
+  page.placed();page.placed();page.history.go(-3);assert.deepEqual(page.steps,[]);page.history.back();page.arrived();page.history.back();page.arrived();page.history.back();assert.deepEqual(page.steps,[-1,-1]);
+  page.history.go(3);page.history.forward();page.arrived();assert.deepEqual(page.steps,[-1,-1,1]);page.placed();page.history.forward();assert.deepEqual(page.steps,[-1,-1,1],'a new place ends the way forward');
+  // Chrome keeps the app where it is by itself. A new start of the document would end its scripts there as well.
+  const other=visit(false);other.history.back();other.history.go('2');other.history.go(0);assert.deepEqual(other.steps,[-1,2]);
+});
+
+test('a press belongs to the innermost link on its way, unless something with an effect of its own comes first',()=>{
+  const doc=documentFor(`<html><body><form id="form"><a id="link" href="#x"><b id="bold">x</b><button id="button" type="button">x</button><button id="send" type="submit">x</button><input id="box" type="checkbox"><input id="field" type="text"><label id="label"><i id="word">x</i></label>
+    <details><summary id="summary"><u id="line">x</u></summary></details></a></form><p><a id="outer" href="#x"><svg><g id="inner" xmlns="http://www.w3.org/1998/Math/MathML" xlink:href="#y"><rect id="shape"></rect></g></svg></a></p>
+    <map><area id="area" href="#x"></map><p><a id="place" name="x"><s id="named">x</s></a></p><p><a id="taken"><q id="code">x</q></a></p></body></html>`);
+  const id=name=>doc.getElementById(name),wayFrom=node=>{const way=[];for(;node;node=node.parentNode)way.push(node);return way;},hit=(name,runsCode)=>pressedLink(wayFrom(id(name)),runsCode)?.id??null;
+  Object.defineProperty(id('inner'),'namespaceURI',{value:'http://www.w3.org/1998/Math/MathML'});for(const name of ['button','send','box','field'])id(name).form=id('form');id('label').control=id('box');
+  assert.deepEqual(['bold','button','field','shape','area','link'].map(name=>hit(name)),['link','link','link','inner','area','link']);
+  assert.deepEqual(['send','box','label','word','summary','line','named','code','form'].map(name=>hit(name)),Array(9).fill(null));
+  // A button that belongs to no form sends nothing, and a label can stand for a field to write in.
+  id('send').form=null;id('label').control=id('field');assert.deepEqual(['send','word'].map(name=>hit(name)),['link','link']);
+  assert.equal(hit('code',node=>node.id==='taken'),'taken','the shown copy has lost the address of this one, because it was code');
+  assert.deepEqual(['link','inner','place'].map(name=>linkAddress(id(name))),['#x','#y','']);assert.equal(linkAddress({href:{animVal:' #moved '},getAttribute:()=>'#old'}),'#moved','an animation has put another address there');
+});
+
+test('the code of an address is read as Chrome reads it',()=>{
+  for(const [address,code] of [['javascript:run()','run()'],[' JavaScript:run()','run()'],['java\nscr\tipt:run(\r\n1)','run(1)'],["javascript:tell('co%64e %ED%95%9C')","tell('code 한')"],["javascript:tell('한글')","tell('한글')"],
+    ["javascript:tell('100% sure %ED%95%9C')","tell('100% sure 한')"],["javascript:tell('50%')","tell('50%')"],["javascript:tell('%B0%A1')","tell('°¡')"],['javascript:a+b%2Bc#d?e','a+b+c#d?e'],
+    ['javascript:',''],['#javascript:run()',''],['https://x.invalid/',''],['',''],['data:text/html,x','']])assert.equal(linkCode(address),code,address);
 });

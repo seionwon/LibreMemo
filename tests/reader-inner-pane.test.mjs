@@ -75,3 +75,42 @@ test('the search prefers the document main area, then named areas, then the oute
   const order=['c','b','a','d','content','m'].map(id=>p.doc.getElementById(id));
   for(const node of order){p.scrollable(node);p.reader.scrollHostEl=null;p.reader.withoutPane=null;assert.ok(p.find().found===node,node.id);}
 });
+
+// Boxes in a page that scrolls itself. Sizes are [width, height, height of the content].
+function sized(body,sizes,{html=[1200,800,9000]}={}){
+  const p=page(body);
+  const size=(node,[width,height,content],overflowY)=>{
+    if(overflowY)p.style(node,overflowY);let top=0;
+    for(const [name,value] of Object.entries({clientWidth:width,clientHeight:height,scrollHeight:content}))Object.defineProperty(node,name,{value,configurable:true});
+    Object.defineProperty(node,'scrollTop',{get:()=>top,set:value=>{top=Math.max(0,Math.min(content-height,value));},configurable:true});
+    node.getBoundingClientRect=()=>({left:0,top:0,width,height,right:width,bottom:height});
+  };
+  size(p.doc.documentElement,html);size(p.doc.body,[html[0],html[2],html[2]]);
+  for(const [id,[box,overflow]] of Object.entries(sizes))size(p.doc.getElementById(id),box,overflow);
+  return {...p,size,node:id=>p.doc.getElementById(id)};
+}
+test('a box in the middle of a longer page is not where the document is read',()=>{
+  const log=sized('<h1>Report</h1><div id="log"></div><p>Text</p>',{log:[[900,200,12000],'auto']});
+  assert.ok(log.find().found===null,'however much a small box holds');
+  const table=sized('<main id="main"><div id="table"></div></main>',{table:[[900,400,400],'auto']});
+  assert.ok(table.find().found===null,'nor a table that can only be moved sideways');
+  const long=sized('<div id="log"></div>',{log:[[1100,3800,4000],'auto']});
+  assert.ok(long.find().found===null,'nor a large box that hides only a little');
+  // Such a box counts where the page itself has nothing to scroll.
+  const alone=sized('<div id="log"></div>',{log:[[900,200,12000],'auto']},{html:[1200,800,800]});
+  assert.ok(alone.find().found===alone.node('log'));
+  const locked=sized('<div id="log"></div>',{log:[[900,200,12000],'auto']});locked.style(locked.doc.documentElement,'hidden');
+  assert.ok(locked.find().found===locked.node('log'),'or where it is not allowed to');
+});
+test('a box that is most of the page is where the document is read, although the page moves a little too',()=>{
+  const app=sized('<header>Head</header><main id="main"></main>',{main:[[1200,800,6000],'auto']},{html:[1200,800,860]});
+  assert.ok(app.find().found===app.node('main'));
+  // Of two boxes the one that fills the page counts, not the first.
+  const two=sized('<div id="list"></div><div id="text"></div>',{list:[[240,700,9000],'auto'],text:[[960,800,6000],'auto']},{html:[1200,800,800]});
+  assert.ok(two.find().found===two.node('text'));
+});
+test('page-by-page reading, which stops the page from scrolling, does not turn a small box into the place for reading',()=>{
+  const book=sized('<div id="log"></div><p>Text</p>',{log:[[900,200,12000],'auto']});
+  book.doc.documentElement.setAttribute('data-librememo-paged','');book.style(book.doc.documentElement,'hidden');
+  assert.ok(book.find().found===null);
+});

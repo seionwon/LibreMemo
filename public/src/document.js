@@ -6,6 +6,8 @@ import {quietLink,quietNested} from './connection-hints.js';
 import {t, locale} from './i18n.js';
 
 export const LAYER_ID = 'librememo-annotation-layer';
+// The layer of a box that scrolls by itself, for what is drawn in that box.
+export const BOX_LAYER = 'data-librememo-box-layer';
 export const DATA_ID = 'librememo-data';
 // Sanitization admits only recursively cleaned srcdoc frames. Permit their
 // inherited origin, not live external websites; keep each frame sandboxed.
@@ -115,6 +117,8 @@ export async function serializeBookSource(source, metadata) {
 export function cleanAnnotations(doc) {
   doc.querySelectorAll('[data-librememo-video-notes],#librememo-video-notes-style').forEach(node=>node.remove());
   doc.getElementById(LAYER_ID)?.remove();
+  doc.querySelectorAll('['+BOX_LAYER+']').forEach(layer=>layer.remove());
+  doc.querySelectorAll('[data-librememo-layer-box]').forEach(box=>box.removeAttribute('data-librememo-layer-box'));
   doc.getElementById(DATA_ID)?.remove();
   doc.getElementById('librememo-annotation-style')?.remove();
   // The YouTube pane's cue marker and its style live only in the open reader.
@@ -156,11 +160,14 @@ export function restoreSourceReadingControls(root) {
     bar.removeAttribute('data-librememo-font-swapped');
   }
 }
+// Styles and parts that the reader puts into an open document. No copy has them.
+export const READER_STYLES = '#librememo-ui-font-style,#librememo-toc-toggle-style,#librememo-sidebar-style,#librememo-toc-resize-style,#librememo-doc-sidebar-style,#librememo-reading-controls-style,#librememo-reading-font-style,#librememo-source-font-style,#librememo-reading-theme-style';
+export const READER_PARTS = '[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui],[data-librememo-toc-toggle],[data-librememo-toc-resizer],[data-librememo-toc-edit],[data-librememo-toc-count-label],[data-outline-edit-input]';
 function clearReaderArtifacts(root) {
   // The reader inserts controls and layout overrides alongside the source.
   // Remove its UI only when opening or exporting, so it survives annotation redraws.
   restoreSourceReadingControls(root);
-  for(const node of root.querySelectorAll?.('#librememo-ui-font-style,#librememo-toc-toggle-style,#librememo-sidebar-style,#librememo-toc-resize-style,#librememo-doc-sidebar-style,#librememo-reading-controls-style,#librememo-reading-font-style,#librememo-source-font-style,#librememo-reading-theme-style,[data-librememo-tts-paint],[data-librememo-ui="video-notes"]')||[])node.remove();
+  for(const node of root.querySelectorAll?.(READER_STYLES+',[data-librememo-tts-paint],[data-librememo-ui="video-notes"]')||[])node.remove();
   // Buttons that a video only has in the frame of listening-frame.js.
   for(const video of root.querySelectorAll?.('[data-librememo-controls]')||[]){video.removeAttribute('controls');video.removeAttribute('data-librememo-controls');}
   for(const button of root.querySelectorAll?.('[data-librememo-source-max],[data-librememo-source-min],[data-librememo-font-smaller],[data-librememo-font-larger]')||[]){
@@ -182,7 +189,7 @@ function clearReaderArtifacts(root) {
     if(slot)slot.replaceWith(part);else part.closest('[data-librememo-native-sidebar]')?.append(part);
     part.removeAttribute('data-librememo-book-search-part');
   }
-  for(const node of root.querySelectorAll?.('[data-librememo-book-search-slot],[data-librememo-doc-sidebar-ui],[data-librememo-toc-toggle],[data-librememo-toc-resizer],[data-librememo-toc-edit],[data-librememo-toc-count-label],[data-outline-edit-input]')||[])node.remove();
+  for(const node of root.querySelectorAll?.(READER_PARTS)||[])node.remove();
   for(const orig of root.querySelectorAll?.('[data-librememo-toc-original]')||[]){
     const target=orig.previousElementSibling;
     if(target?.hasAttribute?.('data-librememo-toc-edited'))target.replaceChildren(...orig.childNodes);
@@ -409,7 +416,12 @@ export function serializeHTML(doc, metadata) {
   for (const mark of [...clone.querySelectorAll('[data-librememo-search]')].reverse()) mark.replaceWith(...mark.childNodes);
   clone.querySelectorAll('[data-librememo-preview], [data-librememo-selected], [data-librememo-hit]').forEach(element => element.remove());
   clone.removeAttribute('data-librememo-paged');clone.querySelector('#librememo-page-top')?.remove();clone.querySelector('#librememo-page-bottom')?.remove();
-  clone.removeAttribute('data-librememo-picking');clone.removeAttribute('data-librememo-moving');clone.removeAttribute('data-librememo-text-marking');clone.querySelectorAll('[data-librememo-drag-source]').forEach(node=>node.removeAttribute('data-librememo-drag-source'));clone.querySelector('#'+LAYER_ID)?.style.removeProperty('--librememo-hit-padding');
+  clone.removeAttribute('data-librememo-picking');clone.removeAttribute('data-librememo-moving');clone.removeAttribute('data-librememo-text-marking');clone.querySelectorAll('[data-librememo-drag-source]').forEach(node=>node.removeAttribute('data-librememo-drag-source'));
+  for(const layer of clone.querySelectorAll('#'+LAYER_ID+',['+BOX_LAYER+']')){
+    layer.style.removeProperty('--librememo-hit-padding');
+    // The rule that gives this box a position is one of the reader's own and stays behind. Without it the strokes would leave the box.
+    if(layer.parentNode.hasAttribute('data-librememo-scroll-host'))layer.parentNode.setAttribute('data-librememo-layer-box','');
+  }
   // Reader-only sidebar controls and their grid/flex overrides must never
   // alter the source document's own TOC after it is saved and reopened.
   clearReaderArtifacts(clone);
