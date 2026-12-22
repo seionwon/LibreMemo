@@ -4,6 +4,7 @@ import {SyncStream,SYNC_FRAME_BYTES,SYNC_WINDOW_BYTES} from '../public/src/sync-
 import {localFileIdentity} from '../public/src/local-files.js';
 import {DeviceSyncService} from '../public/src/sync-device-service.js';
 import {DirectSyncConnection} from '../public/src/sync-peer.js';
+import {encryptData,decryptData} from '../public/src/sync-crypto.js';
 
 class MemoryTemp{
  constructor(){this.files=new Map();this.closed=false;this.writes=[];}
@@ -38,10 +39,17 @@ test('closing a stalled transfer rejects pending acknowledgements and preserves 
  let writes=0;const p=pair({dropAck:true,onBundle:async()=>writes++});const sending=p.left.sendBundle(await bundle(1));await new Promise(resolve=>setImmediate(resolve));p.close();await assert.rejects(sending,{name:'AbortError'});assert.equal(writes,0);await p.settle();assert.ok(p.stores.every(s=>s.closed));
 });
 
+// A public relay that accepts everything and answers nothing, in a browser that can connect devices.
+function fakeRelay(t){
+ const previous={fetch:globalThis.fetch,WebSocket:globalThis.WebSocket,RTCPeerConnection:globalThis.RTCPeerConnection},posted=[];
+ t.after(()=>{for(const[name,value]of Object.entries(previous))if(value===undefined)delete globalThis[name];else globalThis[name]=value;});
+ globalThis.fetch=async(url,options={})=>{posted.push({url:String(url),method:options.method||'GET',body:String(options.body??'')});return {ok:true,headers:new Headers(),text:async()=>relayFiles.get(String(url))||''};};
+ globalThis.WebSocket=class{static OPEN=1;constructor(){this.readyState=0;queueMicrotask(()=>{this.readyState=1;this.onopen?.()})}send(){}close(){this.readyState=3;this.onclose?.({code:1000})}};
+ globalThis.RTCPeerConnection=class{};return posted;
+}
+const relayFiles=new Map();
 test('a relay connection without a host stays waiting and reports a bounded handshake timeout',async t=>{
- const previousFetch=globalThis.fetch,previousSocket=globalThis.WebSocket,states=[];let service;
- t.after(()=>{service?.destroy();globalThis.fetch=previousFetch;globalThis.WebSocket=previousSocket;});
- globalThis.fetch=async()=>({ok:true});globalThis.WebSocket=class{static OPEN=1;constructor(){this.readyState=0;queueMicrotask(()=>{this.readyState=1;this.onopen?.()})}send(){}close(){this.readyState=3;this.onclose?.({code:1000})}};
+ const states=[];let service;fakeRelay(t);t.after(()=>service?.destroy());
  t.mock.timers.enable({apis:['setTimeout','setInterval']});
  service=new DeviceSyncService({adapter:{},onStatusChange:(state,message)=>states.push({state,message}),onDataReceived:()=>{assert.fail('No host has sent any data');}});
  await service.connect('HM-NOBODY-IS-HERE');assert.equal(states.at(-1).state,'waiting');assert.ok(!states.some(v=>v.state==='connected'));
@@ -114,4 +122,39 @@ test('successful close drains the data channel before closing the peer connectio
  const channel=new EventTarget();let channels=0,peers=0;channel.readyState='open';channel.close=()=>{channels++;channel.readyState='closing';};
  const peer=Object.create(DirectSyncConnection.prototype);peer.pc={close:()=>peers++};peer.channel=channel;peer.destroy({graceful:true});
  assert.equal(channels,1);assert.equal(peers,0);channel.dispatchEvent(new Event('close'));assert.equal(peers,1);
+});
+test('no message on the relay can fetch the library, bring documents in or report a finished sync',async t=>{
+ const posted=fakeRelay(t),room='HM-TEST-ROOM-CODE',refuse=name=>()=>assert.fail(name+' must not run for a relay message');
+ const adapter=Object.fromEntries(['getSyncTargetIds','getStreamBundle','mergeStreamBundle','prepareSettings','annotationReplyIds'].map(name=>[name,refuse(name)]));
+ const packet='FULL:'+await encryptData(JSON.stringify({format:'LibreMemo.sync',version:1,documents:[],folders:[],settings:null}),room);
+ for(const host of [true,false]){
+  const states=[],service=new DeviceSyncService({adapter,onStatusChange:(state,message)=>states.push({state,message}),onDataReceived:refuse('onDataReceived')});t.after(()=>service.destroy());
+  await service[host?'initialize':'connect'](room);posted.length=0;
+  relayFiles.set('https://ntfy.sh/file/old.enc',packet);
+  const say=payload=>service.handleRelayMessage({event:'message',message:JSON.stringify({instanceId:'stranger',...payload})});
+  // What versions before 1.2.16 said to each other: a plain request, the documents themselves, and a finished sync.
+  for(const send of [()=>say({type:'join'}),()=>say({type:'join',protocol:1,direct:true}),()=>say({type:'sync_data',data:packet}),()=>say({type:'sync_complete_ack'}),()=>service.handleRelayMessage({event:'message',attachment:{url:'https://ntfy.sh/file/old.enc'}})]){
+   await send();await new Promise(resolve=>setTimeout(resolve,0));
+   assert.ok(!posted.some(({method})=>method!=='GET'),'nothing is written to the relay');assert.equal(service.isDestroyed,false);assert.equal(service.finished,false);
+  }
+  assert.equal(states.at(-1).state,host?'ready':'waiting');assert.match(states.at(-1).message,/옛 버전/);
+  await new Promise(resolve=>setTimeout(resolve,600));assert.ok(!posted.some(({method})=>method!=='GET'),'the old transfer started half a second later');
+  // The session is still open for the real device.
+  if(host){await say({type:'join',protocol:2,direct:true,instanceId:'phone'});assert.equal(service.remoteId,'phone');assert.equal(states.at(-1).state,'negotiating');const hello=JSON.parse(posted.at(-1).body);assert.equal(hello.type,'sync_control');assert.equal(JSON.parse(await decryptData(hello.data,room)).kind,'hello');}
+  service.destroy();
+ }
+});
+test('a browser without direct connections says so at once and never falls back to the relay',async t=>{
+ const posted=fakeRelay(t);delete globalThis.RTCPeerConnection;
+ for(const start of ['initialize','connect']){const service=new DeviceSyncService({adapter:{},onStatusChange:()=>{},onDataReceived:()=>{}});await assert.rejects(service[start]('HM-TEST-ROOM-CODE'),/파일 전송을 지원하지 않습니다/);service.destroy();}
+ assert.deepEqual(posted,[]);
+ globalThis.RTCPeerConnection=class{};const states=[],service=new DeviceSyncService({adapter:{},onStatusChange:(state,message)=>states.push({state,message}),onDataReceived:()=>{}});
+ try{await service.initialize('HM-TEST-ROOM-CODE');await service.handleRelayMessage({event:'message',message:JSON.stringify({type:'join',protocol:2,direct:false,instanceId:'old-browser'})});assert.equal(service.remoteId,null);assert.equal(states.at(-1).state,'ready');assert.match(states.at(-1).message,/파일 전송을 지원하지 않습니다/);}finally{service.destroy();}
+});
+test('a device that shares one document takes back only the notes chosen for it',()=>{
+ const service=new DeviceSyncService({adapter:{},initialDataLogId:'shared',onStatusChange:()=>{},onDataReceived:()=>{}}),reply={annotationDecision:{target:'shared',token:'t',choice:'merge'}};
+ try{
+  service.isHost=true;service.checkOffer({documents:[reply]});service.checkOffer({documents:[]});assert.throws(()=>service.checkOffer({documents:[reply,{}]}),/다른 문서가 도착해/);
+  service.isHost=false;service.checkOffer({documents:[{}]});service.isHost=true;service.options.initialDataLogId=undefined;service.checkOffer({documents:[{}]});
+ }finally{service.destroy();}
 });

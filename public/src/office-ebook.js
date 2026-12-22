@@ -168,6 +168,8 @@ export async function renderEbook(bytes,format,warnings){
         let valid=true;
         if(value.includes('url')&&/url\s*\(/i.test(value)){
           const urls=[...value.matchAll(/url\(\s*['"]?([^'"\)]*?)['"]?\s*\)/gi)];
+          // Every address must be replaced by data from the book itself. One this pattern cannot read could still point outside.
+          if(urls.length!==value.match(/url\s*\(/gi).length)continue;
           for(const match of urls){
             const u=match[1].trim();
             if(u.startsWith('#'))hasLocalUrl=true;
@@ -244,7 +246,7 @@ export async function renderEbook(bytes,format,warnings){
           }
         }
         else if(rule.type===4&&rule.media?.mediaText&&!/[{}\\]/.test(rule.media.mediaText)){result+='@media '+rule.media.mediaText+'{';await rules(rule.cssRules);result+='}';}
-      }}await rules(sheet.cssRules);return result.replace(/<\/style/gi,'');
+      }}await rules(sheet.cssRules);return result.replace(/<\//g,'<\\/');   // The same text to CSS, but it cannot end the <style> element.
     }
     const styleTexts=Array.from({length:docs.length},()=>[]);
     for(let index=0;index<docs.length;index++){

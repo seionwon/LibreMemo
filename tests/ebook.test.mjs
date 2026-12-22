@@ -38,6 +38,15 @@ test('EPUB 2 NCX and EPUB 3 nested navigation preserve cross-chapter links and d
     assert.match(doc.querySelector('article style').textContent,/:scope\.chapter p/);
   }
 });
+test('book styles can neither end their style element nor point outside the book',async()=>{
+  const parts=epubParts();
+  parts['OEBPS/book.css']='p{font-family:"</sty</stylele><img src=https://a.invalid/x onerror=alert(1)>"}h1{font-family:"</STYLE><b>x</b>"}'+
+    'p{background-image:url(pic.png)}h1{background:url(https://a.invalid/one.png)}h1{background-image:url("https://a.invalid/two).png")}'+
+    'h1{list-style-image:url(pic.png),url("https://a.invalid/th\\"ree.png")}h1{color:red}';
+  const html=(await rendered(await ebookZip(parts),'epub')).html,doc=documentFor(html),css=[...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(match=>match[1]).join('\n');
+  assert.doesNotMatch(css,/<\//,'nothing in the styles can close the element');assert.match(css,/background-image:url\("data:image\/png/,'pictures of the book stay');
+  assert.doesNotMatch(css,/a\.invalid\/(?:one|two|th)/);assert.equal(doc.querySelector('img[onerror],b'),null);assert.match(css,/color:red/);
+});
 test('source body IDs resolve to the stable chapter root instead of a discarded body element',async()=>{
   const parts=epubParts();parts['OEBPS/chapter1.xhtml']=parts['OEBPS/chapter1.xhtml'].replace('class="chapter"','id="chapter-body" class="chapter"').replace('</body>','<a href="#chapter-body">장 맨 위</a></body>');
   const doc=documentFor((await rendered(await ebookZip(parts),'epub')).html),a=[...doc.querySelectorAll('section a')].find(n=>n.textContent==='장 맨 위');

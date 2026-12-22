@@ -6,6 +6,7 @@ import {t} from './i18n.js';
 import { TEXT_TOOLS } from './model.js';
 import { textIndex, rangeFromOffsets, describeDrawingTarget, drawingTargetQuote, bookmarkAnchorTarget, LOCAL_CSP } from './document.js';
 import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
+import { hideHints, showSource, NO_LOOKUPS } from './connection-hints.js';
 import {bookmarkTextAnchor,bookmarkTextLocation,findBookmarkText} from './bookmark-location.js';
 
 const CONTEXT = 40;
@@ -195,7 +196,8 @@ export async function openEditionProbe(snapshot, {timeout = 60000} = {}) {
   frame.setAttribute('sandbox', 'allow-same-origin'); frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1280px;height:900px;border:0;visibility:hidden;pointer-events:none';
   const source = snapshot.file || new Blob([String(snapshot.html || '')], {type:'text/html;charset=utf-8'});
-  const url = URL.createObjectURL(new Blob(['<!doctype html><head><meta http-equiv="Content-Security-Policy" content="'+LOCAL_CSP+'">',source],{type:'text/html;charset=utf-8'}));
+  const covered = await hideHints(source);
+  const url = URL.createObjectURL(new Blob(['<!doctype html><head>'+NO_LOOKUPS+'<meta http-equiv="Content-Security-Policy" content="'+LOCAL_CSP+'">',covered],{type:'text/html;charset=utf-8'}));
   let runtime;const dispose = () => { runtime?.dispose();frame.remove(); URL.revokeObjectURL(url); };
   const until = (test, message) => new Promise((resolve, reject) => {
     const started = Date.now();
@@ -206,6 +208,7 @@ export async function openEditionProbe(snapshot, {timeout = 60000} = {}) {
     await new Promise((resolve, reject) => { frame.onload = resolve; frame.onerror = () => reject(new Error(t('새 판 문서를 열지 못했습니다.'))); frame.src = url; document.body.append(frame); });
     const doc = frame.contentDocument;
     if (!doc?.body) throw new Error(t('새 판 문서를 열지 못했습니다.'));
+    showSource(doc, covered !== source);
     if(snapshot.allowScripts!==false&&needsIsolatedRuntime(doc)){runtime=new IsolatedRuntime({host:document.body,doc,source});await runtime.start();}
     const book = bookManifest(doc), content = () => doc.getElementById('reader-content');
     const status = () => doc.getElementById('reader-status')?.textContent.trim() || '';

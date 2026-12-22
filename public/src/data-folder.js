@@ -170,9 +170,11 @@ export function portableRecord(record) {
   for(const key of ['id','title','name','source','created','modified','metadata','nativeScroll','byteSize','sourceIdentity','folderId','trashedAt','starredAt','syncSourceId','syncFingerprint','bodyVersion'])if(record[key]!==undefined)result[key]=record[key];
   return result;
 }
+// A date the browser can show. Beyond it, one document from outside would stop the whole library list from being drawn.
+const validDate=value=>Number.isFinite(value)&&Math.abs(value)<=8640000000000000;
 export function validateState(value, id) {
   const record=value?.record;
-  if(!object(record)||record.id!==id||!validId(id)||typeof record.title!=='string'||record.title.length>1000||typeof record.name!=='string'||record.name.length>1000||!Number.isFinite(record.created)||!Number.isFinite(record.modified)||!object(record.metadata)||record.metadata.version!==1||!object(record.metadata.view)||!object(record.metadata.viewport)||!Array.isArray(value.revisions))throw Error(t('폴더의 문서 정보가 손상되었습니다.'));
+  if(!object(record)||record.id!==id||!validId(id)||typeof record.title!=='string'||record.title.length>1000||typeof record.name!=='string'||record.name.length>1000||!validDate(record.created)||!validDate(record.modified)||!object(record.metadata)||record.metadata.version!==1||!object(record.metadata.view)||!object(record.metadata.viewport)||!Array.isArray(value.revisions))throw Error(t('폴더의 문서 정보가 손상되었습니다.'));
   const validateMarks = metadata => {
     validateAnnotations(metadata.annotations);
     if(metadata.outlineEdits!==undefined)validateOutlineEdits(metadata.outlineEdits);
@@ -185,7 +187,7 @@ export function validateState(value, id) {
   if(record.folderId!==undefined&&record.folderId!==''&&!validId(record.folderId))throw Error(t('문서의 서재 폴더 위치가 손상되었습니다.'));
   if(record.trashedAt!==undefined&&(!Number.isFinite(record.trashedAt)||record.trashedAt<=0||record.trashedAt>8640000000000000))throw Error(t('문서의 휴지통 삭제일이 손상되었습니다.'));
   if(record.starredAt!==undefined&&(!Number.isFinite(record.starredAt)||record.starredAt<=0||record.starredAt>8640000000000000))throw Error(t('문서의 별표 시각이 손상되었습니다.'));
-  for(const revision of value.revisions){if(!object(revision)||!Number.isFinite(revision.created))throw Error(t('폴더의 주석 이력이 손상되었습니다.'));validateMarks(revision);}
+  for(const revision of value.revisions){if(!object(revision)||!validDate(revision.created))throw Error(t('폴더의 주석 이력이 손상되었습니다.'));validateMarks(revision);}
   return {record:safeLinkedFields(portableRecord(record)),revisions:value.revisions.map(({id:oldId,documentId,...revision})=>revision)};
 }
 /**

@@ -78,6 +78,18 @@ test('subtitle files inside a zip are read; other entries are ignored',async()=>
   assert.equal(decodeSubtitle(new Uint8Array([0xc7,0xd1])),'한');
 });
 
+test('a zip never unpacks to more than it says',async()=>{
+  const zip=async (text,declared)=>{
+    const encoder=new TextEncoder(),name=encoder.encode('one.srt'),packed=new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    const bytes=zipFiles([{name:'one.srt',data:packed}]),view=new DataView(bytes.buffer),directory=30+name.length+packed.length;
+    for(const [at,method,size] of [[0,8,22],[directory,10,24]]){view.setUint16(at+method,8,true);view.setUint32(at+size,declared,true);}
+    return bytes;
+  };
+  const [entry]=await subtitlesFromZip(await zip(SRT,new TextEncoder().encode(SRT).length));assert.equal(entry.name,'one.srt');assert.equal(decodeSubtitle(entry.bytes),SRT);
+  // 32 MB of zeros in a zip of about 32 KB that claims to hold 100 bytes.
+  const large=await zip(new Uint8Array(32*1024*1024),100);assert.ok(large.length<64*1024);
+  await assert.rejects(subtitlesFromZip(large),/zip 파일을 읽지 못했습니다/);
+});
 test('the Mac guide uses the subtitle extension and the automatic translation YouTube shows',()=>{
   assert.equal(SUBTITLE_EXTENSION,'https://chromewebstore.google.com/detail/ognjcegpcoafidcfbepkfgnolnnibcjp');
   const text=MAC_GUIDE.join(' ');

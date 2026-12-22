@@ -25,6 +25,8 @@ export function closeImageLightbox() {
   activeController?.close?.();
 }
 
+const shownSource = img => img.currentSrc || img.getAttribute?.('src') || img.src || '';
+
 /** Identify a zoomable raster image or inline SVG diagram at an event target. */
 export function zoomableFigureAt(target) {
   const el = target?.nodeType === 1 ? target : target?.parentElement;
@@ -33,8 +35,8 @@ export function zoomableFigureAt(target) {
   const img = el.closest?.('img');
   if (img && !img.closest?.(EXCLUDED_ANCESTORS)) {
     if (img.hasAttribute?.('data-pdf-raster')) return null;
-    const src = img.currentSrc || img.getAttribute?.('src') || img.src || '';
-    if (!src) return null;
+    // The reader shows only pictures the document carries itself. No other address may reach the app's own page.
+    if (!/^(?:data:|blob:)/i.test(shownSource(img))) return null;
     if (img.complete === false) return null;
     const natW = Number(img.naturalWidth) || 0, natH = Number(img.naturalHeight) || 0;
     const rect = img.getBoundingClientRect?.() || { width: natW, height: natH };
@@ -135,55 +137,57 @@ function svgIntrinsicSize(svg) {
   return { width: 640, height: 400 };
 }
 
-function cloneSafeSvg(sourceSvg, ownerDoc) {
-  const clone = ownerDoc.importNode(sourceSvg, true);
-  for (const el of [clone, ...clone.querySelectorAll('*')]) {
-    if (SAFE_SVG_DROP_TAGS.has((el.localName || '').toLowerCase())) {
-      if (el !== clone) el.remove();
-      continue;
-    }
+const XML_NAME = /^[\p{L}_][\p{L}\p{N}\p{M}_.\u00B7-]*$/u;
+/** Remove what a figure must not carry along, and what would make it invalid as an SVG file of its own. */
+function cleanSvg(svg) {
+  for (const el of [svg, ...svg.querySelectorAll('*')]) {
+    const tag = (el.localName || '').toLowerCase();
+    if (el !== svg && (SAFE_SVG_DROP_TAGS.has(tag) || !XML_NAME.test(tag))) { el.remove(); continue; }
     for (const attr of [...el.attributes]) {
-      const name = attr.name.toLowerCase();
-      if (name.startsWith('on') || name.startsWith('data-librememo-')) {
-        el.removeAttribute(attr.name);
-        continue;
-      }
-      if (URL_ATTRS.has(name)) {
-        const val = attr.value.trim();
-        const safe = val.startsWith('#') || /^data:image\/(?!svg\+xml)/i.test(val) || /^blob:/i.test(val);
-        if (!safe) el.removeAttribute(attr.name);
-      }
+      const name = attr.name.toLowerCase(), value = attr.value.trim();
+      const safeURL = value.startsWith('#') || /^data:image\/(?!svg\+xml)/i.test(value) || /^blob:/i.test(value);
+      // A name with a prefix is valid only together with its namespace (xlink:href, xml:space).
+      const writable = attr.namespaceURI ? true : XML_NAME.test(attr.name);
+      if (name.startsWith('on') || name.startsWith('data-librememo-') || !writable || URL_ATTRS.has(name) && !safeURL) el.removeAttributeNode(attr);
     }
   }
-  const { width, height } = svgIntrinsicSize(sourceSvg);
-  if (!clone.getAttribute('viewBox') && width > 0 && height > 0) {
-    clone.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  }
-  clone.removeAttribute('width');
-  clone.removeAttribute('height');
-  clone.style.width = '100%';
-  clone.style.height = '100%';
-  clone.style.maxWidth = 'none';
-  clone.style.maxHeight = 'none';
-  clone.style.display = 'block';
-  return { clone, width, height };
+  const walker = svg.ownerDocument.createTreeWalker(svg, 128), comments = [];
+  while (walker.nextNode()) comments.push(walker.currentNode);
+  for (const comment of comments) comment.remove();
 }
 
-function copySvgThemeStyles(sourceSvg, surface) {
-  const win = sourceSvg?.ownerDocument?.defaultView;
-  if (!win?.getComputedStyle) return;
-  const computed = win.getComputedStyle(sourceSvg);
-  if (computed.color) surface.style.color = computed.color;
-  if (computed.fontFamily) surface.style.fontFamily = computed.fontFamily;
+/** The colours and the font that the figure gets from the page around it. */
+function applyThemeStyles(sourceSvg, svg) {
+  const computed = sourceSvg.ownerDocument?.defaultView?.getComputedStyle?.(sourceSvg);
+  if (!computed) return;
+  if (computed.color) svg.style.color = computed.color;
+  if (computed.fontFamily) svg.style.fontFamily = computed.fontFamily;
   const vars = new Set(FIGURE_VAR_NAMES);
-  const raw = sourceSvg.outerHTML || '';
-  for (const match of raw.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) vars.add(match[1]);
+  for (const match of (sourceSvg.outerHTML || '').matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) vars.add(match[1]);
   for (const name of vars) {
-    const val = computed.getPropertyValue(name).trim();
-    if (val) surface.style.setProperty(name, val);
+    const value = computed.getPropertyValue(name).trim();
+    if (value) svg.style.setProperty(name, value);
   }
-  const bg = resolvedSourceBackground(sourceSvg);
-  surface.style.background = bg || '#ffffff';
+}
+
+/**
+ * An inline figure as an image file. The figure comes from the opened document, so it must never become part of this
+ * page: its styles would apply to the whole app, its addresses would load, and its element names could stand in for the
+ * app's own. Inside an <img> it can do none of that. A data: address keeps it out of the app's origin even when the
+ * picture is opened in a tab of its own.
+ */
+function svgImageAddress(sourceSvg) {
+  const svg = new DOMParser().parseFromString('<body></body>', 'text/html').importNode(sourceSvg, true);   // A page that loads nothing.
+  cleanSvg(svg);
+  const { width, height } = svgIntrinsicSize(sourceSvg);
+  if (!svg.getAttribute('viewBox') && width > 0 && height > 0) svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.removeAttribute('width');
+  svg.removeAttribute('height');
+  applyThemeStyles(sourceSvg, svg);
+  for (const [name, value] of [['width', '100%'], ['height', '100%'], ['max-width', 'none'], ['max-height', 'none'], ['display', 'block']]) svg.style.setProperty(name, value);
+  // XML allows no other control characters and no half of a surrogate pair.
+  const file = new XMLSerializer().serializeToString(svg).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '');
+  return { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(file), width, height };
 }
 
 function fitBaseSize(intrinsicWidth, intrinsicHeight, viewWidth, viewHeight, kind) {
@@ -228,30 +232,24 @@ export function openImageLightbox(targetFigure, { ownerDoc = document, onClose }
   surface.setAttribute('data-lightbox-surface', '');
   surface.setAttribute('data-kind', kind);
 
-  let intrinsicWidth = 640, intrinsicHeight = 400;
+  let intrinsicWidth = 640, intrinsicHeight = 400, src = '';
+  const captionText = extractCaption(figure, node);
   if (kind === 'img') {
-    const src = node.currentSrc || node.getAttribute?.('src') || node.src || '';
+    src = shownSource(node);
     intrinsicWidth = Number(node.naturalWidth) || Math.round(node.getBoundingClientRect?.().width || 640);
     intrinsicHeight = Number(node.naturalHeight) || Math.round(node.getBoundingClientRect?.().height || 400);
-    const img = ownerDoc.createElement('img');
-    img.src = src;
-    img.alt = node.getAttribute?.('alt') || '';
-    img.draggable = false;
-    img.decoding = 'async';
-    img.className = 'image-lightbox-media';
-    if (/^data:image\/svg\+xml/i.test(src)) {
-      surface.style.background = resolvedSourceBackground(node) || '#ffffff';
-      surface.setAttribute('data-paper', '');
-    }
-    surface.append(img);
-  } else {
-    const { clone, width, height } = cloneSafeSvg(node, ownerDoc);
-    intrinsicWidth = width;
-    intrinsicHeight = height;
+  } else ({ src, width: intrinsicWidth, height: intrinsicHeight } = svgImageAddress(node));
+  const img = ownerDoc.createElement('img');
+  img.src = src;
+  img.alt = kind === 'img' ? node.getAttribute?.('alt') || '' : captionText;
+  img.draggable = false;
+  img.decoding = 'async';
+  img.className = 'image-lightbox-media';
+  if (kind === 'svg' || /^data:image\/svg\+xml/i.test(src)) {
+    surface.style.background = resolvedSourceBackground(node) || '#ffffff';
     surface.setAttribute('data-paper', '');
-    copySvgThemeStyles(node, surface);
-    surface.append(clone);
   }
+  surface.append(img);
 
   stage.append(surface);
 
@@ -264,7 +262,6 @@ export function openImageLightbox(targetFigure, { ownerDoc = document, onClose }
   zoomReadout.setAttribute('aria-live', 'polite');
   hud.append(zoomReadout);
 
-  const captionText = extractCaption(figure, node);
   if (captionText) {
     const caption = ownerDoc.createElement('span');
     caption.className = 'image-lightbox-caption';

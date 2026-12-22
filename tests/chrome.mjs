@@ -3,6 +3,8 @@ import { mkdtemp, rm, access, mkdir, readFile, writeFile, rename, stat, open } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// The frame that runs a document's own scripts: inside the page of the service worker, or directly in the app.
+export const RUNNER='(()=>{const host=document.querySelector(".document-host:not([hidden])"),room=host?.querySelector("iframe[data-librememo-script-room]");return (room?room.contentDocument:host)?.querySelector("iframe[data-librememo-runtime-runner]");})()';
 export class CDP {
   constructor(socket){this.socket=socket;this.serial=0;this.pending=new Map();this.listeners=new Map();this.contexts=new Map();this.runnerSessions=new Map();socket.addEventListener('message',event=>{
     const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(!pending)return;clearTimeout(pending.timer);this.pending.delete(message.id);message.error?pending.reject(new Error(message.error.message)):pending.resolve(message.result);}
@@ -29,7 +31,7 @@ export class CDP {
   // Read test instrumentation in the opaque source, never copy source globals
   // into the app or grant production RPC access to arbitrary properties.
   async scriptEvaluate(expression){
-    const name=await this.evaluate('document.querySelector(".document-host:not([hidden]) iframe[data-librememo-runtime-runner]")?.name');
+    const name=await this.evaluate(RUNNER+'?.name');
     if(!name)throw Error('No active isolated runtime');
     let context;
     for(const candidate of this.contexts.values()){

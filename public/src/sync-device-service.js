@@ -4,11 +4,13 @@ import {deriveTopic,encryptData,decryptData} from './sync-crypto.js';
 import {DirectSyncConnection} from './sync-peer.js';
 import {SyncStream} from './sync-stream.js';
 
-// Keep the tested MemoSuite relay/encryption for discovery and small legacy
-// packets. V2 authenticates SDP/ICE with the room key, then streams originals
-// directly over DTLS; ntfy never receives the bulk file data.
+// The relay carries only the messages that set up a connection, encrypted with the room key. That key also authenticates
+// SDP/ICE. Documents, notes and settings travel only on the direct channel between the two devices (DTLS). A message from
+// the relay can never start a transfer or bring documents in: anyone may write to it.
+const cannotConnect=()=>t('이 브라우저는 기기 간 파일 전송을 지원하지 않습니다. 최신 Chrome으로 두 기기를 다시 열어주세요.');
+const canConnect=()=>typeof RTCPeerConnection==='function';
 export class DeviceSyncService extends SyncService{
-  constructor(options){super(options);this.instanceId=crypto.randomUUID();this.signalQueue=Promise.resolve();this.remoteId=null;this.sessionId=null;this.peer=null;this.stream=null;this.finished=false;this.failing=false;this.joinSending=false;}
+  constructor(options){super(options);this.instanceId=crypto.randomUUID();this.signalQueue=Promise.resolve();this.remoteId=null;this.sessionId=null;this.peer=null;this.stream=null;this.isSyncing=false;this.hasSentInitialSync=false;this.mergedExcludeIds=[];this.finished=false;this.failing=false;this.joinSending=false;}
   clearWaiting(){clearInterval(this.joinTimer);clearTimeout(this.waitTimer);clearTimeout(this.handshakeTimer);this.joinTimer=null;this.waitTimer=null;this.handshakeTimer=null;}
   setStatus(status,message){
     if(this.isDestroyed||this.finished)return;
@@ -17,14 +19,16 @@ export class DeviceSyncService extends SyncService{
     super.setStatus(status,message);
   }
   async initialize(roomId){
+    if(!canConnect())throw Error(cannotConnect());
     this.isHost=true;this.roomId=cleanRoomId(roomId);this.topic=await deriveTopic(this.roomId);await this.analyzeSyncData();this.setStatus('connecting',t('중계 서버에 연결하는 중…'));await this.connectRelay();
     if(!this.remoteId)this.setStatus('ready',t('연결 대기 중입니다. 상대 기기에서 이 QR을 스캔하세요.'));return this.roomId;
   }
   async connect(roomId){
+    if(!canConnect())throw Error(cannotConnect());
     this.isHost=false;this.roomId=cleanRoomId(roomId);this.topic=await deriveTopic(this.roomId);this.setStatus('connecting',t('중계 서버에 연결하는 중…'));await this.connectRelay();
     if(this.isDestroyed)return;this.setStatus('waiting',t('중계 서버에 접속했습니다. 상대 기기의 응답을 기다리는 중…'));
     this.waitTimer=setTimeout(()=>void this.fail(Error(t('상대 기기의 응답이 없습니다. QR을 표시한 기기에서 ‘연결 시작’을 누르고, 두 기기 모두 최신 화면으로 새로고침한 뒤 다시 스캔해주세요.'))),30000);
-    const join=async()=>{if(this.joinSending||this.remoteId||this.isDestroyed)return;this.joinSending=true;try{await this.sendRelayMessage({type:'join',protocol:2,direct:typeof RTCPeerConnection==='function'});}catch(error){void this.fail(error);}finally{this.joinSending=false;}};
+    const join=async()=>{if(this.joinSending||this.remoteId||this.isDestroyed)return;this.joinSending=true;try{await this.sendRelayMessage({type:'join',protocol:2,direct:true});}catch(error){void this.fail(error);}finally{this.joinSending=false;}};
     this.joinTimer=setInterval(()=>void join(),3000);await join();
   }
   sendSignal(message){
@@ -37,17 +41,21 @@ export class DeviceSyncService extends SyncService{
   }
   makePeer(){
     if(this.peer)return;
-    if(typeof RTCPeerConnection!=='function')throw Error(t('이 브라우저는 기기 간 파일 전송을 지원하지 않습니다. 최신 Chrome으로 두 기기를 다시 열어주세요.'));
+    if(!canConnect())throw Error(cannotConnect());
     this.peer=new DirectSyncConnection({signal:message=>this.sendSignal(message),onOpen:()=>{
       this.clearWaiting();this.setStatus('connected',t('상대 기기의 응답을 확인했습니다. 파일 전송 연결이 준비됐습니다.'));if(this.isHost)void this.syncDirectData();
     },onMessage:data=>this.stream.receive(data),onRetry:()=>this.setStatus('negotiating',t('기기 간 연결 경로를 다시 확인하는 중… (1/1)')),onError:error=>void this.fail(error)});
-    this.stream=new SyncStream({send:data=>this.peer.send(data),onManifest:manifest=>this.options.adapter.prepareSettings?.(manifest),findFiles:typeof this.options.adapter.findReusableStreamFiles==='function'?manifest=>this.options.adapter.findReusableStreamFiles(manifest):null,onProgress:progress=>this.options.onProgress?.(progress),onBundle:async(bundle,{partial})=>{
+    this.stream=new SyncStream({send:data=>this.peer.send(data),onManifest:manifest=>{this.checkOffer(manifest);return this.options.adapter.prepareSettings?.(manifest);},findFiles:typeof this.options.adapter.findReusableStreamFiles==='function'?manifest=>this.options.adapter.findReusableStreamFiles(manifest):null,onProgress:progress=>this.options.onProgress?.(progress),onBundle:async(bundle,{partial})=>{
       this.setStatus('merging',t('받은 파일을 검증하고 문서·주석을 저장하는 중…'));this.updateSyncInfoMeta(bundle.manifest,!this.isHost&&!!this.remotePartial);
       const exclude=await this.options.adapter.mergeStreamBundle(bundle,this.options.onConflict);this.mergedExcludeIds=Array.isArray(exclude)?exclude:[];this.hasReceivedData=true;this.receivedPartial=partial;return {replyRequired:!!this.options.adapter.annotationReplyIds?.().length};
     },onCommitted:({partial,confirmed,replyRequired})=>{
       if(this.isDestroyed)return;
       if(this.isHost||partial&&!replyRequired)void this.confirmCompletion({direct:confirmed});else if(!this.hasSentInitialSync)void this.syncDirectData();
     }});
+  }
+  /** The device that shares one document gets back only the notes chosen for it, never other documents. */
+  checkOffer(manifest){
+    if(this.isHost&&this.options.initialDataLogId&&manifest.documents.some(value=>!value.annotationDecision))throw Error(t('현재 문서만 공유하는 중에 다른 문서가 도착해 받지 않았습니다. 기존 내용은 유지했습니다.'));
   }
   async syncDirectData(){
     if(this.isDestroyed||this.isSyncing||this.hasSentInitialSync)return;
@@ -94,25 +102,30 @@ export class DeviceSyncService extends SyncService{
   async handleRelayMessage(message){
     if(this.isDestroyed||this.finished)return;
     try{
-      if(message.attachment){await super.handleRelayMessage(message);return;}
+      if(message.attachment){if(!message.tags?.includes('inst_'+this.instanceId))await this.receiveAttachment(message.attachment.url);return;}
       let payload;try{payload=JSON.parse(message.message);}catch{return;}
-      if(payload?.instanceId===this.instanceId)return;
-      if(payload?.type==='sync_control'&&typeof payload.data==='string'){await this.acceptSignal(payload.data);return;}
-      if(payload?.type==='join'&&this.isHost&&payload.protocol===2&&payload.direct&&typeof payload.instanceId==='string'&&/^[\w-]{1,80}$/.test(payload.instanceId)&&typeof RTCPeerConnection==='function'){
-        if(this.remoteId)return;this.remoteId=payload.instanceId;this.sessionId=crypto.randomUUID();this.setStatus('negotiating',t('상대 기기의 연결 요청을 받았습니다. 파일 전송 연결을 만드는 중…'));
+      if(!payload||payload.instanceId===this.instanceId)return;
+      if(payload.type==='sync_control'){if(typeof payload.data==='string')await this.acceptSignal(payload.data);return;}
+      if(payload.type==='join'&&this.isHost&&payload.protocol===2){
+        if(this.remoteId||typeof payload.instanceId!=='string'||!/^[\w-]{1,80}$/.test(payload.instanceId))return;
+        if(!payload.direct){this.setStatus('ready',cannotConnect());return;}
+        this.remoteId=payload.instanceId;this.sessionId=crypto.randomUUID();this.setStatus('negotiating',t('상대 기기의 연결 요청을 받았습니다. 파일 전송 연결을 만드는 중…'));
         this.handshakeTimer=setTimeout(()=>{if(!this.peer&&!this.isDestroyed){this.remoteId=null;this.sessionId=null;this.setStatus('ready',t('이전 요청의 응답이 없어 새 연결을 기다립니다. 상대 기기에서 다시 연결해주세요.'));}},5000);
         await this.sendSignal({kind:'hello',partial:!!this.options.initialDataLogId});return;
       }
-      // Old clients retain the original, bounded MemoSuite transfer. Their
-      // document bytes never enter a v2 stream without a confirmed handshake.
-      if(!this.peer){if(payload?.type==='sync_data'){this.clearWaiting();this.remoteId=payload.instanceId;}await super.handleRelayMessage(message);}
+      if(payload.type==='join'&&this.isHost||payload.type==='sync_data'||payload.type==='sync_complete_ack')this.refuseOldTransfer();
     }catch(error){if(!this.isDestroyed)await this.fail(error);}
   }
-  async downloadAndProcessAttachment(url){
+  // Versions before 1.2.16 sent the documents themselves through the relay. Say so, and keep waiting for a real answer:
+  // whoever wrote this message has not shown that they know the code.
+  refuseOldTransfer(){
+    if(!this.remoteId)this.setStatus(this.isHost?'ready':'waiting',t('상대 기기의 앱이 옛 버전이라 연결하지 않았습니다. 두 기기 모두 최신 버전으로 업데이트한 뒤 다시 연결해주세요.'));
+  }
+  async receiveAttachment(url){
     const safe=new URL(url);if(safe.origin!=='https://ntfy.sh'||!safe.pathname.startsWith('/file/'))throw Error(t('잘못된 중계 파일 주소입니다.'));
     const response=await fetch(url,{signal:this.abort.signal});if(!response.ok)throw Error(t('연결 정보를 받지 못했습니다. ')+response.status);
     if(Number(response.headers.get('content-length'))>2000000)throw Error(t('중계 연결 정보가 너무 큽니다.'));const text=await response.text();if(text.length>2000000)throw Error(t('중계 연결 정보가 너무 큽니다.'));
-    if(text.startsWith('CONTROL:'))await this.acceptSignal(text.slice(8));else if(!this.peer){this.clearWaiting();await this.processReceivedEncodedData(text);}
+    if(text.startsWith('CONTROL:'))await this.acceptSignal(text.slice(8));else this.refuseOldTransfer();
   }
   async fail(error,notify=true){
     if(this.isDestroyed||this.finished||this.failing)return;this.failing=true;this.clearWaiting();const message=error?.message||String(error),cancelled=error?.name==='AbortError';

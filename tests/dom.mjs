@@ -21,4 +21,6 @@ export function documentFor(html,url='https://example.test/article') {
   return doc;
 }
 export class DOMParser {parseFromString(html){return documentFor(html);}}
-export function installDOM(){globalThis.DOMParser=DOMParser;globalThis.NodeFilter=NodeFilter;}
+// LinkeDOM has no serializer for XML files. Its HTML output is close enough to look for names and values in.
+export class XMLSerializer {serializeToString(node){return node.outerHTML;}}
+export function installDOM(){globalThis.DOMParser=DOMParser;globalThis.NodeFilter=NodeFilter;globalThis.XMLSerializer=XMLSerializer;}

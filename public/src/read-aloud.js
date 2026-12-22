@@ -380,7 +380,9 @@ export function createReadAloud(reader) {
           out += ko ? ' ' + B + ' 분의 ' + A + ' ' : ' ' + A + ' over ' + B + ' ';
         } else if (cmd === 'sqrt') {
           var n = '';
-          if (src.charAt(i) === '[') { var e0 = src.indexOf(']', i); n = src.slice(i + 1, e0); i = e0 + 1; }
+          // Without its closing bracket this went back to the start of the formula, and never came to an end.
+          var e0 = src.charAt(i) === '[' ? src.indexOf(']', i) : -1;
+          if (e0 >= 0) { n = src.slice(i + 1, e0); i = e0 + 1; }
           g = readGroup(src, i); i = g[1];
           var S = texSpeak(g[0], lang);
           out += n ? (ko ? ' ' + n + '제곱근 ' + S + ' ' : ' ' + n + 'th root of ' + S + ' ')

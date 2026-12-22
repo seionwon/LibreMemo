@@ -6,7 +6,9 @@ const root=new URL('../',import.meta.url).pathname,out=resolve(root,'public/vend
 await mkdir(out,{recursive:true});
 const upstream=JSON.parse(await readFile(resolve(root,'vendor-src/foliate-js/UPSTREAM.json'),'utf8'));
 for(const file of upstream.files){const bytes=await readFile(resolve(root,'vendor-src/foliate-js',file.path));if(createHash('sha256').update(bytes).digest('hex')!==file.sha256)throw Error('Changed upstream foliate file: '+file.path);}
-const result=await build({absWorkingDir:root,entryPoints:['packages/ebook/foliate-entry.js'],outfile:'public/vendor/ebook/foliate.js',bundle:true,format:'esm',platform:'browser',target:'es2022',supported:{'template-literal':false},minify:true,legalComments:'external',metafile:true});
+// linkedom brings a complete style sheet library (200 KB) for one property that no ebook here uses. cssom, already in the bundle, stands in.
+const alias={'cssomnom/parse':'cssom'};
+const result=await build({absWorkingDir:root,alias,entryPoints:['packages/ebook/foliate-entry.js'],outfile:'public/vendor/ebook/foliate.js',bundle:true,format:'esm',platform:'browser',target:'es2022',supported:{'template-literal':false},minify:true,legalComments:'external',metafile:true});
 const deps=new Map();
 for(const input of Object.keys(result.metafile.inputs))if(input.includes('node_modules/')){
   let dir=dirname(resolve(root,input));

@@ -1,6 +1,7 @@
 import {t} from './i18n.js';
 import {SCRIPT_CSP,restoreSourceReadingControls,sanitizeRuntimeHTML,serializeBookSource} from './document.js';
 import {cleanSourceStorage} from './model.js';
+import {muteHints,unmuteHints,NO_LOOKUPS} from './connection-hints.js';
 
 const ID='data-librememo-runtime-id',MAX_HTML=64*1024*1024;
 const validId=value=>typeof value==='string'&&/^r\d{1,12}$/.test(value);
@@ -42,11 +43,37 @@ export function privateRuntimeSource(doc,source) {
   return new Blob(['<!doctype html>'+clone.outerHTML],{type:'text/html;charset=utf-8'});
 }
 
+const HIDDEN_FRAME='position:fixed;left:0;top:0;width:1100px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1';
+/**
+ * An empty page that the app's service worker answers with "Connection-Allowlist: ()". Nothing inside it can open a
+ * connection. A content policy cannot promise that: it covers neither WebRTC nor the link hints a script adds while it
+ * runs. Returns null where no such page can be had (the first visit, a page opened from a file). The runner then sits
+ * directly in the app, with its sandbox and its content policy alone.
+ */
+function openScriptRoom(host) {
+  const owner=host.ownerDocument;
+  if(!owner.defaultView?.navigator?.serviceWorker?.controller)return Promise.resolve(null);
+  return new Promise(resolve=>{
+    const room=owner.createElement('iframe');let timer=0;
+    room.setAttribute('data-librememo-script-room','');room.setAttribute('aria-hidden','true');room.tabIndex=-1;room.inert=true;room.style.cssText=HIDDEN_FRAME;
+    const finish=()=>{
+      clearTimeout(timer);room.removeEventListener('load',finish);
+      // Another worker or a server without this page answers something else. Only the mark proves the header.
+      let ready=false;try{ready=room.contentDocument.documentElement.hasAttribute('data-librememo-script-room');}catch{/* An error page */}
+      if(!ready)room.remove();resolve(ready?room:null);
+    };
+    timer=setTimeout(finish,3000);room.addEventListener('load',finish);
+    room.src=new URL('script-room.html',owner.baseURI).href;host.append(room);
+  });
+}
+
 // This function is serialized into the opaque child before ANY source script.
 // No app settings, annotations, tokens, storage handles or executable RPC enter it.
 function bootstrap(channel,preferences,mutationRoots) {
   const ID='data-librememo-runtime-id',MAX=64*1024*1024,send=parent.postMessage.bind(parent),ids=new WeakMap(),nodes=new Map();
   window.name='librememo-runtime-'+channel;
+  // No content policy covers WebRTC. This is the only guard where the runner has no room of its own (openScriptRoom).
+  for(const name of ['RTCPeerConnection','webkitRTCPeerConnection'])try{Object.defineProperty(window,name,{value:undefined});}catch{}
   // Hidden execution frames do not receive rendering opportunities. Source
   // books still need a cancellable animation callback to finish lazy chapters.
   window.requestAnimationFrame=callback=>setTimeout(()=>callback(performance.now()),16);
@@ -65,7 +92,7 @@ function bootstrap(channel,preferences,mutationRoots) {
     // Volume/image payloads already exist in the non-executable source reader.
     // Never copy them on every chapter, and never send annotation metadata.
     for(const script of clone.querySelectorAll('script'))if(script.id!=='book-manifest')script.remove();
-    clone.querySelectorAll('#librememo-data,link[rel="preload"],link[rel="prefetch"],link[rel="preconnect"]').forEach(n=>n.remove());
+    clone.querySelectorAll('#librememo-data,link[rel="preload"],link[rel="prefetch"],link[rel="preconnect"],link[rel="xrefetch"],link[rel="xreconnect"]').forEach(n=>n.remove());
     return clone.outerHTML;
   };
   const emit=value=>send({channel,...value},'*');
@@ -220,7 +247,7 @@ function bootstrap(channel,preferences,mutationRoots) {
   addEventListener('click',event=>{const link=event.target?.closest?.('a[href]'),href=link?.getAttribute('href')?.trim();if(!event.defaultPrevented&&href?.startsWith('#')){event.preventDefault();setHashSilently(href);recordNavigation({hash:location.hash});}});
   let commandPort;
   addEventListener('message',event=>{
-    const value=event.data;if(commandPort||event.source!==parent||value?.channel!==channel||value.type!=='connect'||!event.ports[0])return;
+    const value=event.data;if(commandPort||event.source!==parent&&event.source!==parent.parent||value?.channel!==channel||value.type!=='connect'||!event.ports[0])return;
     commandPort=event.ports[0];commandPort.onmessage=message=>command(message.data);
   });
   addEventListener('DOMContentLoaded',()=>setTimeout(publish,0),{once:true});
@@ -233,26 +260,27 @@ export class IsolatedRuntime {
     this.host=host;this.doc=doc;this.source=source;this.storage=cleanSourceStorage(storage);this.onStorage=onStorage;this.onNavigate=onNavigate;this.onScroll=onScroll;this.onPatch=onPatch;this.onError=onError;this.channel=crypto.randomUUID();this.queue=Promise.resolve();this.disposed=false;this.listeners=[];this.nodes=new Map();this.attributes=new Map();this.controlRevisions=new Map();this.inputRevision=0;
   }
   async start() {
-    const owner=this.host.ownerDocument,win=owner.defaultView;
-    const frame=owner.createElement('iframe');this.frame=frame;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('data-librememo-runtime-runner','');frame.name='librememo-runtime-'+this.channel;frame.title=t('문서 스크립트 격리 실행');frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;frame.referrerPolicy='no-referrer';
-    // Keep it in the viewport so Chrome does not throttle book timers. Inert,
-    // transparent and outside pointer/tab interaction, it never becomes UI.
-    frame.inert=true;frame.style.cssText='position:fixed;left:0;top:0;width:1100px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1';
+    const opening=openScriptRoom(this.host).then(room=>{if(this.disposed)room?.remove();else this.room=room;return room;});
     this.originalScripts=[...this.doc.querySelectorAll('script')].filter(node=>node.id!=='librememo-data').map(node=>({node,parent:locator(node.parentElement)}));
     this.originalHandlers=[];for(const node of this.doc.querySelectorAll('*')){const attributes=[...node.attributes].filter(a=>/^on/i.test(a.name)||/^(?:href|xlink:href)$/.test(a.name)&&/^javascript:/i.test(a.value.trim())).map(a=>[a.name,a.value]);if(attributes.length)this.originalHandlers.push({target:locator(node),attributes});}
     // Remove exported notes before the source gets to run. The original source
     // Blob remains immutable in storage; the app's live metadata never enters it.
     const original=privateRuntimeSource(this.doc,this.source);
-    const source=await serializeBookSource(original,{version:1,annotations:[],bookmarks:[],view:{},execution:{allowScripts:false}});
-    if(this.disposed)return;
+    const source=await muteHints(await serializeBookSource(original,{version:1,annotations:[],bookmarks:[],view:{},execution:{allowScripts:false}}));
+    const room=await opening;if(this.disposed)return;
+    const owner=room?room.contentDocument:this.host.ownerDocument,win=owner.defaultView;
+    const frame=owner.createElement('iframe');this.frame=frame;frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('data-librememo-runtime-runner','');frame.name='librememo-runtime-'+this.channel;frame.title=t('문서 스크립트 격리 실행');frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;frame.referrerPolicy='no-referrer';
+    // Keep it in the viewport so Chrome does not throttle book timers. Inert,
+    // transparent and outside pointer/tab interaction, it never becomes UI.
+    frame.inert=true;frame.style.cssText=HIDDEN_FRAME;
     const script='('+bootstrap.toString()+')('+JSON.stringify(this.channel)+','+JSON.stringify(this.storage).replaceAll('<','\\u003c')+','+runtimeMutationRoots.toString()+');';
     const policy=SCRIPT_CSP.replace("frame-src 'self'","frame-src 'none'");
     // A sandboxed Blob URL cannot reliably change its fragment in Chrome.
     // Stream immutable source bytes INSIDE an opaque srcdoc instead; no full
     // source string or same-origin execution is needed in the app window.
-    const prefix='<!doctype html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><script>'+script+'</script></head>';
+    const prefix='<!doctype html><head><meta charset="utf-8">'+NO_LOOKUPS+'<meta http-equiv="Content-Security-Policy" content="'+policy+'"><script>'+script+'</script></head>';
     const loader=async event=>{
-      if(event.source!==parent||event.data?.channel!==CHANNEL||event.data.type!=='source'||!(event.data.source instanceof Blob))return;
+      if(event.source!==parent&&event.source!==parent.parent||event.data?.channel!==CHANNEL||event.data.type!=='source'||!(event.data.source instanceof Blob))return;
       removeEventListener('message',loader);
       try{
         const reader=event.data.source.stream().getReader(),decoder=new TextDecoder('utf-8');
@@ -262,7 +290,7 @@ export class IsolatedRuntime {
       }catch(error){parent.postMessage({channel:CHANNEL,type:'error',message:String(error.message)},'*');}
     };
     const loaderCode=loader.toString().replaceAll('CHANNEL',JSON.stringify(this.channel)).replaceAll('PREFIX',JSON.stringify(prefix).replaceAll('<','\\u003c'));
-    const loaderHTML='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+policy+'"><script>(()=>{const loader='+loaderCode+';addEventListener("message",loader);parent.postMessage({type:"source-ready",channel:'+JSON.stringify(this.channel)+'},"*");})();</script>';
+    const loaderHTML='<!doctype html><meta charset="utf-8">'+NO_LOOKUPS+'<meta http-equiv="Content-Security-Policy" content="'+policy+'"><script>(()=>{const loader='+loaderCode+';addEventListener("message",loader);parent.postMessage({type:"source-ready",channel:'+JSON.stringify(this.channel)+'},"*");})();</script>';
     const initial=new Promise((resolve,reject)=>{this.resolve=resolve;this.reject=reject;this.timer=setTimeout(()=>this.fail(Error(t('문서 스크립트의 격리 실행 결과를 준비하지 못했습니다.'))),30000);});
     this.receive=event=>{
       const value=event.data;if(this.disposed||event.source!==frame.contentWindow||value?.channel!==this.channel)return;
@@ -277,7 +305,7 @@ export class IsolatedRuntime {
       this.queue=this.queue.then(()=>this.accept(value)).catch(error=>this.fail(error));
     };
     win.addEventListener('message',this.receive);this.window=win;
-    frame.srcdoc=loaderHTML;this.host.append(frame);
+    frame.srcdoc=loaderHTML;(room?owner.body:this.host).append(frame);
     await initial;this.bind();return this;
   }
   fail(error) {clearTimeout(this.timer);if(this.reject){this.reject(error);this.resolve=this.reject=null;}else if(!this.disposed)this.onError(error);this.dispose();}
@@ -303,7 +331,7 @@ export class IsolatedRuntime {
     if(value.type==='error'){this.fail(Error(t(String(value.message).slice(0,300))));return;}
     if(value.type==='initial'){
       if(!this.resolve||typeof value.html!=='string'||value.html.length>MAX_HTML)throw Error(t('유효하지 않은 문서 실행 결과입니다.'));
-      const next=sanitizeRuntimeHTML(value.html),payloads=[...this.doc.querySelectorAll('script[type="application/octet-stream"]')],metadata=this.doc.getElementById('librememo-data');
+      const next=sanitizeRuntimeHTML(unmuteHints(value.html)),payloads=[...this.doc.querySelectorAll('script[type="application/octet-stream"]')],metadata=this.doc.getElementById('librememo-data');
       this.doc.head.replaceChildren(...[...next.head.childNodes].map(node=>this.doc.importNode(node,true)));this.doc.body.replaceChildren(...[...next.body.childNodes].map(node=>this.doc.importNode(node,true)));
       if(metadata)this.doc.head.append(metadata);
       const assets=Array.isArray(value.assets)&&value.assets.length<=10000?new Set(value.assets):null;
@@ -322,13 +350,14 @@ export class IsolatedRuntime {
         const revision=Number.isSafeInteger(patch.revision)&&patch.revision>=0?patch.revision:0;
         if(revision>=(this.controlRevisions.get(patch.id)||0)&&['input','textarea','select'].includes(target.localName)&&!/^(?:file|password)$/i.test(target.type)&&typeof patch.value==='string'&&patch.value.length<=200000){if(target.value!==patch.value)target.value=patch.value;if(target.localName==='input'&&/^(?:checkbox|radio)$/i.test(target.type)&&target.checked!==(patch.checked===true))target.checked=patch.checked===true;}
       }else if(patch.kind==='attributes'){
-        if(!/^[a-z][a-z0-9-]{0,63}$/.test(patch.tag)||!Array.isArray(patch.attributes)||patch.attributes.length>200)continue;
+        // What is safe depends on the element (a link's rel, a frame's srcdoc), so attributes are cleaned for the element that gets them.
+        if(patch.tag!==target.localName||!/^[a-z][a-z0-9-]{0,63}$/.test(patch.tag)||!Array.isArray(patch.attributes)||patch.attributes.length>200)continue;
         const temp=new DOMParser().parseFromString('<html><head></head><body></body></html>','text/html'),special=['html','head','body'].includes(patch.tag),node=special?(patch.tag==='html'?temp.documentElement:temp[patch.tag]):temp.createElement(patch.tag);if(!special)temp.body.append(node);
-        for(const pair of patch.attributes)if(Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'))try{node.setAttribute(pair[0],pair[1]);}catch{}
+        for(const pair of patch.attributes)if(Array.isArray(pair)&&pair.length===2&&pair.every(v=>typeof v==='string'))try{node.setAttribute(pair[0],unmuteHints(pair[1]));}catch{}
         node.setAttribute(ID,patch.id);
         const safeDoc=sanitizeRuntimeHTML(temp.documentElement.outerHTML),safe=special?(patch.tag==='html'?safeDoc.documentElement:safeDoc[patch.tag]):safeDoc.body.firstElementChild;if(safe)this.copyAttributes(target,safe,patch.revision);
       }else if(patch.kind==='content'&&typeof patch.html==='string'&&patch.html.length<=MAX_HTML){
-        const safe=sanitizeRuntimeHTML(target===this.doc.documentElement?patch.html:target===this.doc.head?'<html>'+patch.html+'<body></body></html>':target===this.doc.body?'<html><head></head>'+patch.html+'</html>':'<html><head></head><body>'+patch.html+'</body></html>');
+        const html=unmuteHints(patch.html),safe=sanitizeRuntimeHTML(target===this.doc.documentElement?html:target===this.doc.head?'<html>'+html+'<body></body></html>':target===this.doc.body?'<html><head></head>'+html+'</html>':'<html><head></head><body>'+html+'</body></html>');
         const replacement=target===this.doc.documentElement?safe.documentElement:target===this.doc.head?safe.head:target===this.doc.body?safe.body:safe.body.firstElementChild;
         if(!replacement||replacement.localName!==target.localName)continue;
         const owned=[...target.children].filter(n=>n.hasAttribute('data-librememo-ui')||/^librememo-/.test(n.id)||n.localName==='script'&&/^book-(?:volume|asset)-\d+$/.test(n.id));
@@ -416,5 +445,5 @@ export class IsolatedRuntime {
     add(this.doc,'toggle',event=>{const node=sourceTarget(event);if(node?.localName==='details')this.setDetailsOpen(node,node.open);});
     add(this.doc.defaultView,'hashchange',()=>this.send({type:'hash',hash:this.doc.defaultView.location.hash}));
   }
-  dispose() {this.disposed=true;clearTimeout(this.timer);this.reject?.(new DOMException(t('문서 열기가 취소되었습니다.'),'AbortError'));this.resolve=this.reject=null;for(const remove of this.listeners)remove();this.port?.close();this.window?.removeEventListener('message',this.receive);this.frame?.remove();if(this.url)URL.revokeObjectURL(this.url);this.nodes.clear();this.attributes.clear();}
+  dispose() {this.disposed=true;clearTimeout(this.timer);this.reject?.(new DOMException(t('문서 열기가 취소되었습니다.'),'AbortError'));this.resolve=this.reject=null;for(const remove of this.listeners)remove();this.port?.close();this.window?.removeEventListener('message',this.receive);this.frame?.remove();this.room?.remove();this.room=null;if(this.url)URL.revokeObjectURL(this.url);this.nodes.clear();this.attributes.clear();}
 }

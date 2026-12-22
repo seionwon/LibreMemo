@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DataFolder,FOLDER_MANIFEST,FOLDER_PREVIOUS,FOLDER_DATA,FOLDER_GUIDE,folderSettings,applyFolderSettings,portableRecord,createStorageSubfolder,storageFolderName} from '../public/src/data-folder.js';
+import {validateState,DataFolder,FOLDER_MANIFEST,FOLDER_PREVIOUS,FOLDER_DATA,FOLDER_GUIDE,folderSettings,applyFolderSettings,portableRecord,createStorageSubfolder,storageFolderName} from '../public/src/data-folder.js';
 import {PREFERENCES_KEY,normalizePreferences} from '../public/src/preferences.js';
 import {memoryFolder,memoryLocal,settleUntil} from './folder-fixture.mjs';
 import {LIBRARY_FOLDERS_KEY,editLibraryFolders} from '../public/src/library-folders.js';
+import {formatDate} from '../public/src/utils.js';
 import {officeFixtures} from './office-fixtures.mjs';
 import {ebookFixtures} from './ebook-fixtures.mjs';
 
@@ -88,6 +89,12 @@ test('trash status travels with the complete source, notes and history to a fres
 });
 test('invalid trash dates never replace the last complete portable snapshot',async t=>{
   const lib=library(),disk=memoryFolder(),backup=manager(t,lib);await backup.connect(disk);const before=await manifest(disk);lib.records.get('doc').trashedAt=-1;backup.schedule({id:'doc'});await assert.rejects(backup.flush(),/삭제일/);assert.deepEqual(await manifest(disk),before);
+});
+test('a folder or a paired device cannot bring in a date that no calendar can show',async()=>{
+  const state=()=>{const record=document();return {record,revisions:[{id:1,documentId:'doc',created:1000,kind:'baseline',annotations:[],bookmarks:[]}]};};
+  assert.doesNotThrow(()=>validateState(state(),'doc'));
+  for(const edge of [8640000000000000,-8640000000000000]){const kept=state();kept.record.created=edge;kept.record.modified=edge;kept.revisions[0].created=edge;assert.doesNotThrow(()=>validateState(kept,'doc'));assert.doesNotThrow(()=>formatDate(edge));}
+  for(const bad of [1e300,-1e300,8640000000000001,Infinity,NaN,'1000',null])for(const place of [s=>s.record.created=bad,s=>s.record.modified=bad,s=>s.revisions[0].created=bad]){const broken=state();place(broken);assert.throws(()=>validateState(broken,'doc'),undefined,String(bad));}
 });
 test('a history-only checkpoint updates the portable history without changing annotations or rewriting source files',async t=>{
   const lib=library(),control={writes:[]},disk=memoryFolder('LibreMemo',control),backup=manager(t,lib);lib.records.get('doc').historyVersion=1;

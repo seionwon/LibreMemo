@@ -73,6 +73,8 @@ test('zoomableFigureAt accepts content images and diagrams while excluding icons
   assert.equal(zoomableFigureAt(tiny), null);
   assert.equal(zoomableFigureAt(linked), null);
   assert.equal(zoomableFigureAt(pdf), null);
+  photo.setAttribute('src', 'https://evil.invalid/photo.png');
+  assert.ok(!zoomableFigureAt(photo), 'an address outside the document never reaches the page of the app');
   assert.equal(zoomableFigureAt(doc.getElementById('empty-svg')), null);
   assert.equal(zoomableFigureAt(doc.getElementById('tiny-path')), null);
   assert.equal(zoomableFigureAt(doc.getElementById('katex-path')), null);
@@ -112,7 +114,7 @@ test('zoom and pinch math pin the focal point, clamp scale bounds, and recenter 
 test('openImageLightbox handles wheel zoom, touch pinch, drag pan, SVG sanitization, keyboard and click-to-close', () => {
   installDOM();
   const appDoc = documentFor('<!doctype html><html><body><div id="app"></div></body></html>');
-  const srcDoc = documentFor('<!doctype html><html><body><figure><svg id="diag" viewBox="0 0 400 200" onclick="evil()"><script>bad()</script><rect width="400" height="200" fill="var(--figure-paper)"></rect><image href="https://evil.invalid/x.png" width="10" height="10"></image></svg><figcaption>시스템 흐름도</figcaption></figure></body></html>');
+  const srcDoc = documentFor('<!doctype html><html><body><figure><svg id="diag" viewBox="0 0 400 200" onclick="evil()" @click="evil()" inkscape:label="x"><!-- note -- --><script>bad()</script><rdf:RDF></rdf:RDF><rect width="400" height="200" fill="var(--figure-paper)"></rect><image href="https://evil.invalid/x.png" width="10" height="10"></image></svg><figcaption>시스템 흐름도</figcaption></figure></body></html>');
   const diag = box(srcDoc.getElementById('diag'), 400, 200);
   srcDoc.defaultView.getComputedStyle = () => ({
     color: 'rgb(20, 30, 40)',
@@ -128,13 +130,19 @@ test('openImageLightbox handles wheel zoom, touch pinch, drag pan, SVG sanitizat
   assert.equal(ctl.element.querySelector('[data-lightbox-caption]').textContent, '시스템 흐름도');
   assert.equal(ctl.element.querySelector('[data-lightbox-hint],.image-lightbox-hint'), null);
 
-  // Cloned SVG is sanitized and carries resolved theme CSS variables.
-  const clonedSvg = ctl.element.querySelector('svg');
-  assert.ok(clonedSvg);
-  assert.equal(clonedSvg.querySelector('script'), null);
-  assert.equal(clonedSvg.getAttribute('onclick'), null);
-  assert.equal(clonedSvg.querySelector('image').getAttribute('href'), null);
-  assert.equal(ctl.element.querySelector('[data-lightbox-surface]').style.getPropertyValue('--figure-paper'), '#f8fafc');
+  // The figure is an image file of its own: no element, style or address of the document joins the app's page.
+  assert.ok(!ctl.element.querySelector('svg,script,rect,[href]'));
+  const image = ctl.element.querySelector('[data-lightbox-surface] > img.image-lightbox-media');
+  assert.match(image.getAttribute('src'), /^data:image\/svg\+xml;charset=utf-8,/);
+  assert.equal(image.getAttribute('alt'), '시스템 흐름도');
+  const file = decodeURIComponent(image.getAttribute('src').split(',').slice(1).join(','));
+  assert.match(file, /^<svg[^>]*viewBox="0 0 400 200"/);
+  assert.match(file, /<rect/);
+  assert.doesNotMatch(file, /script|onclick|@click|inkscape|rdf|<!--|evil/i);
+  // It carries the theme of the page it came from; the app's own elements do not.
+  assert.match(file, /--figure-paper:\s*#f8fafc/);
+  assert.match(file, /color:\s*rgb\(20, 30, 40\)/);
+  assert.ok(!ctl.element.querySelector('[data-lightbox-surface]').style.getPropertyValue('--figure-paper'));
 
   // Wheel scroll up zooms in; wheel scroll down zooms out.
   const wheelUp = new appDoc.defaultView.Event('wheel', { bubbles: true, cancelable: true });

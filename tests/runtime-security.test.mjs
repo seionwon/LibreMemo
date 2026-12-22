@@ -126,6 +126,23 @@ test('source nodes cannot replace metadata or append executable content via attr
   await a.r.accept({type:'patches',patches:[{id:'r5',kind:'attributes',tag:'script',attributes:[['src','https://remote.invalid/run.js'],['data-librememo-runtime-id','r5']]},{id:'r5',kind:'content',html:'<script data-librememo-runtime-id="r5">attack()</script>'}]});
   assert.equal(a.doc.querySelector('p').textContent,'Current text');assert.equal(a.doc.querySelector('script[src]'),null);assert.match(a.doc.getElementById('librememo-data').textContent,/original private notes/);
 });
+test('attributes are accepted only for the element they were cleaned for',async()=>{
+  const nested='<link data-librememo-runtime-id="r8" rel="stylesheet"><iframe data-librememo-runtime-id="r9" srcdoc="&lt;p&gt;Nested&lt;/p&gt;"></iframe>';
+  const a=runtime();await a.r.accept({type:'initial',html:initial.replace('</article>',nested+'</article>')});
+  const link=a.doc.querySelector('link'),frame=a.doc.querySelector('iframe'),before=[link,frame,a.doc.querySelector('p')].map(node=>node.outerHTML);
+  for(const [id,tag,name,value] of [['r8','p','rel','preconnect'],['r8','a','rel','prerender'],['r9','p','srcdoc','<link rel="preconnect" href="https://a.invalid">'],['r5','a','href','https://remote.invalid'],['r5',undefined,'title','x']])await a.r.accept({type:'patches',patches:[{id,kind:'attributes',tag,attributes:[[name,value]]}]});
+  assert.deepEqual([link,frame,a.doc.querySelector('p')].map(node=>node.outerHTML),before);
+  await a.r.accept({type:'patches',patches:[{id:'r8',kind:'attributes',tag:'link',attributes:[['rel','preconnect stylesheet']]},{id:'r5',kind:'attributes',tag:'p',attributes:[['title','Changed']]}]});
+  assert.equal(link.getAttribute('rel'),'stylesheet');assert.equal(a.doc.querySelector('p').getAttribute('title'),'Changed','a script still changes the attributes of its own elements');
+});
+test('a sample shown by a page with scripts reads as in its file, and the links of the page stay without hints',async()=>{
+  const muted='<link rel="xreconnect stylesheet" href="https://a.invalid" data-librememo-runtime-id="r8"><code data-librememo-runtime-id="r9">&lt;link rel="xreconnect"&gt;</code>',a=runtime();
+  await a.r.accept({type:'initial',html:initial.replace('</article>',muted+'</article>')});
+  const shown=()=>[a.doc.querySelector('link').getAttribute('rel'),a.doc.querySelector('code').textContent];
+  assert.deepEqual(shown(),['stylesheet','<link rel="preconnect">']);
+  await a.r.accept({type:'patches',patches:[{id:'r4',kind:'content',html:'<article data-librememo-runtime-id="r4">'+muted+'</article>'},{id:'r5',kind:'attributes',tag:'p',attributes:[]}]});assert.deepEqual(shown(),['stylesheet','<link rel="preconnect">']);
+  await a.r.accept({type:'patches',patches:[{id:'r8',kind:'attributes',tag:'link',attributes:[['rel','xrerender icon'],['title','rel="xrefetch"']]}]});assert.equal(a.doc.querySelector('link').getAttribute('rel'),'icon');assert.equal(a.doc.querySelector('link').getAttribute('title'),'rel="prefetch"');
+});
 test('document preferences remain bounded inert pairs and round-trip separately from app settings',async()=>{
   const values=[['font-size','36'],['__proto__','inert string'],['font-size','duplicate'],['not-string',{}],['oversized','x'.repeat(262145)]];
   const expected=[['font-size','36'],['__proto__','inert string']];assert.deepEqual(cleanSourceStorage(values),expected);assert.equal(cleanSourceStorage(Array.from({length:300},(_,i)=>['k'+i,'v'])).length,256);assert.deepEqual(cleanSourceStorage({secret:'app value'}),[]);

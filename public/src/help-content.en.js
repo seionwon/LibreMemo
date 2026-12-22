@@ -2897,7 +2897,7 @@ export const HELP_TOPICS = [
    {
     "title": "Choosing the scope",
     "paragraphs": [
-     "Whole Library merges, in both directions, the text, annotations, bookmarks, reading positions, history and relative folder structure of regular documents, excluding the Trash. When you start from a document, you can also choose Share current document only. By default that sends just that one document; if there are annotation and bookmark choices for a document with the same original and reading view, only those results are sent back to the other device and applied on both sides. Choose the scope with the Whole Library and Share current document only buttons; you can’t select both at once. Sharing only the current document doesn’t change app settings."
+     "Whole Library merges, in both directions, the text, annotations, bookmarks, reading positions, history and relative folder structure of regular documents, excluding the Trash. When you start from a document, you can also choose Share current document only. By default that sends just that one document; if there are annotation and bookmark choices for a document with the same original and reading view, only those results are sent back to the other device and applied on both sides. Choose the scope with the Whole Library and Share current document only buttons; you can’t select both at once. Sharing only the current document doesn’t change app settings, and the only folder names it sends are those of the folders that document is in."
     ]
    },
    {
@@ -3454,7 +3454,7 @@ export const HELP_TOPICS = [
      "Web addresses and Web search connect to those external sites. AI search puts the selected text in the address or copies it to the clipboard and opens the service page. Content you paste yourself is also processed by that service.",
      "Creating or playing a YouTube document connects to YouTube for the title, thumbnail, playlist and video. The video file itself isn’t downloaded and stored.",
      "When you start Device sync, connection information is encrypted and relayed, and originals are exchanged over an encrypted device-to-device connection. Show the connection code or QR code only to the person you’re connecting with.",
-     "Syncing the whole Library includes the personal notes in regular documents and excludes the Trash. To send only part of it to someone, use Share current document only or that document’s Export.",
+     "Syncing the whole Library includes the personal notes in regular documents and excludes the Trash. If both devices choose Whole Library, each receives the other’s entire library, so check the scope before you scan someone else’s QR code too. To send only part of it to someone, use Share current document only or that document’s Export.",
      "TTS may use online voices, so for sensitive text check the speech service settings of your device and browser.",
      "Anyone who receives an exported archive, HTML or PDF, or a copy of the dedicated folder, can see the data inside. Check any personal notes included before sending."
     ]

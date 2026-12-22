@@ -189,6 +189,12 @@ export function matchSubtitleFiles(files,videos){
 }
 
 /** Subtitle entries inside a ZIP (stored or deflated). Other entries are ignored. */
+// The zip says how large each file is. Never unpack more than that: a small file can hold far more than it says.
+async function inflateFile(data,length){
+  const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),content=new Uint8Array(length);let read=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)return content.subarray(0,read);if(read+value.length>length)throw Error(t('zip 파일을 읽지 못했습니다.'));content.set(value,read);read+=value.length;}}
+  finally{await reader.cancel().catch(()=>{});}
+}
 export async function subtitlesFromZip(bytes){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),out=[],decoder=new TextDecoder();
   let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break;}
@@ -203,7 +209,7 @@ export async function subtitlesFromZip(bytes){
     const start=local+30+view.getUint16(local+26,true)+view.getUint16(local+28,true),data=bytes.subarray(start,start+size);
     let content;
     if(method===0)content=data;
-    else if(method===8)content=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if(method===8)content=await inflateFile(data,length);
     else continue;
     out.push({name,bytes:content});
   }

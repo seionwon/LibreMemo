@@ -8,6 +8,7 @@ import {bookmarkTextAnchor,captureBookmarkLocations,findBookmarkText} from './bo
 import { SearchIndexCache } from './search-index.js';
 import {addBookSearchField} from './book-search-field.js';
 import { IsolatedRuntime,needsIsolatedRuntime } from './isolated-runtime.js';
+import { hideHints, showSource, quietNested, NO_LOOKUPS } from './connection-hints.js';
 import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning } from './utils.js';
 import { History, TEXT_TOOLS, DRAW_TOOLS, FILL_TOOLS, READING_FONTS, READING_FONT_FAMILIES, MONO_READING_FONTS, normalizeReadingFontFamily } from './model.js';
 import { DEFAULT_PREFERENCES } from './preferences.js';
@@ -22,6 +23,14 @@ import { LAYER_ID, LOCAL_CSP, BOOK_FORMATS, formatBookVolumeSummary, normalizeBo
 const NS = 'http://www.w3.org/2000/svg';
 const TOC_WIDTH_KEY = 'librememo-doc-toc-width-v1', TOC_EXPANDED_WIDTH_KEY = 'librememo-doc-toc-expanded-width-v1', TOC_MIN = 8, TOC_STRIP_SNAP = 48, TOC_MAX = 640, TOC_DEFAULT = 260;
 const svg = (doc, tag, attrs = {}) => { const node = doc.createElementNS(NS, tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value)); return node; };
+// A picture can have areas with links, and an older drawing keeps the address in xlink:href. A click on
+// one that is not caught takes the reader's own frame elsewhere, and the open document disappears.
+const linkHref = link => (link.getAttribute('href') ?? link.getAttribute('xlink:href') ?? '').trim();
+function linkAt(target) {
+  let link = target?.closest?.('a,area');
+  while (link && !link.hasAttribute('href') && !link.hasAttribute('xlink:href')) link = link.parentElement?.closest('a,area');
+  return link || null;
+}
 function penPath(points) {
   const coords = point => point.x.toFixed(2)+','+point.y.toFixed(2);
   const first = coords(points[0]);
@@ -54,10 +63,12 @@ export class Reader {
     this.loading.setAttribute('role', 'status'); this.loading.textContent = t('문서를 준비하는 중…'); host.append(this.loading);
     if (this.nativeScroll) this.applyZoom();
     this.ready = new Promise((resolve, reject) => {
-      this.frame.addEventListener('load', async () => {
+      let covered = false;
+      const opened = async () => {
         try {
           this.doc = this.frame.contentDocument;
           if (!this.doc?.body) throw new Error(t('HTML 문서를 표시하지 못했습니다.'));
+          showSource(this.doc, covered);
           if(parsed.pdfSource){
             this.pdf=new PdfReader(this,parsed.pdfSource);await this.pdf.open();
             if(this.disposed){resolve(this);return;}
@@ -86,9 +97,9 @@ export class Reader {
             const blockNavigation = event => {
               if (event.type !== 'click' && event.key !== 'Enter') return;
               const target = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
-              const link = target?.closest?.('a[href]');
+              const link = linkAt(target);
               if (link) {
-                const href = (link.getAttribute('href') || '').trim();
+                const href = linkHref(link);
                 if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) event.preventDefault();
               } else if (target?.closest?.('form')) event.preventDefault();
             };
@@ -136,13 +147,22 @@ export class Reader {
           this.frame.removeAttribute('aria-hidden'); this.viewport.setAttribute('aria-busy', 'false');this.loading.remove();
           this.callbacks.onView?.(); resolve(this);
         } catch (error) { reject(error); }
-      }, {once:true});
+      };
+      const prefix = '<!doctype html><head>'+NO_LOOKUPS+'<meta http-equiv="Content-Security-Policy" content="'+LOCAL_CSP+'">';
+      const load = source => {
+        this.frame.addEventListener('load', opened, {once:true});
+        if (this.nativeScroll) {
+          this.documentURL = URL.createObjectURL(new Blob([prefix,source],{type:'text/html;charset=utf-8'}));
+          this.frame.src = this.documentURL;
+        } else this.frame.srcdoc = prefix+source;
+      };
+      // Before the parser sees the source: some links would contact other servers at once, whatever the policy above says.
+      if (parsed.file) hideHints(parsed.file).then(source => {
+        if (this.disposed) { resolve(this); return; }
+        covered = source !== parsed.file; load(source);
+      }).catch(reject);
+      else { const source = hideHints(parsed.html); covered = source !== parsed.html; load(source); }
     });
-    const displaySource=new Blob(['<!doctype html><head><meta http-equiv="Content-Security-Policy" content="'+LOCAL_CSP+'">',parsed.file||parsed.html],{type:'text/html;charset=utf-8'});
-    if (this.nativeScroll) {
-      this.documentURL = URL.createObjectURL(displaySource);
-      this.frame.src = this.documentURL;
-    } else this.frame.srcdoc = '<!doctype html><head><meta http-equiv="Content-Security-Policy" content="'+LOCAL_CSP+'">'+parsed.html;
   }
   async adoptSavedMainFrame() {
     for(let depth=0;depth<3;depth++){
@@ -156,7 +176,7 @@ export class Reader {
         const loaded=()=>{if(ready())finish();};this.cancelFrameOpen=()=>finish(new DOMException(t('문서 열기가 취소되었습니다.'),'AbortError'));
         frame.addEventListener('load',loaded);timer=setTimeout(()=>finish(Error(t('저장된 본문 프레임을 열지 못했습니다.'))),15000);
         frame.loading='eager';
-        if(reload){const prepared=parseHTML(frame.getAttribute('srcdoc'),{source:this.metadata.source},{allowScripts:false,includeMetadata:true});frame.setAttribute('sandbox','allow-same-origin');frame.removeAttribute('src');frame.setAttribute('srcdoc',prepared.html);}
+        if(reload){const prepared=parseHTML(frame.getAttribute('srcdoc'),{source:this.metadata.source},{allowScripts:false,includeMetadata:true});frame.setAttribute('sandbox','allow-same-origin');frame.removeAttribute('src');frame.setAttribute('srcdoc',quietNested(prepared.html));}
         else if(ready())finish();
       });
       for(const node of [this.doc.documentElement,this.doc.body])for(const [key,value] of Object.entries({margin:'0',padding:'0',width:'100%',height:'100%',overflow:'hidden'}))node.style.setProperty(key,value,'important');
@@ -537,9 +557,9 @@ export class Reader {
           }
         }
       }
-      const link = target?.closest?.('a[href]');
+      const link = linkAt(target);
       if (!link) return;
-      const href = (link.getAttribute('href') || '').trim();
+      const href = linkHref(link);
       if (!href || href.startsWith('#') || (this.metadata.execution?.allowScripts && /^javascript:/i.test(href))) return;
       event.preventDefault();
       if (this.tool !== 'select' && !this.isInsideTocOrTopbar(link)) return;

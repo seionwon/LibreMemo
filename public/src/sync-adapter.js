@@ -3,25 +3,16 @@ import {UI_FONT_FIELDS} from './ui-fonts.js';
 import {listDocuments,getDocument,listRevisions,readLibrary,commitDeviceSync,syncRecordSnapshot,documentSource} from './storage.js';
 import {portableRecord,validateState,validateSettings,folderSettings} from './data-folder.js';
 import {localFileIdentity,localFileWithType,sameLocalFile} from './local-files.js';
-import {mergeLibraryFolders,validateFolders} from './library-folders.js';
+import {indexFolders,mergeLibraryFolders,validateFolders} from './library-folders.js';
 import {PREFERENCES_KEY,PRESET_PALETTES,normalizePreferences} from './preferences.js';
 import {describeDesignTheme} from './app-themes.js';
 
 export const DEVICE_SYNC_FORMAT='LibreMemo.sync';
-export const DEVICE_SYNC_LIMIT=1300000;
 export const DEVICE_SYNC_STREAM_LIMIT=2*1024*1024*1024;
 const idOK=id=>typeof id==='string'&&/^[\w-]{1,80}$/.test(id);
 const syncEligible=record=>!record.trashedAt;
 const markCounts=(prefix,record)=>prefix+t(' · 북마크 {n}개',{n:record.metadata.bookmarks.length});
-const sizeError=()=>Error(t('중계 서비스의 전송 용량을 넘습니다. 두 기기의 앱을 최신 버전으로 열고, 문서를 나누어 동기화해주세요.'));
-const b64=bytes=>{let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(text);};
 const fingerprint=async record=>{const text=JSON.stringify({title:record.title,name:record.name,sourceIdentity:record.sourceIdentity,metadata:record.metadata,trashedAt:record.trashedAt,...(record.starredAt?{starredAt:record.starredAt}:{})});return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(n=>n.toString(16).padStart(2,'0')).join('');};
-async function pack(blob){if(blob.size>800000)throw sizeError();return {mime:blob.type,bytes:b64(new Uint8Array(await blob.arrayBuffer())),identity:await localFileIdentity(blob)};}
-async function unpack(body){
-  if(!body||typeof body.bytes!=='string'||body.bytes.length>DEVICE_SYNC_LIMIT||!/^[A-Za-z0-9+/]*={0,2}$/.test(body.bytes))throw Error(t('받은 원본 파일이 손상되었습니다.'));
-  const text=atob(body.bytes),blob=new Blob([Uint8Array.from(text,c=>c.charCodeAt(0))],{type:typeof body.mime==='string'?body.mime:'text/html'});
-  if(!sameLocalFile(await localFileIdentity(blob),body.identity))throw Error(t('받은 원본 파일의 검증에 실패했습니다. 기존 문서는 유지됩니다.'));return blob;
-}
 const contentOf=record=>record.file?{file:record.file,...(record.originalFile?{originalFile:record.originalFile}:{})}:{html:record.html,...(record.originalFile?{originalFile:record.originalFile}:{})};
 const validStamp=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const stableJSON=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
@@ -171,20 +162,12 @@ export class DeviceSyncAdapter {
   check(){if(!this.isActive())throw new DOMException(t('동기화를 닫았습니다.'),'AbortError');}
   async analyzeSyncData(initial){const ids=await this.getSyncTargetIds(initial),wanted=ids?new Set(ids):null,docs=(await this.ops.listDocuments({includeTrashed:false})).filter(syncEligible),targets=wanted?docs.filter(d=>wanted.has(d.id)):docs;return {type:ids?'single':'full',count:targets.length,label:ids?targets[0]?.title:t('서재 전체')};}
   async getSyncTargetIds(initial){return initial?(Array.isArray(initial)?initial:[initial]):undefined;}
-  async getBackupData(ids,exclude=[]){
-    this.check();this.sentChoices.clear();const library=await this.ops.readLibrary(),documents=[],wanted=ids?new Set(ids):null,excluded=new Set(exclude);let packedBytes=0;
-    for(const header of library.documents){
-      if(!syncEligible(header)||wanted&&!wanted.has(header.id)||excluded.has(header.id))continue;
-      const doc=await this.ops.getDocument(header.id);if(!doc)throw Error(t('전송할 문서가 변경되었습니다. 다시 시작해주세요.'));
-      if(!syncEligible(doc))continue;
-      const source=documentSource(doc),record=portableRecord(doc);
-      if(!record.sourceIdentity)record.sourceIdentity=await localFileIdentity(doc.originalFile||source);
-      const state=validateState({record,revisions:await this.ops.listRevisions(doc.id)},doc.id);
-      const body=this.includeSources?await pack(source):null,original=this.includeSources&&doc.originalFile?await pack(doc.originalFile):null;
-      const entry={...await this.outgoingState(state),body,original,sourceType:doc.file?'file':'html'};packedBytes+=new Blob([JSON.stringify(entry)]).size;if(packedBytes>DEVICE_SYNC_LIMIT)throw sizeError();documents.push(entry);this.check();
-    }
-    const result={format:DEVICE_SYNC_FORMAT,version:1,documents,folders:validateFolders(library.folders),...this.settingsPayload(ids),logs:documents.map(d=>({title:d.record.title}))};
-    if(new Blob([JSON.stringify(result)]).size>DEVICE_SYNC_LIMIT)throw sizeError();return result;
+  /** Chosen documents bring only the folders they are in. The names of the other folders are not part of what was shared. */
+  outgoingFolders(folders,documents,ids){
+    const all=validateFolders(folders);if(!ids)return all;
+    const {byId}=indexFolders(all),needed=new Set();
+    for(const {record} of documents)for(let folder=byId.get(record.folderId);folder&&!needed.has(folder.id);folder=byId.get(folder.parentId))needed.add(folder.id);
+    return all.filter(folder=>needed.has(folder.id));
   }
   async getStreamBundle(ids,exclude=[]){
     this.check();this.sentChoices.clear();const library=await this.ops.readLibrary(),documents=[],files=new Map(),descriptors=[],identities=new Map(),wanted=ids?new Set(ids):null,excluded=new Set(exclude);let total=0;
@@ -203,7 +186,7 @@ export class DeviceSyncAdapter {
       const state=validateState({record,revisions:await this.ops.listRevisions(doc.id)},doc.id);
       documents.push({...await this.outgoingState(state),body:this.includeSources?await add(source):null,original:this.includeSources&&doc.originalFile?await add(doc.originalFile):null,sourceType:doc.file?'file':'html'});this.check();
     }
-    const manifest={format:DEVICE_SYNC_FORMAT,version:2,documents,files:descriptors,folders:validateFolders(library.folders),...this.settingsPayload(ids),logs:documents.map(d=>({title:d.record.title}))};
+    const manifest={format:DEVICE_SYNC_FORMAT,version:2,documents,files:descriptors,folders:this.outgoingFolders(library.folders,documents,ids),...this.settingsPayload(ids),logs:documents.map(d=>({title:d.record.title}))};
     validateStreamManifest(manifest);return {manifest,files};
   }
   async findReusableStreamFiles(manifest){
@@ -240,20 +223,6 @@ export class DeviceSyncAdapter {
     for(const [id,descriptor] of descriptors){if(!used.has(id))continue;const blob=files.get(id);if(!(blob instanceof Blob)||blob.size!==descriptor.size||!sameLocalFile(await localFileIdentity(blob),descriptor.identity))throw Error(t('받은 원본 파일의 검증에 실패했습니다. 기존 문서는 유지됩니다.'));verified.set(id,blob);this.check();}
     const incoming=await Promise.all(documents.map(async value=>({...validateState(value,value.record.id),choiceToken:value.choiceToken,annotationDecision:value.annotationDecision,body:value.body===null?null:verified.get(value.body),original:value.original===null?null:verified.get(value.original),sourceType:value.sourceType,fingerprint:await fingerprint(value.record)})));
     return this.mergePreparedData(manifest,incoming,resolver);
-  }
-  async mergeBackupData(data,resolver){
-    this.check();
-    if(data?.format!==DEVICE_SYNC_FORMAT||data.version!==1||!Array.isArray(data.documents)||data.documents.length>10000||new Blob([JSON.stringify(data)]).size>DEVICE_SYNC_LIMIT)throw Error(t('지원하지 않거나 너무 큰 LibreMemo 동기화 데이터입니다.'));
-    const remoteFolders=validateFolders(data.folders),folderIds=new Set(remoteFolders.map(folder=>folder.id)),settings=data.settings===null?null:validateSettings(data.settings),seen=new Set(),incoming=[];
-    for(const value of data.documents){
-      if(!idOK(value?.record?.id)||seen.has(value.record.id)||!['html','file'].includes(value.sourceType))throw Error(t('받은 문서 목록이 손상되었습니다.'));seen.add(value.record.id);
-      const state=validateState(value,value.record.id);validateChoiceEnvelope(value);
-      if(state.record.folderId&&!folderIds.has(state.record.folderId))throw Error(t('받은 문서의 상대 폴더가 없습니다.'));
-      if(!syncEligible(state.record))continue;
-      const body=value.body?await unpack(value.body):null,original=value.original?await unpack(value.original):null;
-      incoming.push({...state,choiceToken:value.choiceToken,annotationDecision:value.annotationDecision,body,original,sourceType:value.sourceType,fingerprint:await fingerprint(state.record)});
-    }
-    return this.mergePreparedData(data,incoming,resolver);
   }
   async mergePreparedData(data,incoming,resolver){
     this.check();const remoteFolders=validateFolders(data.folders);if(data.settings!==null)validateSettings(data.settings);

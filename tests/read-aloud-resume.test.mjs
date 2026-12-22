@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
 import {createReadAloud} from '../public/src/read-aloud.js';
 import {documentFor,NodeFilter,installDOM} from './dom.mjs';
 import {textIndex,selectionAnchor,currentSection,serializeHTML,wrapOffsets} from '../public/src/document.js';
@@ -901,4 +903,13 @@ test('a long document is read from the sentence on screen, and counted to its en
   a.spoken.at(-1).onend();assert.equal(a.spoken.at(-1).text,`문장 ${at+1}입니다.`);
   assert.ok(Date.now()-began<5000,'starting far down a long document must not take seconds: '+(Date.now()-began)+'ms');
   a.player.dispose();
+});
+test('a formula that breaks off is read to its end instead of keeping the app busy for ever',async()=>{
+  // The words of a formula, in a context with a time limit: a loop without an end cannot be stopped from inside.
+  const source=await readFile(new URL('../public/src/read-aloud.js',import.meta.url),'utf8'),part=source.slice(source.indexOf('  var GREEK = {'),source.indexOf('  function verbalize('));
+  const speak=tex=>vm.runInNewContext(part+';texSpeak('+JSON.stringify(tex)+',"ko")',{W:{}},{timeout:3000});
+  assert.equal(speak('\\sqrt[3]{x}+1'),'3제곱근 x 더하기 1');
+  for(const broken of ['x+\\sqrt[n','\\sqrt[n','a\\sqrt[','\\frac{','x^{','x_','\\sum_','\\begin{matrix','\\end','\\'])assert.equal(typeof speak(broken),'string',broken);
+  const f=fixture({html:'<html><head></head><body><main><p>수식 <span class="katex"><math><annotation>x+\\sqrt[n</annotation></math></span> 입니다.</p></main></body></html>'});
+  f.play();assert.match(f.spoken[0].text,/^수식 x 더하기 루트 .*n 입니다\.$/);
 });

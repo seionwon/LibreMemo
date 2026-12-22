@@ -3578,9 +3578,9 @@ shard.test('real Chrome: Pages-only zoomable images and SVG diagrams open on cli
 
     // 4. Clicking inline SVG diagram opens themed vector lightbox and preserves CSS custom properties.
     await clickDocumentControl(page,'#diagram');
-    await page.waitFor('!!document.querySelector("[data-image-lightbox] svg")');
-    const svgInfo=await page.evaluate(`(()=>{const box=document.querySelector('[data-image-lightbox]'),s=box.querySelector('[data-lightbox-surface]');return {caption:box.querySelector('[data-lightbox-caption]')?.textContent,accent:s.style.getPropertyValue('--figure-accent').trim(),hasSvg:!!box.querySelector('svg rect')};})()`);
-    assert.deepEqual(svgInfo,{caption:'벡터 도표 그림',accent:'#2563eb',hasSvg:true});
+    await page.waitFor('document.querySelector("[data-image-lightbox] img")?.complete&&document.querySelector("[data-image-lightbox] img").naturalWidth>0');
+    const svgInfo=await page.evaluate(`(()=>{const box=document.querySelector('[data-image-lightbox]'),img=box.querySelector('img'),file=decodeURIComponent(img.src.slice(img.src.indexOf(',')+1)),svg=new DOMParser().parseFromString(file,'image/svg+xml').documentElement;return {caption:box.querySelector('[data-lightbox-caption]')?.textContent,accent:svg.style.getPropertyValue('--figure-accent').trim(),hasSvg:!!svg.querySelector('rect'),inPage:!!box.querySelector('svg')};})()`);
+    assert.deepEqual(svgInfo,{caption:'벡터 도표 그림',accent:'#2563eb',hasSvg:true,inPage:false});
     await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:640,y:450,deltaX:0,deltaY:-180});
     await page.waitFor('Number(document.querySelector("[data-image-lightbox]").dataset.scale)>1.3');
     await mkdir(join(root,'test-results'),{recursive:true});

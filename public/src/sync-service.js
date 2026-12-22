@@ -1,6 +1,7 @@
-// Ported from MemoSuite sync/SyncService.ts; protocol/encryption intentionally preserved.
+// The connection to the public relay, ported from MemoSuite sync/SyncService.ts. The room, topic and encryption are
+// unchanged. It carries connection messages only: anyone may write to the relay, so it must never be able to ask for the
+// library or to deliver one. Documents travel between the devices themselves (sync-device-service.js).
 import {t} from './i18n.js';
-import { encryptData, decryptData, deriveTopic } from "./sync-crypto.js";
 export const cleanRoomId = (roomId) => {
   return roomId.trim().replace(/[^a-zA-Z0-9_-]/g, "-").toUpperCase();
 };
@@ -14,12 +15,9 @@ export class SyncService {
   topic = null;
   isHost = false;
   seenMessageIds = /* @__PURE__ */ new Set();
-  isSyncing = false;
   isProcessing = false;
   messageQueue = [];
   instanceId = Math.random().toString(36).substring(2, 10);
-  hasSentInitialSync = false;
-  mergedExcludeIds = [];
   heartbeatTimer = null;
   reconnectTimer = null;
   isDestroyed = false;
@@ -31,16 +29,6 @@ export class SyncService {
     if (this.isDestroyed) return;
     this.options.onStatusChange(status, message);
   }
-  async initialize(roomId) {
-    this.isHost = true;
-    this.roomId = cleanRoomId(roomId);
-    this.topic = await deriveTopic(this.roomId);
-    await this.analyzeSyncData();
-    this.setStatus("connecting", "Connecting to relay server...");
-    await this.connectRelay();
-    this.setStatus("ready", `Room ID: ${this.roomId} - Waiting for peer...`);
-    return this.roomId;
-  }
   async analyzeSyncData() {
     if (!this.options.onSyncInfo) return;
     try {
@@ -49,16 +37,6 @@ export class SyncService {
     } catch (e) {
       console.error("Failed to analyze sync data", e);
     }
-  }
-  async connect(targetRoomId) {
-    this.isHost = false;
-    this.roomId = cleanRoomId(targetRoomId);
-    this.topic = await deriveTopic(this.roomId);
-    this.setStatus("connecting", "Connecting to relay server...");
-    await this.connectRelay();
-    console.log("Sending join message...");
-    await this.sendRelayMessage({ type: "join" });
-    this.setStatus("connected", "Found peer! Waiting for source data...");
   }
   async connectRelay() {
     if (this.ws) {
@@ -132,88 +110,6 @@ export class SyncService {
       this.processQueue();
     }
   }
-  async handleRelayMessage(msg) {
-    if (this.isDestroyed) return;
-    if (msg.attachment) {
-      if (msg.tags && msg.tags.includes(`inst_${this.instanceId}`)) {
-        return;
-      }
-      await this.downloadAndProcessAttachment(msg.attachment.url);
-      return;
-    }
-    let payload;
-    try {
-      payload = JSON.parse(msg.message);
-    } catch (e) {
-      return;
-    }
-    if (payload.instanceId === this.instanceId) {
-      return;
-    }
-    switch (payload.type) {
-      case "join":
-        if (this.isHost) {
-          this.setStatus("syncing", "Peer joined! Packaging local data...");
-          setTimeout(() => this.syncData(), 500);
-        }
-        break;
-      case "sync_data":
-        if (payload.data) {
-          await this.processReceivedEncodedData(payload.data);
-        }
-        break;
-      case "sync_complete_ack":
-        if (!this.isHost) {
-          console.log("Received ACK from Host, finalizing sync");
-          this.setStatus("completed", "Sync completed! All data mirrored.");
-          this.options.onDataReceived();
-        } else {
-          console.log("Received ACK from Client");
-          this.setStatus("completed", "Sync verified by peer.");
-          this.options.onDataReceived();
-        }
-        break;
-    }
-  }
-  async syncData() {
-    if (!this.roomId || this.isSyncing) {
-      return;
-    }
-    try {
-      this.isSyncing = true;
-      this.hasSentInitialSync = true;
-      this.setStatus("syncing", "Scanning items to share...");
-      const targetLogIds = await this.options.adapter.getSyncTargetIds(this.options.initialDataLogId);
-      this.setStatus("syncing", "Syncing encrypted content...");
-      const data = await this.options.adapter.getBackupData(targetLogIds, this.mergedExcludeIds);
-      const jsonStr = JSON.stringify(data);
-      const encrypted = await encryptData(jsonStr, this.roomId);
-      const finalData = (targetLogIds ? "PARTIAL:" : "FULL:") + encrypted;
-      if (finalData.length > 2e3) {
-        await this.sendRelayAttachment(finalData);
-      } else {
-        await this.sendRelayMessage({
-          type: "sync_data",
-          data: finalData
-        });
-      }
-      if (this.options.initialDataLogId) {
-        this.setStatus("completed", "Item shared successfully!");
-        this.options.onDataReceived();
-      } else {
-        if (this.isHost) {
-          this.setStatus("syncing", "Data sent! Waiting for peer updates...");
-        } else {
-          this.setStatus("syncing", "Local changes sent! Waiting for verification...");
-        }
-      }
-    } catch (err) {
-      console.error("Sync failed:", err);
-      this.setStatus("error", `Sync error: ${err?.message || String(err)}`);
-    } finally {
-      this.isSyncing = false;
-    }
-  }
   async sendRelayAttachment(encryptedData) {
     if (!this.roomId) return;
     const tags = [this.isHost ? "host" : "client", `inst_${this.instanceId}`];
@@ -241,75 +137,6 @@ export class SyncService {
     });
     if (!response.ok) {
       throw new Error(`Message failed: ${response.status} ${response.statusText}`);
-    }
-  }
-  async downloadAndProcessAttachment(url) {
-    try {
-      const safe = new URL(url);
-      if(safe.origin !== RELAY_BASE || !safe.pathname.startsWith("/file/")) throw Error("Unexpected relay attachment");
-      const response = await fetch(url,{signal:this.abort.signal});
-      if (!response.ok) throw new Error("Download failed");
-      if(Number(response.headers.get("content-length"))>2000000)throw Error("Relay data too large");
-      const encodedData = await response.text();
-      if(encodedData.length>2000000)throw Error("Relay data too large");
-      await this.processReceivedEncodedData(encodedData);
-    } catch (err) {
-      this.setStatus("error", `Download error: ${err?.message || String(err)}`);
-    }
-  }
-  async processReceivedEncodedData(encodedData) {
-    let isPartial = false;
-    let realEncodedData = encodedData;
-    if (encodedData.startsWith("PARTIAL:")) {
-      isPartial = true;
-      realEncodedData = encodedData.substring(8);
-    } else if (encodedData.startsWith("FULL:")) {
-      isPartial = false;
-      realEncodedData = encodedData.substring(5);
-    }
-    let decrypted = "";
-    try {
-      this.setStatus("syncing", "Decrypting package...");
-      decrypted = await decryptData(realEncodedData, this.roomId);
-    } catch (e) {
-      this.setStatus("error", "Decryption failed. Check room ID.");
-      return;
-    }
-    let data;
-    try {
-      data = JSON.parse(decrypted);
-      this.updateSyncInfoMeta(data, isPartial);
-    } catch (e) {
-      this.setStatus("error", "Data parsing failed.");
-      return;
-    }
-    if (this.isDestroyed) return;
-    try {
-      this.setStatus("merging", "Merging database changes...");
-      const excludeIds = await this.options.adapter.mergeBackupData(data, this.options.onConflict);
-      if (Array.isArray(excludeIds)) {
-        this.mergedExcludeIds = excludeIds;
-      }
-      if (this.isHost) {
-        console.log("Host merged client data. Sending ACK and finalizing.");
-        await this.sendRelayMessage({ type: "sync_complete_ack" });
-        this.setStatus("completed", "Sync completed! Exchange verified.");
-        this.options.onDataReceived();
-      } else {
-        if (!isPartial) {
-          if (!this.hasSentInitialSync) {
-            console.log("Client merged host data. Sending local updates back.");
-            await this.syncData();
-          } else {
-            console.log("Client already sent data. Waiting for host verification.");
-          }
-        } else {
-          this.setStatus("completed", "Item received successfully!");
-          this.options.onDataReceived();
-        }
-      }
-    } catch (err) {
-      this.setStatus("error", `Merge error: ${err?.message || String(err)}`);
     }
   }
   updateSyncInfoMeta(data, isPartial) {

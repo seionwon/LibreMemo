@@ -81,9 +81,15 @@ async function prune(){
 }
 self.addEventListener('install',event=>event.waitUntil(prepare()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+// The page around the frame that runs a document's own scripts (isolated-runtime.js). GitHub Pages cannot send headers of
+// its own, and only this header stops every connection from inside: WebRTC, and the link hints a script adds. The inner
+// frame inherits this policy, so it must not forbid scripts.
+const ROOM=new URL('script-room.html',BASE).pathname;
+const scriptRoom=()=>new Response('<!doctype html><html data-librememo-script-room><meta charset="utf-8"><title>LibreMemo</title><body>',{headers:{'Content-Type':'text/html;charset=utf-8','Connection-Allowlist':'()','Content-Security-Policy':"frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"}});
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(event.request.method!=='GET'||url.origin!==BASE.origin||!url.pathname.startsWith(BASE.pathname))return;
+  if(url.pathname===ROOM){event.respondWith(scriptRoom());return;}
   if(url.searchParams.has('librememo-version-check')&&url.pathname===new URL('src/version.js',BASE).pathname)return;
   event.respondWith((async()=>{
     const navigation=event.request.mode==='navigate'&&application(url.href);

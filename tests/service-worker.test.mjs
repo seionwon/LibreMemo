@@ -116,3 +116,15 @@ test('explicit version check probes bypass SW cache while normal module and asse
   assert.match(await(await one.fetch('src/version.js',{id:'page'})).text(),/one/);
   assert.match(await(await one.fetch('styles.css?librememo-version-check=12345',{id:'page'})).text(),/one/);
 });
+test('the page around a document\'s own scripts comes from the worker, with the header that stops every connection from inside',async()=>{
+  const f=fixture();f.client('page');const worker=f.worker('one');await worker.event('install');await worker.event('activate');f.requests.length=0;
+  for(const path of ['script-room.html','script-room.html?anything']){
+    const response=await worker.fetch(path,{id:'page',navigation:true,next:'room'}),policy=response.headers.get('Content-Security-Policy');
+    assert.equal(response.status,200);assert.equal(response.headers.get('Connection-Allowlist'),'()');assert.match(response.headers.get('Content-Type'),/^text\/html/);
+    for(const directive of ["frame-src 'none'","object-src 'none'","base-uri 'none'","form-action 'none'"])assert.ok(policy.includes(directive));
+    assert.doesNotMatch(policy,/default-src|script-src/,'the frame inside inherits this policy and has to run scripts');
+    const html=await response.text();assert.match(html,/<html data-librememo-script-room>/);assert.doesNotMatch(html,/<script|<link|src=/);
+  }
+  assert.deepEqual(f.requests,[],'no server is asked for this page');
+  assert.match(await(await worker.fetch('styles.css',{id:'page'})).text(),/one/);
+});

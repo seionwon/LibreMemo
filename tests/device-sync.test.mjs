@@ -92,16 +92,16 @@ test('MemoSuite room normalization, topic derivation and AES encryption remain c
 });
 test('live documents, bookmarks, positions and history transfer while trash stays local',async()=>{
  const a=fixture([await record('live'),await record('trash',{trash:true})],[],'원래-루트'),b=fixture([],[],'다른-루트');
- const data=await a.adapter().getBackupData();assert.equal(data.documents.length,1);assert.ok(!JSON.stringify(data).includes('원래-루트'));assert.ok(!JSON.stringify(data).includes('root-folder-name'));
- assert.equal((await a.adapter().analyzeSyncData()).count,1);await b.adapter({isHost:()=>false}).mergeBackupData(data);
+ const data=await a.adapter().getStreamBundle();assert.equal(data.manifest.documents.length,1);assert.ok(!JSON.stringify(data.manifest).includes('원래-루트'));assert.ok(!JSON.stringify(data.manifest).includes('root-folder-name'));
+ assert.equal((await a.adapter().analyzeSyncData()).count,1);await b.adapter({isHost:()=>false}).mergeStreamBundle(data);
  assert.equal(b.docs.has('trash'),false);assert.equal(a.docs.get('trash').trashedAt,3000);assert.equal(b.docs.get('live').metadata.view.scrollTop,100);assert.equal(b.history.has('trash'),false);assert.equal(b.storage.getItem('root-folder-name'),'다른-루트');
 });
 test('relative folders merge into this device root despite different folder IDs and root names',async()=>{
  const a=fixture([await record('book',{folderId:'source-sub'})],[{id:'source-sub',parentId:'',name:'책'}],'A'),b=fixture([],[{id:'target-sub',parentId:'',name:'책'}],'B');
- await b.adapter().mergeBackupData(await a.adapter().getBackupData());assert.equal(b.docs.get('book').folderId,'target-sub');assert.equal(b.folders.length,1);assert.equal(b.storage.getItem('root-folder-name'),'B');
+ await b.adapter().mergeStreamBundle(await a.adapter().getStreamBundle());assert.equal(b.docs.get('book').folderId,'target-sub');assert.equal(b.folders.length,1);assert.equal(b.storage.getItem('root-folder-name'),'B');
 });
 test('selected item sharing and mirrored exclusions do not send unrelated items',async()=>{
- const a=fixture([await record('one'),await record('two')]);const adapter=a.adapter();assert.deepEqual(await adapter.getSyncTargetIds('two'),['two']);assert.deepEqual((await adapter.getBackupData(['two'])).documents.map(d=>d.record.id),['two']);assert.deepEqual((await adapter.getBackupData(undefined,['one'])).documents.map(d=>d.record.id),['two']);
+ const a=fixture([await record('one'),await record('two')]);const adapter=a.adapter();assert.deepEqual(await adapter.getSyncTargetIds('two'),['two']);assert.deepEqual((await adapter.getStreamBundle(['two'])).manifest.documents.map(d=>d.record.id),['two']);assert.deepEqual((await adapter.getStreamBundle(undefined,['one'])).manifest.documents.map(d=>d.record.id),['two']);
 });
 test('a single annotation after a completed sync asks once and keeps the original in either direction',async()=>{
  const a=fixture([await record('book')]),b=fixture();
@@ -130,32 +130,40 @@ test('canceling document conflicts commits nothing and keeping both retains veri
  }
 });
 test('conflicts support local, remote with a full safety copy, and keep both without repeated copies',async()=>{
- const a=fixture([await record('same',{html:'<p>remote</p>'})]);const packet=await a.adapter().getBackupData();
+ const a=fixture([await record('same',{html:'<p>remote</p>'})]);const packet=await a.adapter().getStreamBundle();
  for(const choice of ['local','remote','both']){
-  const local=await record('same',{html:'<p>local</p>'}),b=fixture([local]);await b.adapter().mergeBackupData(packet,async conflicts=>{assert.equal(conflicts.length,1);return [choice];});
+  const local=await record('same',{html:'<p>local</p>'}),b=fixture([local]);await b.adapter().mergeStreamBundle(packet,async conflicts=>{assert.equal(conflicts.length,1);return [choice];});
   assert.equal(b.docs.size,choice==='local'?1:2);
   if(choice==='local')assert.equal(b.docs.get('same').html,'<p>local</p>');
   else if(choice==='remote'){assert.equal(b.docs.get('same').html,'<p>remote</p>');assert.equal(b.docs.get('same').trashedAt,undefined);assert.ok([...b.docs.values()].some(d=>d.title.includes('보관본')&&d.html==='<p>local</p>'));}
-  else{assert.equal(b.docs.get('same').html,'<p>local</p>');assert.ok([...b.docs.values()].some(d=>d.html==='<p>remote</p>'));await b.adapter().mergeBackupData(packet);assert.equal(b.docs.size,2);}
+  else{assert.equal(b.docs.get('same').html,'<p>local</p>');assert.ok([...b.docs.values()].some(d=>d.html==='<p>remote</p>'));await b.adapter().mergeStreamBundle(packet);assert.equal(b.docs.size,2);}
  }
 });
 test('metadata-only sync keeps a matching original and fails atomically if the original is absent',async()=>{
- const a=fixture([await record('same')]),packet=await a.adapter({includeSources:false}).getBackupData();assert.equal(packet.documents[0].body,null);
- const b=fixture([await record('same')]);packet.documents[0].record.metadata.view.scrollTop=300;await b.adapter().mergeBackupData(packet,async()=>['remote']);assert.equal(b.docs.get('same').html,'<h1>same</h1>');assert.equal(b.docs.get('same').metadata.view.scrollTop,300);
- const empty=fixture();await assert.rejects(empty.adapter().mergeBackupData(packet),/원본/);assert.equal(empty.calls.length,0);
+ const a=fixture([await record('same')]),packet=await a.adapter({includeSources:false}).getStreamBundle();assert.equal(packet.manifest.documents[0].body,null);assert.equal(packet.files.size,0);
+ const b=fixture([await record('same')]);packet.manifest.documents[0].record.metadata.view.scrollTop=300;await b.adapter().mergeStreamBundle(packet,async()=>['remote']);assert.equal(b.docs.get('same').html,'<h1>same</h1>');assert.equal(b.docs.get('same').metadata.view.scrollTop,300);
+ const empty=fixture();await assert.rejects(empty.adapter().mergeStreamBundle(packet),/원본/);assert.equal(empty.calls.length,0);
 });
 test('wrong app, corrupt bytes, invalid annotations and cancelled imports never write data',async()=>{
- const a=fixture([await record('test')]),packet=await a.adapter().getBackupData(),b=fixture();
- await assert.rejects(b.adapter().mergeBackupData({...packet,format:'MemoSuite'}),/지원/);
- const corrupt=structuredClone(packet);corrupt.documents[0].body.bytes=btoa('tampered');await assert.rejects(b.adapter().mergeBackupData(corrupt),/검증/);
- const bad=structuredClone(packet);bad.documents[0].record.metadata.annotations=[{id:'bad'}];await assert.rejects(b.adapter().mergeBackupData(bad),/주석/);
- await assert.rejects(b.adapter({isActive:()=>false}).mergeBackupData(packet),/닫았/);assert.equal(b.calls.length,0);
+ const a=fixture([await record('test')]),packet=await a.adapter().getStreamBundle(),b=fixture();
+ await assert.rejects(b.adapter().mergeStreamBundle({...packet,manifest:{...packet.manifest,format:'MemoSuite'}}),/지원/);
+ await assert.rejects(b.adapter().mergeStreamBundle({...packet,files:new Map([[1,new Blob(['tampered'])]])}),/검증/);
+ const bad=structuredClone(packet.manifest);bad.documents[0].record.metadata.annotations=[{id:'bad'}];await assert.rejects(b.adapter().mergeStreamBundle({...packet,manifest:bad}),/주석/);
+ await assert.rejects(b.adapter({isActive:()=>false}).mergeStreamBundle(packet),/닫았/);assert.equal(b.calls.length,0);
 });
-test('legacy relay packets keep their size bound while metadata-only remains available',async()=>{
- const a=fixture([await record('large',{html:'x'.repeat(900000)})]);await assert.rejects(a.adapter().getBackupData(),/전송 용량/);assert.equal((await a.adapter({includeSources:false}).getBackupData()).documents[0].body,null);
+test('sharing chosen documents sends only the folders they are in, in both directions, and a full sync sends them all',async()=>{
+ const folder=(id,name,parentId='')=>({id,parentId,name}),names=bundle=>bundle.manifest.folders.map(f=>f.name).sort();
+ const tree=()=>[folder('work','회사'),folder('plan','기획','work'),folder('secret','비밀 계획','work'),folder('clinic','병원'),folder('empty','빈 폴더')];
+ const a=fixture([await record('book',{folderId:'plan'}),await record('hidden',{folderId:'secret'}),await record('top')],tree()),b=fixture();
+ const shared=await a.adapter().getStreamBundle(['book']);assert.deepEqual(names(shared),['기획','회사']);assert.ok(!JSON.stringify(shared.manifest).includes('비밀'));
+ assert.deepEqual(names(await a.adapter().getStreamBundle(['top'])),[]);assert.deepEqual(names(await a.adapter().getStreamBundle()),['기획','병원','비밀 계획','빈 폴더','회사']);
+ await b.adapter({isHost:()=>false}).mergeStreamBundle(shared);assert.deepEqual(b.folders.map(f=>f.name).sort(),['기획','회사']);assert.equal(b.folders.find(f=>f.id===b.docs.get('book').folderId).name,'기획');
+ // The reply to a shared document keeps the names of the other device private too.
+ const phone=fixture([await record('book',{annotations:[syncNote('phone')],folderId:'reading'})],[folder('reading','읽는 중'),folder('diary','일기')]),join=phone.adapter({includeSettings:false,isHost:()=>false});
+ await join.mergeStreamBundle(await a.adapter({includeSettings:false}).getStreamBundle(['book']),()=>['merge']);
+ assert.ok(!names(await join.getStreamBundle(join.annotationReplyIds())).includes('일기'));
 });
-
-test('stream bundles transfer large live originals without base64 relay limits or duplicate source bytes',async()=>{
+test('stream bundles transfer large live originals without duplicate source bytes',async()=>{
  const blob=new Blob(Array(12).fill(new Uint8Array(1024*1024).fill(65)),{type:'text/html'}),large=await record('large-book');delete large.html;large.file=blob;large.originalFile=blob;large.sourceIdentity=await localFileIdentity(blob);
  const a=fixture([large],[],'맥북 원본'),b=fixture([],[],'폰의 다른 루트'),bundle=await a.adapter().getStreamBundle();
  assert.equal(bundle.files.size,1);assert.equal(bundle.manifest.files[0].size,12*1024*1024);assert.equal(bundle.manifest.documents[0].body,bundle.manifest.documents[0].original);assert.ok(JSON.stringify(bundle.manifest).length<5000);
@@ -179,12 +187,12 @@ test('live existing sources are reused across different IDs and filenames withou
  assert.equal(b.calls.length,0);assert.equal(b.docs.get('phone-copy').trashedAt,undefined);
 });
 
-test('both outgoing formats and selected shares exclude trash before reading originals or history',async()=>{
+test('outgoing bundles and selected shares exclude trash before reading originals or history',async()=>{
  const a=fixture([await record('live'),await record('deleted',{trash:true})]),reads=[];
  const adapter=a.adapter({operations:{...a.operations,getDocument:async id=>{assert.notEqual(id,'deleted');reads.push(id);return a.operations.getDocument(id);},listRevisions:async id=>{assert.notEqual(id,'deleted');return a.operations.listRevisions(id);}}});
  assert.equal((await adapter.analyzeSyncData()).count,1);assert.equal((await adapter.analyzeSyncData('deleted')).count,0);
- assert.deepEqual((await adapter.getBackupData()).documents.map(v=>v.record.id),['live']);assert.deepEqual((await adapter.getStreamBundle()).manifest.documents.map(v=>v.record.id),['live']);
- assert.equal((await adapter.getBackupData(['deleted'])).documents.length,0);const empty=await adapter.getStreamBundle(['deleted']);assert.equal(empty.files.size,0);assert.equal(empty.manifest.files.length,0);assert.equal(empty.manifest.logs.length,0);assert.deepEqual(reads,['live','live']);
+ assert.deepEqual((await adapter.getStreamBundle()).manifest.documents.map(v=>v.record.id),['live']);
+ const empty=await adapter.getStreamBundle(['deleted']);assert.equal(empty.files.size,0);assert.equal(empty.manifest.files.length,0);assert.equal(empty.manifest.logs.length,0);assert.deepEqual(reads,['live']);
 });
 test('remote summaries count live documents rather than older peers trash logs',async()=>{
  const events=[],service=new SyncService({onSyncInfo:value=>events.push(value)});
@@ -195,15 +203,12 @@ test('trash is never a reusable source, and a document trashed after the header 
  const remote=await record('remote'),bundle=await fixture([remote]).adapter().getStreamBundle(),local=await record('deleted',{trash:true,html:remote.html}),a=fixture([local]);
  const adapter=a.adapter({operations:{...a.operations,getDocument:()=>assert.fail('A trash body must not be read')}});assert.equal((await adapter.findReusableStreamFiles(bundle.manifest)).size,0);
  const live=fixture([await record('changed')]),raced=live.adapter({operations:{...live.operations,getDocument:async id=>({...await live.operations.getDocument(id),trashedAt:4000}),listRevisions:()=>assert.fail('A newly trashed history must not be read')}});
- assert.equal((await raced.getStreamBundle()).files.size,0);assert.equal((await raced.getBackupData()).documents.length,0);
+ const empty=await raced.getStreamBundle();assert.equal(empty.files.size,0);assert.equal(empty.manifest.documents.length,0);
 });
 test('received trash from an older peer cannot alter live documents or import its history',async()=>{
- for(const format of [1,2]){
-  const source=fixture([await record('same')]),target=fixture([await record('same',{html:'<p>local</p>'})]),before=structuredClone(target.docs.get('same'));
-  if(format===1){const data=await source.adapter().getBackupData();data.documents[0].record.trashedAt=3000;data.documents[0].body={bytes:'not decoded'};await target.adapter().mergeBackupData(data,()=>assert.fail('Trash cannot create a conflict'));}
-  else{const data=await source.adapter().getStreamBundle();data.manifest.documents[0].record.trashedAt=3000;data.files.set(1,new Blob(['Ignored trash bytes']));await target.adapter().mergeStreamBundle(data,()=>assert.fail('Trash cannot create a conflict'));}
-  assert.deepEqual(target.docs.get('same'),before);assert.equal(target.calls.flat().length,0);assert.equal(target.docs.size,1);
- }
+ const source=fixture([await record('same')]),target=fixture([await record('same',{html:'<p>local</p>'})]),before=structuredClone(target.docs.get('same'));
+ const data=await source.adapter().getStreamBundle();data.manifest.documents[0].record.trashedAt=3000;data.files.set(1,new Blob(['Ignored trash bytes']));await target.adapter().mergeStreamBundle(data,()=>assert.fail('Trash cannot create a conflict'));
+ assert.deepEqual(target.docs.get('same'),before);assert.equal(target.calls.flat().length,0);assert.equal(target.docs.size,1);
 });
 test('local trash with the same document ID is never restored or overwritten by sync',async()=>{
  const source=fixture([await record('same')]),target=fixture([await record('same',{trash:true,html:'<p>my deleted copy</p>'})]),before=structuredClone(target.docs.get('same')),history=structuredClone(target.history.get('same'));
@@ -230,20 +235,18 @@ test('reuse includes both a prepared HTML and its unchanged original with the re
 });
 
 const syncNote=(id,text=id)=>({id,type:'note',text,anchor:'body',points:[{x:20,y:30}],color:'#445566',width:2,opacity:1});
-async function choiceRound(a,b,choice,{version=2,ids}={}){
+async function choiceRound(a,b,choice,{ids}={}){
  const host=a.adapter({includeSettings:false,isHost:()=>true}),join=b.adapter({includeSettings:false,isHost:()=>false});let questions=0;
- const get=(adapter,targets,exclude)=>version===2?adapter.getStreamBundle(targets,exclude):adapter.getBackupData(targets,exclude);
- const receive=(adapter,data,resolve)=>version===2?adapter.mergeStreamBundle(data,resolve):adapter.mergeBackupData(data,resolve);
- const sent=await get(host,ids),exclude=await receive(join,sent,items=>{questions++;assert.ok(items.every(item=>item.type==='annotations'));return items.map(()=>choice);});
+ const sent=await host.getStreamBundle(ids),exclude=await join.mergeStreamBundle(sent,items=>{questions++;assert.ok(items.every(item=>item.type==='annotations'));return items.map(()=>choice);});
  const replyIds=ids?join.annotationReplyIds():undefined;
- if(!ids||replyIds.length)await receive(host,await get(join,replyIds,exclude),()=>assert.fail('A confirmed choice must apply without a second question'));
+ if(!ids||replyIds.length)await host.mergeStreamBundle(await join.getStreamBundle(replyIds,exclude),()=>assert.fail('A confirmed choice must apply without a second question'));
  return {questions,host,join,exclude};
 }
-test('annotation choices apply merge, local, remote and skip once to both devices in both packet formats',async()=>{
- for(const version of [1,2])for(const choice of ['merge','local','remote','skip']){
+test('annotation choices apply merge, local, remote and skip once to both devices',async()=>{
+ for(const choice of ['merge','local','remote','skip']){
   const left=await record('book',{annotations:[syncNote('mac')]}),right=await record('book',{annotations:[syncNote('phone')]});
   left.metadata.bookmarks=[{id:'mac-mark',title:'Mac',top:1,left:0}];right.metadata.bookmarks=[{id:'phone-mark',title:'Phone',top:2,left:0}];
-  const a=fixture([left]),b=fixture([right]),before=structuredClone([left,right]);const result=await choiceRound(a,b,choice,{version});
+  const a=fixture([left]),b=fixture([right]),before=structuredClone([left,right]);const result=await choiceRound(a,b,choice);
   assert.equal(result.questions,1);assert.equal(a.docs.size,1);assert.equal(b.docs.size,1);
   for(const [index,device]of [a,b].entries()){
    const actual=device.docs.get('book');assert.equal(actual.html,'<h1>book</h1>');

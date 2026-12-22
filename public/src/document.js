@@ -2,6 +2,7 @@ import {normalizeReadingLayout} from './reading-layout.js';
 import { FORMAT_VERSION, validateAnnotations, validateOutlineEdits, cleanSourceStorage,validPDFPosition, normalizeReadingFontFamily, validThumbnail } from './model.js';
 import {validateYouTube} from './youtube.js';
 import {videoNotes,videoNotesHTML,VIDEO_NOTES_CSS} from './youtube-notes.js';
+import {quietLink,quietNested} from './connection-hints.js';
 import {t, locale} from './i18n.js';
 
 export const LAYER_ID = 'librememo-annotation-layer';
@@ -245,9 +246,10 @@ function* sanitizeTree(root, source, depth = 0, allowScripts = false, preserveDa
       const html=element.getAttribute('srcdoc');
       if(!html||depth>=3){element.remove();continue;}
       const nested=new DOMParser().parseFromString(html,'text/html'),main=element===mainFrame;yield* sanitizeTree(nested,source,depth+1,main?false:allowScripts,preserveData);
-      element.setAttribute('srcdoc',nested.documentElement.outerHTML);element.setAttribute('sandbox',main?'allow-same-origin':allowScripts?'allow-scripts':'');element.removeAttribute('src');element.removeAttribute('allow');
+      element.setAttribute('srcdoc',quietNested(nested.documentElement.outerHTML,depth+1));element.setAttribute('sandbox',main?'allow-same-origin':allowScripts?'allow-scripts':'');element.removeAttribute('src');element.removeAttribute('allow');
     }
-    if (tag === 'meta' && /^(refresh|content-security-policy)$/i.test(element.getAttribute('http-equiv') || '')) { element.remove(); continue; }
+    if (tag === 'meta' && /^(refresh|content-security-policy|x-dns-prefetch-control)$/i.test(element.getAttribute('http-equiv') || '')) { element.remove(); continue; }
+    if (tag === 'link') quietLink(element);
     const attrs = element.attributes;
     for (let i = attrs.length - 1; i >= 0; i--) {
       const attr = attrs[i], name = attr.name;
@@ -261,7 +263,7 @@ function* sanitizeTree(root, source, depth = 0, allowScripts = false, preserveDa
       }
     }
     if (tag === 'form') { element.removeAttribute('action'); if (!allowScripts) element.setAttribute('inert', ''); }
-    if (tag === 'template') yield* sanitizeTree(element.content, source, depth,allowScripts,preserveData);
+    if (tag === 'template' && element.content) yield* sanitizeTree(element.content, source, depth,allowScripts,preserveData);
   }
 }
 /** Runtime messages are hostile HTML, not executable instructions or app metadata. */
