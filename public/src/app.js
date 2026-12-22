@@ -446,7 +446,7 @@ async function importSettingsBackup(){
 async function saveSettingsBackup(){
   const json=serializeSettings(preferences,folder?.name||settingsFolderHint);
   if(savePicker()){try{const handle=await window.showSaveFilePicker({suggestedName:settingsFileHandle?.name||'LibreMemo-settings.json',types:[{description:t('LibreMemo 설정'),accept:{'application/json':['.json']}}]});const writer=await handle.createWritable();try{await writer.write(json);await writer.close();}catch(error){await writer.abort().catch(()=>{});throw error;}settingsFileHandle=handle;await setSetting('settings-file',handle);settingsDialog();toast(t('설정을 로컬 파일로 저장했습니다.'));return;}catch(error){if(!['SecurityError','NotSupportedError'].includes(error.name))throw error;}}
-  download(json,'LibreMemo-settings.json','application/json;charset=utf-8');toast(t('설정 JSON 파일을 저장했습니다. 「설정 파일 불러오기」로 다시 열 수 있어요.'));
+  download(json,'LibreMemo-settings.json');toast(t('설정 JSON 파일을 저장했습니다. 「설정 파일 불러오기」로 다시 열 수 있어요.'));
 }
 function cacheLibraryDocument(record) {
   records=records.filter(item=>item.id!==record.id);trashRecords=trashRecords.filter(item=>item.id!==record.id);
@@ -862,7 +862,7 @@ async function openRecord(record, prepared = null, {deferReady = false, sourceId
   renderToolbar();
   updateChrome();
   // Preserve the imported/current annotation baseline before the first new edit.
-  try{const saved=await putDocumentRevision({...tab.record,metadata:baselineMetadata},{baseline:true,mustExist:tab.persisted});tab.persisted=true;tab.record.byteSize=saved.byteSize;tab.record.folderId=saved.folderId||'';delete tab.record.html;delete tab.record.file;delete tab.record.originalFile;}
+  try{const saved=await putDocumentRevision({...tab.record,metadata:baselineMetadata},{baseline:true,mustExist:tab.persisted});tab.persisted=true;tab.record.byteSize=saved.byteSize;tab.record.contentKey=saved.contentKey;tab.record.folderId=saved.folderId||'';delete tab.record.html;delete tab.record.file;delete tab.record.originalFile;}
   catch(error){tab.queue.schedule();try{await tab.queue.flush();}catch{showError(error);}}
   record.html=null;record.file=null;record.originalFile=null;parsed.html=null;parsed.file=null;
   if(!deferReady){tab.opening=false;renderTabs();if(activeId===tab.id)updateChrome();}
@@ -2824,7 +2824,12 @@ function bindUI() {
   };
   document.addEventListener('keydown',handleKey);document.addEventListener('pointerdown',event=>{if(!event.target.closest('#toolbar,#tool-popover,[data-librememo-reading-controls]')&&!$('#tool-popover').hidden)closePopover();});
   for(const type of ['pointerdown','touchstart'])$('#workspaces')?.addEventListener(type,dismissWorkspaceMobileSidebar,{passive:true});
-  $('#dialog').addEventListener('click',event=>{if(event.target===$('#dialog')&&!$('#dialog [data-chrome-required],#dialog [data-folder-welcome]'))$('#dialog').close();});
+  // A press beside a window closes it, but only one that also began there: text is often selected with the mouse beyond the edge. The edge
+  // itself belongs to the window. And what has been written and not saved yet is not thrown away by such a press.
+  const windowDialog=$('#dialog');let pressedBeside=false;
+  const isBeside=event=>{const r=windowDialog.getBoundingClientRect();return event.target===windowDialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);};
+  windowDialog.addEventListener('pointerdown',event=>{pressedBeside=isBeside(event);});
+  windowDialog.addEventListener('click',event=>{if(pressedBeside&&isBeside(event)&&!$('[data-chrome-required],[data-folder-welcome]',windowDialog)&&!$$('textarea:not([readonly])',windowDialog).some(field=>field.value!==field.defaultValue))windowDialog.close();});
   // A debounced reading position alone is not an unsaved edit. Real edits and
   // in-flight folder writes still protect the user from leaving too early.
   window.addEventListener('beforeunload',event=>{if(tabs.some(t=>t.opening||t.queue?.editsPending||t.checkpoints?.error)||dataFolder?.pending){event.preventDefault();event.returnValue='';}});

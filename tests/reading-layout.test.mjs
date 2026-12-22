@@ -59,19 +59,19 @@ test('from the place of a note, one press on 「뒤로」 leads back to the text
 test('auto-scroll pauses on reading input, resumes, changes speed and stops; the bar follows',async()=>{
   const {ReadingPager,AUTO_SCROLL_SPEEDS,autoScrollSpeed,stepAutoScrollSpeed,autoScrollLabel}=await import('../public/src/reading-layout.js');
   assert.equal(autoScrollSpeed(41),40);assert.equal(stepAutoScrollSpeed(40,1),60);assert.equal(stepAutoScrollSpeed(10,-1),10);assert.equal(stepAutoScrollSpeed(160,1),160);assert.equal(autoScrollLabel(40),'5 / '+AUTO_SCROLL_SPEEDS.length);
-  let frame=null,scrolled=0,bottom=5000,now=0;const realNow=performance.now;performance.now=()=>now;
-  const win={innerHeight:800,innerWidth:1000,requestAnimationFrame:f=>{frame=f;return 1;},cancelAnimationFrame:()=>{frame=null;},scrollBy:(x,y)=>{scrolled+=y;}};
+  let frame=null,bottom=5000,now=0;const realNow=performance.now;performance.now=()=>now;
+  const win={innerHeight:800,innerWidth:1000,requestAnimationFrame:f=>{frame=f;return 1;},cancelAnimationFrame:()=>{frame=null;},scrollX:0,scrollY:0,scrollTo(x,y){win.scrollX=x;win.scrollY=y;}};
   const article={getBoundingClientRect:()=>({bottom})};
   const doc={defaultView:win,querySelector:()=>article,getSelection:()=>''};
   const changes=[];const reader={doc,host:{hidden:false},tool:'select',readingLayout:()=>({flow:'continuous'}),supportsReadingLayout:()=>true,onAutoScrollChange:()=>changes.push(pager.autoPaused?'paused':pager.autoSpeed?'running':'stopped')};
   const pager=new ReadingPager(reader);pager.article=()=>article;
   const tick=ms=>{for(let left=ms;left>0;left-=100){now+=Math.min(100,left);const f=frame;frame=null;f?.(now);}};
   try{
-    assert.equal(pager.startAuto(40),true);tick(1000);assert.equal(scrolled,40);
+    assert.equal(pager.startAuto(40),true);tick(1000);assert.equal(win.scrollY,40);
     pager.wheel({deltaY:10,preventDefault(){}});assert.equal(pager.autoPaused,true);assert.equal(pager.autoSpeed,40,'a wheel pauses, it does not end');
-    tick(1000);assert.equal(scrolled,40,'nothing moves while paused');
-    pager.toggleAuto();assert.equal(pager.autoPaused,false);tick(16);tick(500);assert.equal(scrolled,60);
-    pager.setAutoSpeed(stepAutoScrollSpeed(pager.autoSpeed,1));assert.equal(pager.autoSpeed,60);tick(1000);assert.equal(scrolled,120);
+    tick(1000);assert.equal(win.scrollY,40,'nothing moves while paused');
+    pager.toggleAuto();assert.equal(pager.autoPaused,false);tick(16);tick(500);assert.equal(win.scrollY,60);
+    pager.setAutoSpeed(stepAutoScrollSpeed(pager.autoSpeed,1));assert.equal(pager.autoSpeed,60);tick(1000);assert.equal(win.scrollY,120);
     pager.click({target:null,clientX:500});assert.equal(pager.autoPaused,true,'a click on the page pauses');
     pager.touchStart({touches:[{clientX:1,clientY:1}]});assert.equal(pager.autoPaused,true);
     pager.resumeAuto();reader.host.hidden=true;tick(16);assert.equal(pager.autoPaused,true,'a hidden tab pauses');reader.host.hidden=false;

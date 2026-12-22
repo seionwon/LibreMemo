@@ -14,8 +14,18 @@ import {localFileIdentity} from './local-files.js';
 const pageTitle=page=>t('{n}쪽',{n:page});
 const SCALE=4/3,WINDOW_HEIGHT=PDF_SCROLL_WINDOW_HEIGHT,NS='http://www.w3.org/2000/svg';
 const svg=(doc,tag,attrs)=>{const node=doc.createElementNS(NS,tag);for(const [key,value]of Object.entries(attrs))node.setAttribute(key,String(value));return node;};
+/** Safari up to 26.4 cannot go through a stream with `for await`. PDF.js reads the text of a page that way: without this no PDF opens there. */
+export function addStreamWalk(prototype=globalThis.ReadableStream?.prototype){
+  if(!prototype||Symbol.asyncIterator in prototype)return;
+  Object.defineProperty(prototype,Symbol.asyncIterator,{configurable:true,writable:true,value:async function*(){
+    const reader=this.getReader();let ended=false;
+    try{for(;;){const {done,value}=await reader.read();if(done){ended=true;return;}yield value;}}
+    finally{if(!ended)await reader.cancel().catch(()=>{});reader.releaseLock();}
+  }});
+}
 let library;
 async function pdfLibrary(){
+  addStreamWalk();
   if(!library)library=import(new URL('vendor/pdfjs/pdf.min.mjs',document.baseURI).href).then(pdf=>{pdf.GlobalWorkerOptions.workerSrc=new URL('vendor/pdfjs/pdf.worker.min.mjs',document.baseURI).href;return pdf;}).catch(error=>{library=null;throw error;});
   return library;
 }

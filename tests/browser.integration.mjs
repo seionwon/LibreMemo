@@ -328,6 +328,8 @@ shard.test('real Chrome: TTS selection shares the main player and settings while
       for(let i=0;i<5&&await page.evaluate(`document.querySelector(${JSON.stringify('.mstts-player [aria-label="읽는 속도"]')}).textContent!=='1.5×'`);i++)await page.click('.mstts-player [aria-label="읽는 속도"]');
       for(const width of [1280,390,320]){
         await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});await page.send('Emulation.setTouchEmulationEnabled',{enabled:width===390,maxTouchPoints:1});
+        // The app closes an open menu when the window gets another size. On a busy computer that signal could come after the text is selected.
+        await page.waitFor(`innerWidth===${width}`);await page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))');
         await page.evaluate('window.sharedSelectionBar=document.querySelector(".mstts-player")');await select();const before=await count();await activate('#tool-popover [data-selection=speak]',width===390?'touch':width===320?'keyboard':'mouse');await page.waitFor('document.querySelector(".mstts-player[data-tts-scope=selection]")');
         await page.waitFor(`window.selectionUtterances.length===${before+1}&&document.querySelector('.mstts-player [aria-label="일시정지"]')`);assert.equal(await page.evaluate('document.querySelector(".mstts-player")===window.sharedSelectionBar&&document.querySelectorAll(".mstts-player").length===1'),true);assert.deepEqual(await last(),expected('Alpha selected sentence.'));
         assert.equal(await page.evaluate(`(()=>{const d=${doc},r=[...${frame}.contentWindow.CSS.highlights.get('mstts')][0];return r.startContainer===d.querySelector('#tts-start').firstChild&&r.startOffset===6&&r.endContainer===d.querySelector('#tts-start').firstChild;})()`),true);
@@ -638,7 +640,18 @@ shard.test('real Chrome: toolbar mode groups preserve selected text when creatin
       for(const width of [1280,390,320]){
         await page.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});await page.send('Emulation.setTouchEmulationEnabled',{enabled:width===390,maxTouchPoints:1});
         const before=(await page.evaluate(savedState)).metadata.annotations.length;await select(width,mode);await open(width);await page.click('#dialog .dialog-actions [value=cancel]');await page.waitFor('!document.querySelector("#dialog").open');await page.waitFor(selectionAt(width));assert.equal((await page.evaluate(savedState)).metadata.annotations.length,before);
-        await open(width);await page.click('#note-text');await page.send('Input.insertText',{text:`메모 ${mode} ${width}`});await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/toolbar-modes-selection-note-${mode}-${width}-dialog.png`),await page.screenshot());await page.click('#dialog [value=save]');
+        await open(width);await page.click('#note-text');await page.send('Input.insertText',{text:`메모 ${mode} ${width}`});
+        if(width===1280){
+          // A press beside the window, on its edge, or a drag that ends outside does not throw away what has been written
+          const box=await page.evaluate("(()=>{const r=document.querySelector('#dialog').getBoundingClientRect(),n=document.querySelector('#note-text').getBoundingClientRect();return {left:r.left,top:r.top,bottom:r.bottom,note:{x:n.x+n.width/2,y:n.y+n.height/2}};})()"),beside={x:box.left/2,y:(box.top+box.bottom)/2},edge={x:box.left+3,y:(box.top+box.bottom)/2};
+          const press=async(from,to)=>{await page.send('Input.dispatchMouseEvent',{type:'mousePressed',...from,button:'left',clickCount:1});if(to!==from)await page.send('Input.dispatchMouseEvent',{type:'mouseMoved',...to,button:'left'});await page.send('Input.dispatchMouseEvent',{type:'mouseReleased',...to,button:'left',clickCount:1});};
+          for(const [from,to]of [[beside,beside],[edge,edge],[box.note,beside]]){await press(from,to);assert.deepEqual(await page.evaluate("[document.querySelector('#dialog').open,document.querySelector('#note-text').value]"),[true,`메모 ${mode} ${width}`]);}
+          // Without anything written, a drag that ends outside still keeps the window; a press beside it closes it
+          await page.evaluate("document.querySelector('#note-text').value=''");await press(box.note,beside);assert.equal(await page.evaluate("document.querySelector('#dialog').open"),true);
+          await press(beside,beside);await page.waitFor('!document.querySelector("#dialog").open');await page.waitFor(selectionAt(width));
+          await open(width);await page.click('#note-text');await page.send('Input.insertText',{text:`메모 ${mode} ${width}`});
+        }
+       await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,`test-results/toolbar-modes-selection-note-${mode}-${width}-dialog.png`),await page.screenshot());await page.click('#dialog [value=save]');
         await page.waitFor(`!document.querySelector('#dialog').open&&${ready}&&(async()=>{const r=await ${savedState};return r.metadata.annotations.length===${before+1};})()`);await page.waitFor(selectionAt(width));
         const saved=await page.evaluate(savedState),note=saved.metadata.annotations.at(-1);assert.equal(note.type,'note');assert.equal(note.text,`메모 ${mode} ${width}`);assert.equal(note.textAnchor.quote,quote);assert.equal(note.textAnchor.section,mode==='book'?'v0:one':undefined);assert.equal(note.anchorTarget.id,'target-'+width);assert.deepEqual(saved.metadata.bookmarks,original.metadata.bookmarks);
         await writeFile(join(root,`test-results/toolbar-modes-selection-note-${mode}-${width}-saved.png`),await page.screenshot());

@@ -24,7 +24,10 @@ const shortDate=new Intl.DateTimeFormat(locale(),{month:'short',day:'numeric'});
 const fullDate=new Intl.DateTimeFormat(locale(),{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
 export function formatDate(time,full=false) { return (full?fullDate:shortDate).format(time); }
 export function formatBytes(bytes) { return bytes > 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB'; }
-export function download(content, name, type = 'text/html;charset=utf-8') {
+/** Safari on an iPhone opens a PDF in the place of the app instead of keeping it, and adds '.html' to the name of anything
+ * that is said to be a page. So a file that is no page goes out as plain bytes: then it is kept, under the name given here. */
+export function download(content, name) {
+  const type = /\.html?$/i.test(name) ? 'text/html;charset=utf-8' : 'application/octet-stream';
   const href = URL.createObjectURL(new Blob([content], {type}));
   const a = document.createElement('a'); a.href = href; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(href), 30000);

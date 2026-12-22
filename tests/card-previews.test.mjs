@@ -51,6 +51,8 @@ test('inert previews omit navigation, scripts, hidden content and annotation UI 
  try{
   const root=previewContent('<html><head><title>metadata title</title><script>window.previewBad=true</script><link rel="stylesheet" href="https://bad.test/style"></head><body><nav>navigation</nav><h1>실제 제목</h1><p>한국어 본문입니다.</p><div>일반 div 본문</div><p hidden>hidden</p><p style="display:none">secret</p><div data-librememo-ui>도구 메뉴</div><svg id="librememo-annotation-layer"><text>주석</text></svg><iframe src="https://bad.test/frame"></iframe></body></html>');
   assert.deepEqual(previewText(root),{title:'실제 제목',body:'한국어 본문입니다. 일반 div 본문'});assert.equal(root.querySelector('script,link,iframe,[hidden],[data-librememo-ui]'),null);assert.equal(globalThis.previewBad,undefined);
+  const fixed=previewContent('<section class="office-page ebook-fixed-page"><svg viewBox="0 0 600 800"><foreignObject><div data-office-text><h1>그림책</h1><p>첫 쪽의 글입니다.</p></div></foreignObject></svg></section><section class="office-slide"><svg><text>그림 속 글자</text></svg></section>');
+  assert.deepEqual(previewText(fixed),{title:'그림책',body:'첫 쪽의 글입니다.'},'the text of a book with a fixed layout stands inside an SVG');
   const bounded=previewContent('<p>앞부분</p>'+('x'.repeat(PREVIEW_SOURCE_LIMIT))+'<p>뒷부분</p>');assert.equal(bounded.querySelectorAll('p').length,1);
  }finally{globalThis.document=previous;}
 });

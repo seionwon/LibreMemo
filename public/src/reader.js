@@ -11,6 +11,7 @@ import { IsolatedRuntime,needsIsolatedRuntime,linkAddress,pressedLink } from './
 import { hideHints, showSource, quietNested, NO_LOOKUPS } from './connection-hints.js';
 import { needsListeningFrame, moveToListeningFrame } from './listening-frame.js';
 import { clamp, uid, icon, sidebarWidthAction, isSecurityWarning, parentOf } from './utils.js';
+import { moveBy, letGo, UNSNAPPED_STYLE } from './scroll-steps.js';
 import { History, TEXT_TOOLS, DRAW_TOOLS, FILL_TOOLS, READING_FONTS, READING_FONT_FAMILIES, MONO_READING_FONTS, normalizeReadingFontFamily } from './model.js';
 import { DEFAULT_PREFERENCES } from './preferences.js';
 import { loadHangulFonts } from './hangul-fonts.js';
@@ -252,7 +253,7 @@ export class Reader {
       [data-librememo-toc-resizer]::before,[data-librememo-toc-resizer-bound]::before{display:none!important}
       [data-librememo-toc-resizer]::after,[data-librememo-toc-resizer-bound]::after{content:'';position:absolute;top:0;bottom:0;right:0;width:calc(2px * var(--librememo-reader-ui-scale,1));background:transparent}
       [data-librememo-toc-resizer]:hover::after,[data-librememo-toc-resizer-bound]:hover::after,[data-librememo-toc-resizer]:focus-visible::after,[data-librememo-toc-resizer-bound]:focus-visible::after{background:var(--green,#64748b)}
-      [data-outline-edit-input]{width:100%;min-width:0;box-sizing:border-box;padding:2px 6px;border-radius:4px;border:1px solid var(--green,#334155);background:var(--surface,#fff);color:var(--text,#202633);font:inherit;line-height:1.4;outline:none}`;
+      [data-outline-edit-input]{width:100%;min-width:0;box-sizing:border-box;padding:2px 6px;border-radius:4px;border:1px solid var(--green,#334155);background:var(--surface,#fff);color:var(--text,#202633);font:inherit;line-height:1.4;outline:none}@supports(-webkit-touch-callout:none){@media(max-device-width:500px){[data-outline-edit-input]{font-size:max(16px,1em)}}}`;
   }
   sidebarUnit(){return this.callbacks?.sidebarWidth?this.uiScale||1:1;}
   textMarkingStyle() {
@@ -1191,7 +1192,7 @@ export class Reader {
     if(!forward&&!backward)return false;
     this.pager?.pauseAuto();
     if(paged){if(forward)this.pager.next();else this.pager.previous();return true;}
-    const win=this.doc.defaultView;win.scrollBy(win.scrollX*0,(forward?1:-1)*win.innerHeight*.9);return true;
+    const win=this.doc.defaultView;win.scrollTo(win.scrollX,win.scrollY+(forward?1:-1)*win.innerHeight*.9);return true;
   }
   showEbookNote(event) {
     if(!this.supportsReadingLayout()||event.defaultPrevented||this.tool!=='select')return false;
@@ -1339,11 +1340,14 @@ export class Reader {
     if(!this.doc?.body||this.topbarNode?.isConnected||this.findDocumentTopbar())return;
     this.ensureReadingThemeQuery();
     const dark=this.resolvedReadingTheme()==='dark';
-    const colors=this.readingTheme()==='sepia'?['#f4ecd8','#ece2c8','#3b3024','#6b5b48','#dccfb4','#e8dcc0','#bfae8c','#cdbfa0','#7a4a1e','#efe3c4']:dark?['#14161b','#1b1e25','#e8eaf0','#a5adbc','#383e4a','#252a34','#626d7d','#48536a','#8bb9f0','#30291c']:['#fff','#f6f8fa','#1f2328','#57606a','#e5e7eb','#f2f4f7','#d0d7de','#d8dee4','#255c9e','#faf6eb'];
+    const light=['#fff','#f6f8fa','#1f2328','#57606a','#e5e7eb','#f2f4f7','#d0d7de','#d8dee4','#255c9e','#faf6eb'];
+    const colors=this.readingTheme()==='sepia'?['#f4ecd8','#ece2c8','#3b3024','#6b5b48','#dccfb4','#e8dcc0','#bfae8c','#cdbfa0','#7a4a1e','#efe3c4']:dark?['#14161b','#1b1e25','#e8eaf0','#a5adbc','#383e4a','#252a34','#626d7d','#48536a','#8bb9f0','#30291c']:light;
     let style=this.doc.getElementById('librememo-reading-theme-style');
     if(!style){style=this.doc.createElement('style');style.id='librememo-reading-theme-style';style.setAttribute('data-librememo-ui','');this.doc.head.append(style);}
     const names=['paper','panel','ink','muted','line','inline-code','quote-line','table-line','link','notice'];
-    const css=':root{color-scheme:'+(dark?'dark':'light')+';'+names.map((name,index)=>'--librememo-reader-'+name+':'+colors[index]+';').join('')+'}html,body{background-color:var(--librememo-reader-'+(this.pdf?'panel':'paper')+');color:var(--librememo-reader-ink)}';
+    const set=list=>names.map((name,index)=>'--librememo-reader-'+name+':'+list[index]+';').join('');
+    // A page of a book with a fixed layout is a white sheet in every theme
+    const css=':root{color-scheme:'+(dark?'dark':'light')+';'+set(colors)+'}.ebook-fixed-page{color-scheme:light;'+set(light)+'color:var(--librememo-reader-ink)}html,body{background-color:var(--librememo-reader-'+(this.pdf?'panel':'paper')+');color:var(--librememo-reader-ink)}';
     if(style.textContent!==css)style.textContent=css;
   }
   setReadingTheme(value) {
@@ -2805,8 +2809,7 @@ export class Reader {
       const canVertical=vertical&&(top<0&&node.scrollTop>0||top>0&&node.scrollTop<node.scrollHeight-node.clientHeight-1);
       const canHorizontal=horizontal&&(left<0&&node.scrollLeft>0||left>0&&node.scrollLeft<node.scrollWidth-node.clientWidth-1);
       if (canVertical || canHorizontal) {
-        node.scrollBy?.({left,top,behavior:'instant'});
-        if (!node.scrollBy) { node.scrollLeft+=left;node.scrollTop+=top; }
+        moveBy(node,left,top,touch);
         // A finger hardly ever moves straight down. What a wide table takes of that sideways does not hold back the page.
         if (canVertical || Math.abs(left) >= Math.abs(top)) return;
         left=0;
@@ -2816,9 +2819,8 @@ export class Reader {
       // Beside the main box the page goes first, as in a browser. Where it stands still, the main box moves.
       const host=this.findAnnotationScrollHost(),page=host&&this.pageScroller(),at=page?.element.scrollTop;
       const root=host&&!(page.range>1&&(top<0&&at>0||top>0&&at<page.range-1))?host:this.doc.scrollingElement||this.doc.documentElement||this.doc.body;
-      root.scrollBy?.({left,top,behavior:'instant'});
-      if (!root.scrollBy) { root.scrollLeft+=left;root.scrollTop+=top; }
-    } else this.viewport.scrollBy({left:left*(touch?this.zoom:1),top:top*(touch?this.zoom:1),behavior:'instant'});
+      moveBy(root,left,top,touch);
+    } else moveBy(this.viewport,left*(touch?this.zoom:1),top*(touch?this.zoom:1));
   }
   pointerCancel(event) {
     const id=event.pointerId;
@@ -2880,7 +2882,7 @@ export class Reader {
   endTouchScroll(event) {
     if(!this.touchScroll)return;
     this.suppressAnnotationClick=performance.now()+500;this.annotationDragEndedAt=performance.now();
-    if(event.touches.length===0)this.touchScroll=null;
+    if(event.touches.length===0){this.touchScroll=null;letGo();}
     else this.startTouchScroll(event);
   }
   startMiddleScroll(event) {
@@ -2896,11 +2898,8 @@ export class Reader {
       const speed=value=>Math.abs(value)<8?0:Math.sign(value)*Math.min(48,(Math.abs(value)-8)/4);
       const left=speed(state.dx),top=speed(state.dy);
       if (left||top) {
-        if(this.nativeScroll){
-          const host=this.findAnnotationScrollHost();
-          if(host){host.scrollLeft+=left/this.zoom;host.scrollTop+=top/this.zoom;}
-          else this.doc.defaultView.scrollBy(left/this.zoom,top/this.zoom);
-        } else this.viewport.scrollBy(left,top);
+        if(this.nativeScroll)moveBy(this.findAnnotationScrollHost()||this.doc.scrollingElement||this.doc.documentElement,left/this.zoom,top/this.zoom);
+        else moveBy(this.viewport,left,top);
       }
       state.frame=this.doc.defaultView.requestAnimationFrame(tick);
     };
@@ -4090,7 +4089,7 @@ export class Reader {
     this.searchIndexCache?.invalidate();this.searchMarks=[];this.bookSearchMarks=[];
     cleanAnnotations(this.doc); this.selectedId = null;
     const style = this.doc.createElement('style'); style.id = 'librememo-annotation-style';
-    style.textContent = '[data-librememo-layer-box]{position:relative}[data-librememo-mark]{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration-skip-ink:none}[data-rhwp-gap]>[data-librememo-mark]{display:inline-block;width:100%}'; this.doc.head.append(style);
+    style.textContent = UNSNAPPED_STYLE+'[data-librememo-layer-box]{position:relative}[data-librememo-mark]{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;text-decoration-skip-ink:none}[data-rhwp-gap]>[data-librememo-mark]{display:inline-block;width:100%}'; this.doc.head.append(style);
     const textAnnotations=this.pdf?[]:this.metadata.annotations.filter(a=>TEXT_TOOLS.includes(a.type));
     const index=textAnnotations.length?textIndex(this.doc):null;
     const section = currentSection(this.doc);
@@ -5121,7 +5120,7 @@ export class Reader {
     this.pdf?.dispose();
     this.readingThemeQuery?.removeEventListener?.('change',this.readingThemeChange);
     this.cancelTextMarkGesture();this.cancelAnnotationDrag();
-    this.documentSidebarUI?.cancelOutlineRename?.();this.cancelDrawingGesture();this.touchScroll=null;this.touchErase=null;
+    this.documentSidebarUI?.cancelOutlineRename?.();this.cancelDrawingGesture();this.touchScroll=null;letGo();this.touchErase=null;
     this.searchGeneration=(this.searchGeneration||0)+1;this.searchIndexCache?.dispose();
     this.cancelBookSearchJump?.();this.documentBookSearchObserver?.disconnect();if(this.documentBookSearchResults)this.clearDocumentBookSearchHighlight();
     closeImageLightbox();closeReadingLayoutPanel(this);closeEbookNote(this);this.pager?.clear();this.autoScrollBar?.remove();this.autoScrollBar=null;

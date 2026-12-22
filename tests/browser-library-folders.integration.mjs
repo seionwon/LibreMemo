@@ -207,3 +207,16 @@ test('real Chrome: compact library previews cover local document formats without
  }catch(error){if(browser){await mkdir(join(root,'test-results'),{recursive:true});await writeFile(join(root,'test-results/library-compact-previews-failure.png'),await browser.page.screenshot());await writeFile(join(root,'test-results/library-compact-previews-failure.json'),JSON.stringify(await browser.page.evaluate(`(async()=>{const s=await import('./src/storage.js');return {error:${JSON.stringify(String(error))},cards:[...document.querySelectorAll('.document-card')].map(c=>({id:c.dataset.record,picture:c.querySelector('img')?.src?.slice(0,60),width:c.querySelector('img')?.naturalWidth})),cache:await Promise.all((await s.listDocuments()).map(async r=>({id:r.id,cache:await s.getSetting('card-preview-v1:'+r.id)})))};})()`),null,2));}throw error;}
  finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+test('real Chrome: a document that was just opened gets its picture in the library without loading the app again',{timeout:60000},async()=>{
+ await prepareAssets();const server=createServer();let browser;
+ try{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const url=process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`;
+  browser=await launchChrome();const page=browser.page;await page.navigate(url);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+  const bytes=(await readFile(join(root,'tests/fixtures/unified-reader.pdf'))).toString('base64');
+  await page.evaluate(`(()=>{const files=new DataTransfer();files.items.add(new File([Uint8Array.from(atob('${bytes}'),c=>c.charCodeAt(0))],'just-opened.pdf',{type:'application/pdf'}));const input=document.querySelector('#file-input');input.files=files.files;input.dispatchEvent(new Event('change'));})()`);
+  await page.waitFor('document.querySelector(".document-host:not([hidden]) .document-frame")?.style.visibility==="visible"');await page.waitFor('document.querySelector("#status-left").textContent.includes("자동 저장됨")');
+  await page.click('#library-tab');await page.waitFor('document.querySelector(".document-card .card-thumb img")?.naturalWidth===320',15000);
+  assert.equal(await page.evaluate('performance.getEntriesByType("navigation").length'),1);assert.deepEqual(browser.errors,[]);
+ }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});

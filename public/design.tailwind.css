@@ -1237,3 +1237,9 @@ dialog:has(.theme-studio){width:min(860px,calc(100vw - 28px))}
 .image-lightbox-hud{position:fixed;top:max(14px,env(safe-area-inset-top,14px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:min(92vw,720px);padding:6px 14px;border-radius:999px;background:rgba(15,23,42,.78);border:1px solid rgba(255,255,255,.14);color:#f8fafc;font:500 13px/1.35 var(--app-font);pointer-events:none;backdrop-filter:blur(8px)}
 .image-lightbox-zoom{flex:none;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
 .image-lightbox-caption{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(241,245,249,.88)}
+/* Safari on an iPhone enlarges the whole page when a field with letters under 16px is entered, and leaves it so, with the bars off the
+   screen. The size stays the same whether the field is in use or not: a button that moves up while it is pressed is missed.
+   `#_#_` stands for nothing and lets this win over the rules of the panels. An iPad does not enlarge the page. */
+@supports(-webkit-touch-callout:none){@media(max-device-width:500px){
+  input:not([type=range],[type=checkbox],[type=radio],[type=color],[type=file],#_#_),textarea:not(#_#_),[data-librememo-doc-sidebar-ui] input:not([type=checkbox],#_#_){font-size:max(16px,calc(13 * var(--lm-font-unit,1px)))!important}
+}}

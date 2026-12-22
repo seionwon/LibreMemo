@@ -99,3 +99,40 @@ for(const deafFrames of [false,true])test('real Chrome: Pages-only documents wit
     assert.deepEqual(browser.errors,[]);
   }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 });
+
+// Slides that the browser brings to rest one by one, and something after the last of them.
+const DECK='<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Deck</title><style>html{scroll-snap-type:y mandatory}body{font:18px/1.6 sans-serif;margin:0}section{height:100vh;scroll-snap-align:start;box-sizing:border-box}footer{height:300px}</style></head><body>'+Array.from({length:12},(_,i)=>`<section id="s${i}"><h1${i?'':' id="case"'}>${i?'Slide '+i:'Deck'}</h1><p>Text</p></section>`).join('')+'<footer id="end">Sources</footer></body></html>';
+for(const deafFrames of [false,true])test('real Chrome: Pages-only slides go on by one for a notch of the wheel, and only as far as a sweep or two fingers go'+(deafFrames?', in the second frame too':''),{timeout:120000},async()=>{
+  await prepareAssets();const server=createServer();let browser;
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));browser=await launchChrome({deafFrames});const page=browser.page;
+    await page.send('Emulation.setDeviceMetricsOverride',{width:1100,height:800,deviceScaleFactor:1,mobile:false});await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+    await page.navigate(process.env.LIBREMEMO_SIDEBAR_TEST_URL||`http://127.0.0.1:${server.address().port}/`);await page.waitFor('document.querySelector("#status-left").textContent.includes("개의 문서")');
+    await page.evaluate(`(()=>{const t=new DataTransfer();t.items.add(new File([${JSON.stringify(DECK)}],'Deck.html',{type:'text/html'}));const input=document.querySelector('#file-input');input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await page.waitFor(`${FRAME}?.style.visibility==='visible'&&${DOC}.querySelector('#case')?.textContent==='Deck'`,30000);await wait(600);
+    const middle=await page.evaluate(`(()=>{const r=${FRAME}.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,height:r.height};})()`);
+    // Which slide is at the top of the window, with its fraction, and whether the document snaps.
+    const at=()=>page.evaluate(`(()=>{const d=${DOC},[a,b]=['s0','s1'].map(id=>d.getElementById(id).getBoundingClientRect().top);return [Math.round(-a/(b-a)*100)/100,!d.querySelector('[data-librememo-unsnapped]')];})()`);
+    const rests=async(slide,what,snaps=true)=>{const end=Date.now()+4000;let now=await at();while(Date.now()<end&&(now[1]!==snaps||Math.abs(now[0]-slide)>.01)){await wait(50);now=await at();}assert.deepEqual(now,[slide,snaps],what);};
+    const notch=by=>page.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:middle.x,y:middle.y,deltaX:0,deltaY:by});
+    // All steps of a sweep at once, so that a busy computer cannot make several movements of it.
+    const sweep=(steps,by)=>page.evaluate(`(()=>{const d=${DOC},w=d.defaultView;for(let i=0;i<${steps};i++)d.elementFromPoint(300,300).dispatchEvent(new w.WheelEvent('wheel',{deltaY:${by},bubbles:true,cancelable:true,clientX:300,clientY:300}));})()`);
+    await rests(0,'as it is opened');
+    await notch(100);await rests(1,'one notch');await notch(4);await rests(2,'a slow notch');await notch(-100);await rests(1,'one notch back');
+    await sweep(30,12);await rests(2,'a sweep of 360 pixels');await sweep(100,16);await rests(4,'a sweep of 1600 pixels');
+
+    await page.click('#toolbar [data-action=pen]');
+    const fingers=async by=>{
+      const touch=(type,to)=>page.send('Input.dispatchTouchEvent',{type,touchPoints:to===undefined?[]:[-45,45].map((x,i)=>({id:i+1,x:middle.x+x,y:middle.y+to,radiusX:2,radiusY:2,force:1}))});
+      await touch('touchStart',0);for(let i=1;i<=10;i++)await touch('touchMove',by*i/10);await wait(300);const now=await at();await touch('touchEnd');return now;
+    };
+    const held=await fingers(-240);assert.equal(held[1],false);assert.ok(Math.abs(held[0]-4-240/middle.height)<.03,'the slides stay with the fingers: '+held[0]);await rests(5,'and go on when they are lifted');
+    await fingers(-30);await rests(5,'a small movement goes back');await fingers(240);await rests(4,'the other way');await page.click('#toolbar [data-action=select]');
+
+    // What comes after the last slide can be read, and the slides are back when it is left.
+    await page.evaluate(`void ${DOC}.getElementById('s11').scrollIntoView()`);await rests(11,'the last slide');await sweep(20,60);
+    const end=await page.evaluate(`(()=>{const d=${DOC},r=d.getElementById('end').getBoundingClientRect();return r.bottom-d.defaultView.innerHeight;})()`);assert.ok(Math.abs(end)<40,'the end of the document is in view: '+end);await wait(600);
+    const last=await at();assert.equal(last[1],false);assert.ok(last[0]>11.1,'and it stays there: '+last[0]);await sweep(4,-60);await rests(11,'back on the last slide');
+    assert.deepEqual(browser.errors,[]);
+  }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+});

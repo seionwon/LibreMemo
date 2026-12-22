@@ -55,6 +55,12 @@ for(const deafFrames of [false,true])test('real Chrome: Pages-only reading view 
   assert.doesNotMatch(copy,/urn:librememo|data-librememo-controls|<video[^>]* controls/);
 }));
 
+// Safari draws and finds the text of these pages in the wrong place unless they carry their size. A page imported before 1.9.117 has none.
+for(const deafFrames of [false,true])test('real Chrome: Pages-only a scan that was imported before '+(deafFrames?'gets its size on the way to the second frame':'stays as it is in the one frame'),{timeout:120000},()=>open({deafFrames},async page=>{
+  await openFile(page,'<!doctype html><html><head><meta charset="utf-8"><title>Scan</title></head><body><main><article data-office-pages data-djvu><section class="office-page" style="width:50em"><div class="djvu-scan" data-djvu-page="1"><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000"><rect width="1600" height="1000" fill="#eee"/></svg></div></section></article><h1 id="case">Scan</h1></main></body></html>','Scan');
+  assert.deepEqual(await page.evaluate(`[${DOC}.querySelector('.djvu-scan>svg').getAttribute('style'),[...${DOC}.querySelectorAll('style')].filter(style=>style.textContent.includes('--page-scale')).length]`),deafFrames?['--page-width:1600px;--page-height:1000px',1]:[null,0]);
+}));
+
 test('real Chrome: Pages-only nothing in a page can run in the second frame, with either of its two protections alone',{timeout:120000},()=>open({},async page=>{
   const result=await page.evaluate(`(async()=>{
     const {disarm}=await import('./src/listening-frame.js'),{hideHints,showSource}=await import('./src/connection-hints.js'),{LOCAL_CSP}=await import('./src/document.js'),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

@@ -1,6 +1,6 @@
 import init,{HwpDocument} from '../vendor/office/rhwp/rhwp.js';
 import {XMLParser} from '../vendor/office/genoffice.js';
-import {esc,font} from './office-common.js';
+import {esc,font,svgSize} from './office-common.js';
 import {withHangulFont} from './hangul-fonts.js';
 import {t} from './i18n.js';
 
@@ -204,7 +204,7 @@ export function hangulPage(svg,page,warnings=[],measure=hangulMeasure,layout=nul
     }
     return result;
   }
-  return '<section class="office-page" id="rhwp-page-'+(page+1)+'" data-page-title="'+t('{n}쪽',{n:page+1})+'" style="width:'+width/16+'em;aspect-ratio:'+width+'/'+height+'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'">'+children(root.svg,0)+'</svg></section>';
+  return '<section class="office-page" id="rhwp-page-'+(page+1)+'" data-page-title="'+t('{n}쪽',{n:page+1})+'" style="width:'+width/16+'em;aspect-ratio:'+width+'/'+height+'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" width="'+width+'" height="'+height+'" style="'+svgSize(width,height)+'">'+children(root.svg,0)+'</svg></section>';
 }
 
 export async function renderHangul(bytes,format,warnings,onProgress){

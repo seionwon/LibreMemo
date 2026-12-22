@@ -14,6 +14,7 @@ test('rhwp reads each format with pages, exact Korean search text, shared highli
   for(const [format,bytes] of Object.entries(fixtures)){
     const parsed=parseHTML((await renderOffice(bytes,format,'한글')).html),doc=documentFor(parsed.html),index=textIndex(doc);
     assert.equal(parsed.nativeScroll,true);assert.equal(doc.querySelectorAll('.office-page').length,2);assert.equal(doc.querySelector('.office-page h2'),null);assert.deepEqual([...doc.querySelectorAll('.office-page')].map(n=>n.getAttribute('data-page-title')),['1쪽','2쪽']);
+    for(const svg of doc.querySelectorAll('.office-page>svg')){const [,,width,height]=svg.getAttribute('viewBox').split(' ');assert.match(svg.getAttribute('style'),new RegExp('--page-width:\\s*'+width+'px;\\s*--page-height:\\s*'+height+'px'));}
     assert.match(index.text,/검색하는 한국어 본문입니다/);assert.match(index.text,/표 안의 검색 본문/);assert.match(index.text,/두 번째 쪽의 본문과 북마크/);
     assert.ok([...doc.querySelectorAll('text')].every(n=>n.closest('[aria-hidden="true"]')),'vector glyphs do not repeat TTS');
     const start=index.text.indexOf('한국어'),quote='한국어';assert.ok(wrapOffsets(doc,start,start+quote.length,{'data-librememo-mark':'hangul'},'background:#ffaa0055',index).length);

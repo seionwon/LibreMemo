@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {documentFor,installDOM} from './dom.mjs';
 import {disarm} from '../public/src/listening-frame.js';
+import {fitSafariPages,OFFICE_STYLE,svgSize} from '../public/src/office-common.js';
 import {hideHints,showSource} from '../public/src/connection-hints.js';
 import {IsolatedRuntime} from '../public/src/isolated-runtime.js';
 installDOM();
@@ -102,4 +103,17 @@ test('only this one frame has scripts and the origin of the app, and two measure
   assert.deepEqual(both,['listening-frame.js'],'no other frame of the app has both');
   const reader=await readFile(new URL('reader.js',folder),'utf8');assert.match(reader,/moveToListeningFrame\(\{[^}]*policy:LOCAL_CSP/);
   assert.match(reader,/const deafFrame = needsListeningFrame\(\)/);assert.equal((reader.match(/listenInOwnFrame\(\)/g)||[]).length,3,'its definition, and one call each for a PDF and for any other document');
+});
+
+test('pages of scans, fixed books and Korean documents carry their size, and those imported before get it as they are opened',()=>{
+  const old='<main><section class="office-page ebook-fixed-page"><svg viewBox="0 0 600 800"></svg></section><section class="office-page"><div class="djvu-scan"><svg viewBox="0 0 1600 1000"></svg></div></section>'
+    +'<article data-rhwp><section class="office-page"><svg viewBox="0 0 793.7 1122.5"></svg></section></article>'
+    +'<section class="office-slide"><svg viewBox="0 0 960 540"></svg></section><svg id="own" viewBox="0 0 10 10"></svg></main>';
+  const doc=page(old),sizes=()=>[...doc.querySelectorAll('svg')].map(svg=>svg.getAttribute('style'));
+  fitSafariPages(doc);const wanted=[svgSize(600,800),svgSize(1600,1000),svgSize(793.7,1122.5),null,null];assert.deepEqual(sizes(),wanted);
+  const rules=[...doc.querySelectorAll('head>style')];assert.equal(rules.length,1);assert.ok(OFFICE_STYLE.endsWith(rules[0].textContent),'the same rules as in a page imported now');
+  // Only Safari follows them: no other browser knows this font
+  assert.match(rules[0].textContent,/^@supports \(font:-apple-system-body\) and [^{]+\{.*\}\}$/s);
+  fitSafariPages(doc);assert.equal(doc.querySelectorAll('head>style').length,1);assert.deepEqual(sizes(),wanted);
+  const now=page('<div class="djvu-scan"><svg viewBox="0 0 5 6" style="'+svgSize(5,6)+'"></svg></div>');fitSafariPages(now);assert.equal(now.querySelectorAll('style').length,0);
 });

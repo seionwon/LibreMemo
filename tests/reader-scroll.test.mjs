@@ -16,12 +16,14 @@ test('text and annotation navigation reveals a nested scrolling table without ch
   container.scrollLeft=0;r.revealNestedScroll(p);assert.equal(container.scrollLeft,1200);assert.equal(p.textContent,text);
 });
 
+// Something that can be scrolled. It stays where it is and notes how far each step was to take it.
+const box=(more={})=>({scrollTop:0,scrollLeft:0,moves:[],scrollTo({left,top,behavior}){this.moves.push([{left:left-this.scrollLeft,top:top-this.scrollTop,behavior}]);},...more});
 function scrollingReader(nativeScroll=false) {
   const frames=[];let frameId=0;
-  const window={requestAnimationFrame(callback){frames.push({id:++frameId,callback});return frameId;},cancelAnimationFrame(id){const i=frames.findIndex(frame=>frame.id===id);if(i>=0)frames.splice(i,1);},scrollBy(...args){window.moves.push(args);},moves:[],getComputedStyle:()=>({overflowY:'visible',overflowX:'visible'})};
-  const viewport={clientHeight:600,moves:[],scrollBy(...args){this.moves.push(args);}};
+  const window={requestAnimationFrame(callback){frames.push({id:++frameId,callback});return frameId;},cancelAnimationFrame(id){const i=frames.findIndex(frame=>frame.id===id);if(i>=0)frames.splice(i,1);},getComputedStyle:()=>({overflowY:'visible',overflowX:'visible'})};
+  const viewport=box({clientHeight:600});
   const reader=Object.create(Reader.prototype);
-  const root={nodeType:1,scrollHeight:2400,clientHeight:600,scrollWidth:900,clientWidth:900,scrollTop:0,scrollLeft:0,moves:[],scrollBy(...args){this.moves.push(args);}};
+  const root=box({nodeType:1,scrollHeight:2400,clientHeight:600,scrollWidth:900,clientWidth:900});
   const body={nodeType:1,parentElement:root,scrollHeight:600,clientHeight:600,scrollWidth:900,clientWidth:900};
   Object.assign(reader,{nativeScroll,zoom:1,doc:{body,documentElement:root,scrollingElement:root,defaultView:window},viewport,middleScroll:null,disposed:false});
   return {reader,window,viewport,root,frame(){const next=frames.shift();assert.ok(next,'animation frame was scheduled');next.callback();}};
@@ -38,7 +40,7 @@ test('wheel over an iframe directly scrolls its actual root in either reader mod
 
 test('wheel inside a scrollable document section scrolls that section directly',()=>{
   const {reader,viewport,window}=scrollingReader();
-  const section={nodeType:1,parentElement:reader.doc.body,scrollHeight:900,clientHeight:300,scrollTop:50,moves:[],scrollBy(...args){this.moves.push(args);}};
+  const section=box({nodeType:1,parentElement:reader.doc.body,scrollHeight:900,clientHeight:300,scrollTop:50});
   window.getComputedStyle=()=>({overflowY:'auto',overflowX:'visible'});
   let prevented=false;
   reader.forwardWheel({deltaX:0,deltaY:30,deltaMode:0,target:section,preventDefault(){prevented=true;}});
@@ -55,7 +57,7 @@ test('wheel at an inner panel boundary continues to the native document root',()
 });
 
 test('one movement of the wheel stays with what it began on, although the page brings a box under the pointer',()=>{
-  const {reader,root,window}=scrollingReader(true),panel={nodeType:1,isConnected:true,parentElement:reader.doc.body,scrollHeight:900,clientHeight:300,scrollTop:100,scrollLeft:0,moves:[],scrollBy(...args){this.moves.push(args);}};
+  const {reader,root,window}=scrollingReader(true),panel=box({nodeType:1,isConnected:true,parentElement:reader.doc.body,scrollHeight:900,clientHeight:300,scrollTop:100});
   reader.doc.body.isConnected=true;window.getComputedStyle=node=>({overflowY:node===panel?'auto':'visible',overflowX:'visible'});
   const turn=(target,timeStamp,clientY=100)=>{reader.forwardWheel({deltaX:0,deltaY:30,deltaMode:0,target,timeStamp,clientX:100,clientY,preventDefault(){}});return [root.moves.length,panel.moves.length];};
   assert.deepEqual(turn(reader.doc.body,1000),[1,0]);assert.deepEqual(turn(panel,1200),[2,0]);assert.deepEqual(turn(panel,1400),[3,0]);
@@ -64,13 +66,13 @@ test('one movement of the wheel stays with what it began on, although the page b
   turn(panel,3000);panel.isConnected=false;assert.deepEqual(turn(reader.doc.body,3100),[5,3],'after its box is gone');
 });
 test('a slanted movement over a wide table moves the page as well, a sideways one only the table',()=>{
-  const {reader,root,window}=scrollingReader(true),table={nodeType:1,parentElement:reader.doc.body,scrollHeight:200,clientHeight:200,scrollWidth:2400,clientWidth:900,scrollTop:0,scrollLeft:100,moves:[],scrollBy(...args){this.moves.push(args);}};
+  const {reader,root,window}=scrollingReader(true),table=box({nodeType:1,parentElement:reader.doc.body,scrollHeight:200,clientHeight:200,scrollWidth:2400,clientWidth:900,scrollLeft:100});
   window.getComputedStyle=node=>({overflowY:node===table?'auto':'visible',overflowX:node===table?'auto':'visible'});
   reader.scrollDocumentBy(table,3,60);assert.equal(table.moves.length,1);assert.deepEqual(root.moves,[[{left:0,top:60,behavior:'instant'}]]);
   reader.scrollDocumentBy(table,60,3);assert.equal(table.moves.length,2);assert.equal(root.moves.length,1);
 });
 test('beside the box in which the document is read, the wheel moves the page first and then that box',()=>{
-  const {reader,root}=scrollingReader(true),main={scrollBy(...args){this.moves.push(args);},moves:[]};root.scrollHeight=660;
+  const {reader,root}=scrollingReader(true),main=box();root.scrollHeight=660;
   reader.findAnnotationScrollHost=()=>main;reader.scrollDocumentBy(reader.doc.body,0,30);assert.deepEqual([root.moves.length,main.moves.length],[1,0]);
   root.scrollTop=60;reader.scrollDocumentBy(reader.doc.body,0,30);assert.deepEqual([root.moves.length,main.moves.length],[1,1],'the page is at its end');
   reader.scrollDocumentBy(reader.doc.body,0,-30);assert.deepEqual([root.moves.length,main.moves.length],[2,1],'and goes back first');
@@ -93,7 +95,7 @@ test('two fingers cancel unfinished ink and scroll the static viewport at the vi
   assert.ok(r.touchScroll);r.endTouchScroll(touches(r,[]));assert.equal(r.touchScroll,null);assert.ok(r.suppressAnnotationClick>performance.now());
 });
 test('two-finger scrolling uses a native inner panel and chains at its end',()=>{
-  const {reader:r,root,window}=scrollingReader(true),panel={nodeType:1,parentElement:r.doc.body,scrollHeight:900,clientHeight:300,scrollTop:100,scrollLeft:0,moves:[],scrollBy(...args){this.moves.push(args);}};
+  const {reader:r,root,window}=scrollingReader(true),panel=box({nodeType:1,parentElement:r.doc.body,scrollHeight:900,clientHeight:300,scrollTop:100});
   Object.assign(r,{tool:'rect',callbacks:{}});window.getComputedStyle=node=>({overflowY:node===panel?'auto':'visible',overflowX:'visible'});
   r.startTouchScroll(touches(r,[touch(1,30,200),touch(2,80,200)],panel));
   r.moveTouchScroll(touches(r,[touch(1,30,160),touch(2,80,160)],panel));assert.deepEqual(panel.moves,[[{left:0,top:40,behavior:'instant'}]]);
@@ -121,21 +123,30 @@ test('touch erasing waits for release so a two-finger gesture cannot erase a sav
 });
 test('fractional trackpad deltas scroll instantly and ctrl-wheel stays with the browser',()=>{
   const {reader:r,root}=scrollingReader(true);let prevented=0;
+  root.scrollTo=function({left,top,behavior}){this.moves.push([{left:left-this.scrollLeft,top:top-this.scrollTop,behavior}]);this.scrollLeft=left;this.scrollTop=top;};
   const event={target:r.doc.body,deltaMode:0,deltaX:.25,deltaY:1.5,preventDefault(){prevented++;}};
   for(let i=0;i<12;i++)r.forwardWheel(event);
   assert.equal(root.moves.length,12);assert.ok(root.moves.every(([move])=>move.left===.25&&move.top===1.5&&move.behavior==='instant'));
   r.forwardWheel({...event,ctrlKey:true});assert.equal(root.moves.length,12);assert.equal(prevented,12);
 });
+test('steps smaller than a pixel add up in a browser that keeps whole pixels only, until something else moves the page',()=>{
+  const {reader:r,root}=scrollingReader(true),wheel=(deltaY,deltaX=0)=>r.forwardWheel({target:r.doc.body,deltaMode:0,deltaX,deltaY,preventDefault(){}});
+  root.scrollTo=({left,top})=>{root.scrollLeft=Math.trunc(left);root.scrollTop=Math.trunc(Math.max(0,Math.min(1800,top)));};
+  for(let i=0;i<12;i++)wheel(.4,.25);assert.deepEqual([root.scrollLeft,root.scrollTop],[3,4]);
+  for(let i=0;i<12;i++)wheel(-.4,-.25);assert.deepEqual([root.scrollLeft,root.scrollTop],[0,0],'and the same way back');
+  wheel(.9);root.scrollTop=500;wheel(.9);assert.equal(root.scrollTop,500,'what was left over belongs to the old place');wheel(.2);assert.equal(root.scrollTop,501);
+  root.scrollTop=1799;wheel(300);assert.equal(root.scrollTop,1800);wheel(-2);assert.equal(root.scrollTop,1798,'nothing is kept from beyond the end');
+});
 
 test('middle button drags a static document and auto-scrolls a native document until toggled off',()=>{
   for(const native of [false,true]){
-    const {reader,window,viewport,frame}=scrollingReader(native);
+    const {reader,root,viewport,frame}=scrollingReader(native);reader.findAnnotationScrollHost=()=>null;
     const target={closest:()=>null,setPointerCapture(){target.captured=true;},releasePointerCapture(){target.released=true;}};let prevented=0;
     const down={button:1,pointerId:1,clientX:20,clientY:20,target,preventDefault(){prevented++;}};
     assert.equal(reader.startMiddleScroll(down),true);
     reader.moveMiddleScroll({pointerId:1,clientX:20,clientY:60});
     frame();
-    assert.ok(native?window.moves[0][1]>0:viewport.moves[0][1]>0);
+    assert.ok((native?root:viewport).moves[0][0].top>0);assert.equal((native?viewport:root).moves.length,0);
     assert.equal(reader.endMiddleScroll({button:1,pointerId:1,preventDefault(){prevented++;}}),true);
     assert.equal(reader.middleScroll,null);
     assert.equal(target.captured,true);assert.equal(target.released,true);

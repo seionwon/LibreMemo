@@ -94,7 +94,7 @@ export class ReadingPager {
     if(!this.active||this.reader.host?.hidden||this.reader.disposed||!this.doc?.body)return;
     this.doc.documentElement.setAttribute('data-librememo-paged','');
     const height=this.win.innerHeight;
-    if(snap&&this.top>0){const cut=this.crossing(PAGE_TOP);if(cut&&Math.abs(cut.top-PAGE_TOP)>=1){this.turning=true;this.win.scrollBy(0,cut.top-PAGE_TOP);}}
+    if(snap&&this.top>0){const cut=this.crossing(PAGE_TOP);if(cut&&Math.abs(cut.top-PAGE_TOP)>=1){this.turning=true;this.win.scrollTo(this.win.scrollX,this.top+cut.top-PAGE_TOP);}}
     const limit=height-PAGE_BOTTOM,end=pageBreak({height,cut:this.crossing(limit),sectionTop:this.nextSectionTop(limit)});
     this.end=end;
     const top=this.mask('librememo-page-top'),bottom=this.mask('librememo-page-bottom');
@@ -157,7 +157,7 @@ export class ReadingPager {
       if(this.reader.disposed||this.active){this.stopAuto();return;}
       if(this.reader.host?.hidden){this.pauseAuto();return;}
       carry+=Math.min(now-last,250)/1000*this.autoSpeed;last=now;
-      const whole=Math.floor(carry);if(whole){carry-=whole;this.win.scrollBy(0,whole);}
+      const whole=Math.floor(carry);if(whole){carry-=whole;this.win.scrollTo(this.win.scrollX,this.top+whole);}
       if(this.contentBottom()<=this.win.innerHeight){this.stopAuto();return;}
       this.autoFrame=this.win.requestAnimationFrame(step);
     };

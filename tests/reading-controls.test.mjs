@@ -112,7 +112,10 @@ test('copied theme controls save a bounded document setting and remove transient
   r.setReadingTheme('dark');assert.equal(writes,1);assert.equal(r.metadata.view.readingTheme,'dark');assert.equal(r.readingControls.dataset.theme,'dark');assert.equal(r.plainReadingButtons.theme.value,'dark');assert.equal(r.plainReadingButtons.theme.title,'화면 모드: 어둡게');
   r.setReadingTheme('light');assert.equal(r.plainReadingButtons.theme.title,'화면 모드: 밝게');
   r.setReadingTheme('dark');
-  assert.match(doc.querySelector('#librememo-reading-theme-style').textContent,/--librememo-reader-paper:#14161b/);r.rememberPosition();assert.equal(r.metadata.view.readingTheme,'dark');assert.equal(r.setReadingTheme('not-a-theme'),false);
+  assert.match(doc.querySelector('#librememo-reading-theme-style').textContent,/--librememo-reader-paper:#14161b/);
+  // A page of a book with a fixed layout is a white sheet in every theme, so the letters on it stay dark
+  assert.match(doc.querySelector('#librememo-reading-theme-style').textContent,/\.ebook-fixed-page\{color-scheme:light;--librememo-reader-paper:#fff;[^}]*--librememo-reader-ink:#1f2328;[^}]*color:var\(--librememo-reader-ink\)\}/);
+  r.rememberPosition();assert.equal(r.metadata.view.readingTheme,'dark');assert.equal(r.setReadingTheme('not-a-theme'),false);
   const saved=serializeHTML(doc,r.metadata);assert.doesNotMatch(saved,/librememo-reading-theme-style/);assert.equal(parseHTML(saved).metadata.view.readingTheme,'dark');assert.equal(textIndex(doc).text,original);
   const raw='<html><head><script id="librememo-data" type="application/json">'+JSON.stringify({version:1,annotations:[],view:{readingTheme:'url(bad)'}})+'</script></head><body>본문</body></html>';assert.equal(Object.hasOwn(parseHTML(raw).metadata.view,'readingTheme'),false);
 });

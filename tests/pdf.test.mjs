@@ -5,7 +5,7 @@ import {installDOM,documentFor} from './dom.mjs';
 import {preparePDF,exportPDFHTML,readPDFArchive,verifyPDF,PDF_ARCHIVE_MARKER} from '../public/src/pdf-document.js';
 import {readLocalHTML,isLocalHTMLFile,droppedHTMLFiles,findLocalDuplicates,localFileIdentity,htmlExportName} from '../public/src/local-files.js';
 import {validateAnnotations,validPDFPosition} from '../public/src/model.js';
-import {blobRangeSource,PdfReader} from '../public/src/pdf-reader.js';
+import {addStreamWalk,blobRangeSource,PdfReader} from '../public/src/pdf-reader.js';
 import {PdfTextSearch,indexPdfSearchPage,findPdfPageMatches,normalizePdfQuery} from '../public/src/pdf/text-search.js';
 import {PdfRenderQueue} from '../public/src/pdf/page-rendering.js';
 import {PDF_SCROLL_WINDOW_HEIGHT,pdfWindowBase,pdfWindowScrollTop} from '../public/src/pdf/viewport-window.js';
@@ -110,4 +110,18 @@ test('PDF underline and strike marks align below the baseline and snap substring
   const plan=await pdfExportPlan(pdf.reader);assert.ok(Math.abs(plan.annotations[0].quad[5]-(200-72.38))<0.5);
   annotations.push({id:'h1',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{start:0,end:5,quote:'line1'},pdfPage:1,pdfRects:[{page:1,x:.1,y:.2,w:.5,h:.3}]},{id:'h2',type:'highlight',color:'#edcf67',width:3,opacity:.35,textAnchor:{start:6,end:11,quote:'line2'},pdfPage:1,pdfRects:[{page:1,x:.1,y:.4,w:.5,h:.3}]});
   pdf.renderTextMarks();const [r1,r2]=[...slot.marks.querySelectorAll('rect')];assert.ok(Number(r1.getAttribute('y'))+Number(r1.getAttribute('height'))<Number(r2.getAttribute('y')));
+});
+test('a browser that cannot go through a stream with for await (Safari up to 26.4) is given a way, and one that can keeps its own',async()=>{
+  const prototype=ReadableStream.prototype,own=Object.getOwnPropertyDescriptor(prototype,Symbol.asyncIterator);
+  addStreamWalk();assert.deepEqual(Object.getOwnPropertyDescriptor(prototype,Symbol.asyncIterator),own);
+  delete prototype[Symbol.asyncIterator];
+  try{
+    const read=async stream=>{const seen=[];for await(const value of stream)seen.push(value);return seen;};
+    const numbers=()=>new ReadableStream({start(c){for(const n of [1,2,3])c.enqueue(n);c.close();}});
+    await assert.rejects(read(numbers()),TypeError);
+    addStreamWalk();const whole=numbers();assert.deepEqual(await read(whole),[1,2,3]);assert.equal(whole.locked,false);
+    let cancelled=0;const left=new ReadableStream({pull(c){c.enqueue(1);},cancel(){cancelled++;}});for await(const value of left){assert.equal(value,1);break;}
+    assert.equal(cancelled,1);assert.equal(left.locked,false);
+    const broken=new ReadableStream({start(c){c.error(new RangeError('broken'));}});await assert.rejects(read(broken),/broken/);assert.equal(broken.locked,false);
+  }finally{Object.defineProperty(prototype,Symbol.asyncIterator,own);}
 });

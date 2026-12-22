@@ -100,6 +100,15 @@ test('real Chrome: Pages-only PDF ignores document scripts, reports locked or da
   }finally{await chrome?.close();await env.close();}
 });
 
+test('real Chrome: Pages-only PDF opens in a browser that cannot walk a stream (Safari up to 26.4)',{timeout:90000},async()=>{
+  const env=await environment();let chrome;
+  try{
+    chrome=await launchChrome();const page=chrome.page;await page.send('Page.addScriptToEvaluateOnNewDocument',{source:'delete ReadableStream.prototype[Symbol.asyncIterator];delete ReadableStream.prototype.values;'});
+    await page.navigate(env.url);assert.equal(await page.evaluate('Symbol.asyncIterator in ReadableStream.prototype'),false);
+    await chooseFile(page,await readFile(new URL('fixtures/unified-reader.pdf',import.meta.url)),'no-iterator.pdf');await page.waitFor(ready,30000);await saved(page);
+    assert.match(await page.evaluate(doc+'.querySelector("[data-pdf-page]").textContent'),/PDF chapter 1/);assert.deepEqual(chrome.errors,[]);
+  }finally{await chrome?.close();await env.close();}
+});
 test('real Chrome: Pages-only PDF shared gestures, annotation movement, TTS and new edition locations',{timeout:150000},async()=>{
   const env=await environment();let chrome;
   try{

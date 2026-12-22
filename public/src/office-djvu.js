@@ -1,5 +1,5 @@
 import init,{WasmDocument} from '../vendor/djvu/djvu_rs.js';
-import {esc,OFFICE_STYLE} from './office-common.js';
+import {esc,OFFICE_STYLE,svgSize} from './office-common.js';
 import {t} from './i18n.js';
 
 export const DJVU_MAX_PAGES=10000,DJVU_MAX_PIXELS=40000000,DJVU_MAX_OUTPUT=2*1024*1024*1024;
@@ -95,7 +95,7 @@ export async function renderDjvu(bytes,title,{initialize=()=>ready??=init(),enco
         const transcript=!overlay&&plain.trim()?'<p class="office-note" data-tts-skip>'+t('이 쪽의 문자 정보 · 원본에 글자별 위치가 없습니다.')+'</p><pre class="office-plain">'+esc(plain)+'</pre>':'';
         const logicalWidth=Math.max(320,Math.min(1600,width*96/Math.max(25,dpi)));
         const mime=png.type==='image/webp'?'image/webp':'image/png';
-        parts.push('<section class="office-page" id="djvu-page-'+(i+1)+'" data-page-title="'+t('{n}쪽',{n:i+1})+'" style="width:'+logicalWidth/16+'em"><div class="djvu-scan" data-djvu-page="'+(i+1)+'"><svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'"><image width="'+width+'" height="'+height+'" href="data:'+mime+';base64,',...await pngParts(png),'"/>'+overlay+'</svg></div>'+transcript+'</section>');
+        parts.push('<section class="office-page" id="djvu-page-'+(i+1)+'" data-page-title="'+t('{n}쪽',{n:i+1})+'" style="width:'+logicalWidth/16+'em"><div class="djvu-scan" data-djvu-page="'+(i+1)+'"><svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'" viewBox="0 0 '+width+' '+height+'" style="'+svgSize(width,height)+'"><image width="'+width+'" height="'+height+'" href="data:'+mime+';base64,',...await pngParts(png),'"/>'+overlay+'</svg></div>'+transcript+'</section>');
         total+=overlay.length+transcript.length;if(total>DJVU_MAX_OUTPUT)throw Error(t('DjVu 읽기 화면이 2GB를 넘습니다. 문서를 나누어 가져와 주세요.'));
         onProgress(i+1,count);
       }finally{page?.free();}

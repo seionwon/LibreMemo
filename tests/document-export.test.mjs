@@ -17,6 +17,7 @@ import {
   matchAnnotationsSource,
   openAnnotationsImport,
 } from '../public/src/document-export.js';
+import {download} from '../public/src/utils.js';
 installDOM();
 
 function htmlReader(sourceHTML,{annotations=[],bookmarks=[],outlineEdits=[],youtube}={}){
@@ -281,4 +282,16 @@ test('openAnnotationsImport shows source match status, checkpoints before & afte
   assert.equal(otherReader.metadata.annotations.length,2);
   assert.equal(otherReader.metadata.bookmarks.length,1);
   assert.match(toasts[1],/주석 2개 · 북마크 1개로 교체했습니다/);
+});
+
+test('a file that is kept goes out under its own name: only a page is said to be one',async()=>{
+  const given=[],original={create:URL.createObjectURL,revoke:URL.revokeObjectURL,page:globalThis.document,later:globalThis.setTimeout};
+  URL.createObjectURL=blob=>{given.push({blob});return 'blob:test';};URL.revokeObjectURL=()=>{};globalThis.setTimeout=()=>0;
+  globalThis.document={createElement:()=>({click(){Object.assign(given.at(-1),{name:this.download,href:this.href});}})};
+  try{
+    download(new Blob(['%PDF-1.7'],{type:'application/pdf'}),'책-주석.pdf');download('{}','LibreMemo-settings.json');download(new Blob(['<p>1</p>'],{type:'text/html'}),'책-주석.html');
+  }finally{Object.assign(URL,{createObjectURL:original.create,revokeObjectURL:original.revoke});if(original.page)globalThis.document=original.page;else delete globalThis.document;globalThis.setTimeout=original.later;}
+  // Safari on an iPhone opens an application/pdf in place of the app, and keeps a PDF said to be text/html as 책-주석.pdf.html.
+  assert.deepEqual(given.map(file=>[file.name,file.blob.type,file.href]),[['책-주석.pdf','application/octet-stream','blob:test'],['LibreMemo-settings.json','application/octet-stream','blob:test'],['책-주석.html','text/html;charset=utf-8','blob:test']]);
+  assert.equal(await given[0].blob.text(),'%PDF-1.7');
 });

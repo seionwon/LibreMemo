@@ -1,5 +1,5 @@
 import {EPUB,MOBI,makeFB2,makeComicBook,InertDOMParser,resourceBlobs,parseCSS,activateEbookDOM} from '../vendor/ebook/foliate.js';
-import {esc,safeLink} from './office-common.js';
+import {esc,safeLink,svgSize} from './office-common.js';
 import {inspectOfficeZip} from './office-render.js';
 import {t} from './i18n.js';
 
@@ -314,7 +314,7 @@ export async function renderEbook(bytes,format,warnings){
       let page=content;
       if(book.rendition?.layout==='pre-paginated'&&format!=='cbz'){
         const dimension=key=>{const n=Number(viewportAttr.match(new RegExp(key+'\\s*=\\s*([\\d.]+)','i'))?.[1]);return Number.isFinite(n)&&n>=100&&n<=10000?n:key==='width'?600:800;},width=dimension('width'),height=dimension('height');
-        page='<section class="office-page ebook-fixed-page" style="width:'+(width/16)+'em"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'"><foreignObject width="'+width+'" height="'+height+'"><div xmlns="http://www.w3.org/1999/xhtml" data-office-text style="font-size:16px;width:'+width+'px;height:'+height+'px">'+content+'</div></foreignObject></svg></section>';
+        page='<section class="office-page ebook-fixed-page" style="width:'+(width/16)+'em"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+width+' '+height+'" style="'+svgSize(width,height)+'"><foreignObject width="'+width+'" height="'+height+'"><div xmlns="http://www.w3.org/1999/xhtml" data-office-text style="font-size:16px;width:'+width+'px;height:'+height+'px">'+content+'</div></foreignObject></svg></section>';
       }
       if(css&&!css.includes('@scope'))css+='@scope (#'+id+'){}';
       const part=(css?'<style>'+css+'</style>':'')+page;

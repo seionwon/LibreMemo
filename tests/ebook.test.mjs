@@ -54,7 +54,7 @@ test('source body IDs resolve to the stable chapter root instead of a discarded 
 });
 test('fixed-layout EPUB uses the existing scalable SVG/HTML text surface, keeping search and highlights',async()=>{
   const parsed=parseHTML((await rendered(await ebookZip(epubParts({fixed:true})),'epub')).html),doc=documentFor(parsed.html),index=textIndex(doc);
-  assert.equal(doc.querySelectorAll('.ebook-fixed-page>svg').length,2);assert.equal(doc.querySelector('.ebook-fixed-page>svg').getAttribute('viewBox'),'0 0 600 800');assert.ok(doc.querySelector('foreignObject [data-office-text]'));assert.match(index.text,/검색하는 한국어/);
+  assert.equal(doc.querySelectorAll('.ebook-fixed-page>svg').length,2);assert.equal(doc.querySelector('.ebook-fixed-page>svg').getAttribute('viewBox'),'0 0 600 800');assert.match(doc.querySelector('.ebook-fixed-page>svg').getAttribute('style'),/--page-width:\s*600px;\s*--page-height:\s*800px/);assert.ok(doc.querySelector('foreignObject [data-office-text]'));assert.match(index.text,/검색하는 한국어/);
 });
 test('EPUB, FB2, MOBI and real KF8 share saved annotations, bookmarks and TOC through exported HTML',async()=>{
   for(const format of ['epub','fb2','mobi','azw3']){

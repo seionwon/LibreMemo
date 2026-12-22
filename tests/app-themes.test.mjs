@@ -237,3 +237,13 @@ test('iPhone and iPad automatically qualify for OPFS app storage while non-iOS b
   assert.equal(isIOSAppStorageHandle({iosAppStorage: true, name: 'LibreMemo'}), true);
   assert.equal(isIOSAppStorageHandle({name: 'LibreMemo'}), false);
 });
+
+test('on an iPhone no field for typing has letters under 16 pixels, or Safari enlarges the page and leaves it so',async()=>{
+  const css=(await readFile(new URL('../public/styles.css',import.meta.url),'utf8')).replace(/\s+/g,'');
+  const start=css.indexOf('@supports(-webkit-touch-callout:none){@media(max-device-width:500px){');assert.ok(start>0);const rule=css.slice(start,css.indexOf('}}}',start));
+  // Always, not only while a field is used: on leaving one the page would move under the finger that presses the button to save.
+  assert.doesNotMatch(rule,/:focus/);assert.match(rule,/\{font-size:max\(16px,calc\(13\*var\(--lm-font-unit,1px\)\)\)!important$/);
+  for(const field of ['input:not([type=range]','textarea:not(','[data-librememo-doc-sidebar-ui]input:not('])assert.ok(rule.includes(field),field);
+  // The fields that the reader puts into a document do not get the style of the app
+  const reader=await readFile(new URL('../public/src/reader.js',import.meta.url),'utf8');assert.match(reader,/@supports\(-webkit-touch-callout:none\)\{@media\(max-device-width:500px\)\{\[data-outline-edit-input\]\{font-size:max\(16px,1em\)\}\}\}/);
+});

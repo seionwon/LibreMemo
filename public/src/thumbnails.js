@@ -53,7 +53,7 @@ export function previewText(root){
   const visit=node=>{
     if(++visited>6000||lines.join('').length>1800)return;
     if(node.nodeType===3){const text=words(node.textContent);if(text)lines.push(text);return;}
-    if(node===heading||node.nodeType===1&&node.localName==='svg')return;
+    if(node===heading||node.nodeType===1&&node.localName==='svg'&&!node.closest('.ebook-fixed-page'))return;
     for(const child of node.childNodes||[]){visit(child);if(visited>6000||lines.length>200)break;}
   };
   visit(root);return {title,body:lines.join(' ').slice(0,1800)};
@@ -105,7 +105,8 @@ async function htmlPreview(html,{signal,page=false}={}){
   aborted(signal);const root=previewContent(html);
   // Office slides and scanned DjVu pages use SVG as the whole page, including
   // their pictures. Prefer that composition to a logo inside the page.
-  const pageVector=root.querySelector('.office-page svg,.office-slide svg,[data-djvu-page] svg');
+  // A page of a book with a fixed layout is HTML in an SVG. Its picture and its text are taken as in any other book.
+  const pageVector=root.querySelector('.office-page:not(.ebook-fixed-page) svg,.office-slide svg,[data-djvu-page] svg');
   if(pageVector&&pageVector.querySelectorAll('*').length<=5000){
     try{const vector=safeVector(pageVector),result=vector&&await imagePreview(vector,{signal,page:true});if(result)return result;}catch(error){if(error.name==='AbortError')throw error;}
   }
@@ -118,7 +119,7 @@ async function htmlPreview(html,{signal,page=false}={}){
     try{const result=await imagePreview(src,{signal,minSize:true,page:page||!!img.closest('[data-djvu-page],.office-page,[id^="ebook-section-"]')});if(result)return result;}catch(error){if(error.name==='AbortError')throw error;}
   }
   for(const svg of [...root.querySelectorAll('svg')].slice(0,4)){
-    if(svg===pageVector||svg.querySelectorAll('*').length>5000||!svg.querySelector('path,rect,circle,ellipse,line,polygon,polyline,text,image,use'))continue;
+    if(svg===pageVector||svg.parentElement?.matches('.ebook-fixed-page')||svg.querySelectorAll('*').length>5000||!svg.querySelector('path,rect,circle,ellipse,line,polygon,polyline,text,image,use'))continue;
     const vector=safeVector(svg);if(!vector)continue;
     try{const result=await imagePreview(vector,{signal,page:true,minSize:true});if(result)return result;}catch(error){if(error.name==='AbortError')throw error;}
   }

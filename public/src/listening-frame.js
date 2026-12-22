@@ -123,6 +123,10 @@ function pictures(doc) {
  * Events, animation frames and promises of the new window are fine.
  */
 export async function moveToListeningFrame({frame,doc,policy,asFile=false,signal}) {
+  if(doc.querySelector('.office-page svg')){
+    // Without this file the page is shown as before. (A single file has no promise right after `await`.)
+    const office=import('./office-common.js').catch(()=>null);(await office)?.fitSafariPages(doc);
+  }
   const next=frame.cloneNode(false);let address='';
   for(const name of ['src','srcdoc'])next.removeAttribute(name);
   next.setAttribute('sandbox','allow-same-origin allow-scripts');
